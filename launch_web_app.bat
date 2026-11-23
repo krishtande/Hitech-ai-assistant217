@@ -9,6 +9,20 @@ echo.
 
 cd /d "%~dp0"
 
+if not exist "backend\venv\Scripts\python.exe" (
+    echo [Setup] First-time setup: Creating Python virtual environment in backend\venv...
+    python -m venv backend\venv
+    echo [Setup] Installing backend requirements...
+    .\backend\venv\Scripts\pip.exe install -r backend\requirements.txt
+)
+
+if not exist "backend\.env" (
+    if exist "backend\.env.example" (
+        echo [Setup] Creating default backend\.env from template...
+        copy "backend\.env.example" "backend\.env" >nul
+    )
+)
+
 echo [1/3] Checking Backend Proxy Service (port 8000)...
 netstat -ano | findstr ":8000" | findstr "LISTENING" >nul 2>nul
 if %errorlevel% neq 0 (
