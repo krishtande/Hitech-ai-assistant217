@@ -93,7 +93,7 @@ void main() {
 
       // Test signal category chips
       expect(find.text('AI & Silicon'), findsWidgets);
-      await tester.tap(find.text('AI & Silicon').first);
+      await tester.tap(find.text('AI & Silicon').first, warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 200));
 
       await tester.binding.setSurfaceSize(null);

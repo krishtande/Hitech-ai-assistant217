@@ -143,7 +143,7 @@ class _SplashScreenState extends State<SplashScreen>
                   FadeTransition(
                     opacity: _taglineFade,
                     child: Text(
-                      'THE LUXURY OF INTELLIGENCE',
+                      'THE POWER OF INTELLIGENCE',
                       style: GoogleFonts.inter(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,

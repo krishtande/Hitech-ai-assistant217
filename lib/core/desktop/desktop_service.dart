@@ -235,7 +235,7 @@ class DesktopService with WindowListener, TrayListener {
           : 'assets/app_icon.ico';
 
       await trayManager.setIcon(iconPath);
-      await trayManager.setToolTip('HiTech · The Luxury AI Assistant');
+      await trayManager.setToolTip('HiTech · Sovereign AI Assistant');
 
       final menu = Menu(
         items: [

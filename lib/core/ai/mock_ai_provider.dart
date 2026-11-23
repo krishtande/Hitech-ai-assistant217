@@ -491,7 +491,7 @@ class MockAiProvider implements AiProvider {
           '   - Hindi, Hinglish aur natural questions ka seedha, accurate aur engaging uttar mil raha hai.\n'
           '   - Zero-delay fast failover — ab chat bina freeze hue instant reply deta hai.\n\n'
           '3. **Creative Studio Features:**\n'
-          '   - Luxury Typography & Watermark tool.\n'
+          '   - Typography & Watermark tool.\n'
           '   - Cinematic Vignette edge shadow mask.\n'
           '   - Social Media Aspect Ratio Fit presets (1:1 Square, 4:5 Portrait, 9:16 Reel, 16:9 Widescreen).\n'
           '   - One-touch Save & Download image to device.';

@@ -36,7 +36,7 @@ class ClaudeAiProvider implements AiProvider {
       });
     }
 
-    final systemPrompt = 'You are HiTech, a sovereign executive luxury AI assistant. '
+    final systemPrompt = 'You are HiTech, a sovereign executive AI assistant. '
         'Persona: ${persona ?? "Executive Advisor"}. '
         'Provide rigorous, bottom-line-up-front (BLUF) strategic answers. '
         'Avoid filler or disclaimers; deliver executive clarity.';

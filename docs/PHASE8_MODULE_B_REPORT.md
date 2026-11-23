@@ -47,7 +47,7 @@ In addition, an **Executive Prompt Library** provides pre-loaded, customizable s
   - Folder & tag filter chips integrated directly into the `_showConversationsBottomSheet`.
 
 ### D. Conversation Exporter (`lib/features/chat/services/conversation_exporter.dart`)
-- **Publication-Grade Markdown**: Formats conversations with executive headers, security classification, role titles (`👤 Executive User`, `🤖 HiTech Luxury Core`), and timestamps.
+- **Publication-Grade Markdown**: Formats conversations with executive headers, security classification, role titles (`👤 Executive User`, `🤖 HiTech Core`), and timestamps.
 - **Pure-Dart Vector PDF 1.4 Builder (`_PureDartPdfBuilder`)**: Generates valid `%PDF-1.4` binary streams with standard Helvetica font dictionaries and cross-reference tables without third-party native or web dependencies.
 - **Vault Security Gating**: Enforces `requiresVaultUnlock()` so that encrypted Private Vault conversations cannot be exported without an active biometric/PIN vault unlock.
 - **`ConversationExportDialog`**: Interactive modal allowing Markdown preview/copy and PDF export download.

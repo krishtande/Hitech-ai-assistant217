@@ -1277,7 +1277,7 @@ class _ImageEditorViewState extends ConsumerState<ImageEditorView> {
                 const SizedBox(width: 8),
                 _buildQuickPresetChip('☀️ Golden Sunlight Warm Glow', 'Add warm golden sunlight rim glow overlay', isDark, goldColor),
                 const SizedBox(width: 8),
-                _buildQuickPresetChip('👑 Royal Brand Crest Watermark', 'Add luxury brand crest watermark with HiTech Royal Couture', isDark, goldColor),
+                _buildQuickPresetChip('👑 Royal Brand Crest Watermark', 'Add brand crest watermark with HiTech Royal Couture', isDark, goldColor),
               ],
             ),
           ),

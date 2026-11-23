@@ -419,7 +419,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Select from 16 executive luxury color themes across 4 sovereign aesthetic collections. Each theme dynamically renders across Dark, Light, and System modes with verified WCAG AA contrast.',
+                      'Select from 16 executive color themes across 4 sovereign aesthetic collections. Each theme dynamically renders across Dark, Light, and System modes with verified WCAG AA contrast.',
                       style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -1636,7 +1636,7 @@ class SettingsScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'HiTech Luxury AI Assistant',
+                                'HiTech AI Assistant',
                                 style: GoogleFonts.playfairDisplay(
                                   fontSize: 18.0,
                                   fontWeight: FontWeight.w700,
@@ -1682,7 +1682,7 @@ class SettingsScreen extends ConsumerWidget {
                               onPressed: () {
                                 showLicensePage(
                                   context: context,
-                                  applicationName: 'HiTech Luxury AI Assistant',
+                                  applicationName: 'HiTech AI Assistant',
                                   applicationVersion: '1.0.0+1',
                                   applicationIcon: const Padding(
                                     padding: EdgeInsets.all(12.0),

@@ -45,7 +45,7 @@ class ClaudeProvider(LlmProvider):
         self, persona: Optional[str] = None, memories: Optional[List[str]] = None
     ) -> str:
         prompt = (
-            "You are HiTech, a sovereign executive luxury AI assistant. "
+            "You are HiTech, a sovereign executive AI assistant. "
             "Adopt an authoritative, structured, and bottom-line-up-front (BLUF) presentation style."
         )
         if persona:

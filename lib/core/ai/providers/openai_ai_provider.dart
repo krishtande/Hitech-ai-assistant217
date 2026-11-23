@@ -31,7 +31,7 @@ class OpenAiProvider implements AiProvider {
     final messages = <Map<String, dynamic>>[
       {
         'role': 'system',
-        'content': 'You are HiTech, a sovereign executive luxury AI assistant. '
+        'content': 'You are HiTech, a sovereign executive AI assistant. '
             'Persona: ${persona ?? "Executive Advisor"}. '
             'Be concise, structured, and prioritize high-signal strategic insights.',
       }

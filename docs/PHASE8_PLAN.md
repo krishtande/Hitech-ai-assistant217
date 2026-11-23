@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary & Architectural Principles
 
-Phase 8 elevates **HiTech** from a luxury conversational AI into an indispensable executive operating system. It introduces signature features that set HiTech apart: on-device document retrieval, instant offline productivity tools, desktop screen analysis with mandatory redaction, and multi-device encrypted sync.
+Phase 8 elevates **HiTech** from a conversational AI into an indispensable executive operating system. It introduces signature features that set HiTech apart: on-device document retrieval, instant offline productivity tools, desktop screen analysis with mandatory redaction, and multi-device encrypted sync.
 
 ### Guiding Principles for Phase 8:
 1. **Planning Mode & Phased Execution**: Build ONE module at a time. Run full verification (`flutter analyze` + `flutter test`) after each module and wait for approval before moving forward.

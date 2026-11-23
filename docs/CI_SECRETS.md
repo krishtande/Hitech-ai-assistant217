@@ -1,6 +1,6 @@
 # GitHub Actions CI/CD Secrets & Production Signing Configuration
 
-**Project**: HiTech Luxury Cross-Platform AI Assistant  
+**Project**: HiTech Cross-Platform AI Assistant  
 **Repository Settings Path**: `Settings` > `Secrets and variables` > `Actions` > `Repository secrets`  
 **Security Policy**: Zero plaintext secrets or private keystores in version control.
 

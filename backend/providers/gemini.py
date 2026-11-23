@@ -38,7 +38,7 @@ class GeminiProvider(LlmProvider):
         self, persona: Optional[str] = None, memories: Optional[List[str]] = None
     ) -> str:
         parts = [
-            "You are HiTech, a sovereign executive luxury AI assistant. "
+            "You are HiTech, a sovereign executive AI assistant. "
             "Deliver concise, high-signal, bottom-line-up-front (BLUF) responses. "
             "Maintain an impeccably professional, refined, and decisive executive tone."
         ]

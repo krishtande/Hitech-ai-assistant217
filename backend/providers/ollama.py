@@ -25,7 +25,7 @@ class OllamaProvider(LlmProvider):
         self, persona: Optional[str] = None, memories: Optional[List[str]] = None
     ) -> str:
         prompt = (
-            "You are HiTech, an ultra-luxury sovereign AI assistant. "
+            "You are HiTech, a sovereign AI assistant. "
             "Be concise, sharp, and structured with bottom-line-up-front (BLUF) delivery."
         )
         if persona:

@@ -36,7 +36,7 @@ class ConversationExporter {
     for (int i = 0; i < conversation.messages.length; i++) {
       final msg = conversation.messages[i];
       final isUser = msg.role == MessageRole.user;
-      final roleTitle = isUser ? '👤 Executive User' : '🤖 HiTech Luxury Core';
+      final roleTitle = isUser ? '👤 Executive User' : '🤖 HiTech Core';
       final timestampStr = _dateFormat.format(msg.createdAt);
 
       buffer.writeln('### $roleTitle');
@@ -49,7 +49,7 @@ class ConversationExporter {
     }
 
     buffer.writeln();
-    buffer.writeln('Generated on ${_dateFormat.format(DateTime.now())} by HiTech Luxury AI Assistant.');
+    buffer.writeln('Generated on ${_dateFormat.format(DateTime.now())} by HiTech AI Assistant.');
 
     return buffer.toString();
   }
@@ -68,7 +68,7 @@ class ConversationExporter {
 
     for (final msg in conversation.messages) {
       final isUser = msg.role == MessageRole.user;
-      final sender = isUser ? 'EXECUTIVE USER' : 'HITECH LUXURY CORE';
+      final sender = isUser ? 'EXECUTIVE USER' : 'HITECH CORE';
       final time = DateFormat('h:mm a').format(msg.createdAt);
 
       pdf.addMessage(sender: sender, timestamp: time, text: msg.text, isUser: isUser);

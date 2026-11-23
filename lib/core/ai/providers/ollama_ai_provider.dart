@@ -28,7 +28,7 @@ class OllamaAiProvider implements AiProvider {
     final messages = <Map<String, dynamic>>[
       {
         'role': 'system',
-        'content': 'You are HiTech, an ultra-luxury sovereign AI assistant. '
+        'content': 'You are HiTech, a sovereign AI assistant. '
             'Persona: ${persona ?? "Executive Advisor"}. '
             'Be concise, sharp, and structured.',
       }

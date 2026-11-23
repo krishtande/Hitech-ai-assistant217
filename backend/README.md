@@ -1,6 +1,6 @@
 # HiTech Sovereign Backend Proxy Service
 
-A privacy-preserving, high-performance FastAPI proxy designed to broker real-time generative intelligence for the **HiTech Luxury Sovereign Assistant**.
+A privacy-preserving, high-performance FastAPI proxy designed to broker real-time generative intelligence for the **HiTech Sovereign Assistant**.
 
 ---
 

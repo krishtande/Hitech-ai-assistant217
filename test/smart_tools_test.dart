@@ -290,7 +290,7 @@ void main() {
       expect(md, contains('HiTech Sovereign Intelligence Transcript'));
       expect(md, contains('### 👤 Executive User'));
       expect(md, contains('What is our approved liquidity allocation'));
-      expect(md, contains('### 🤖 HiTech Luxury Core'));
+      expect(md, contains('### 🤖 HiTech Core'));
       expect(md, contains('\$45M in sovereign notes'));
     });
 

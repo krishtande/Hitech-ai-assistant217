@@ -23,7 +23,7 @@ Section: utils
 Priority: optional
 Architecture: ${ARCH}
 Maintainer: HiTech Intelligence Systems Inc. <support@hitech-intelligence.internal>
-Description: HiTech Sovereign Luxury Artificial Intelligence Assistant
+Description: HiTech Sovereign Artificial Intelligence Assistant
  An executive cross-platform AI assistant featuring on-device encryption,
  daily strategic briefings, cognitive memory graphs, and private knowledge vaults.
 EOF

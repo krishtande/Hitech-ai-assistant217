@@ -1,5 +1,5 @@
 @echo off
-title HiTech - Sovereign Luxury AI Assistant
+title HiTech - Sovereign AI Assistant
 color 0E
 
 echo ===============================================================

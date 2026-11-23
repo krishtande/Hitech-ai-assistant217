@@ -145,7 +145,7 @@ def _try_extract_hindi_hinglish(text: str) -> Optional[str]:
     if any(k in t for k in ["tum kaun ho", "kaun ho tum", "who are you", "what can you do", "kya kar sakte ho", "intro"]):
         return (
             "# 🏛️ HiTech Sovereign Executive Assistant\n\n"
-            "Main **HiTech** hoon — ek sovereign, privacy-first luxury executive AI assistant.\n\n"
+            "Main **HiTech** hoon — ek sovereign, privacy-first executive AI assistant.\n\n"
             "### ✨ Mukhya Suvidhayein (Core Capabilities):\n"
             "- ⚡ **Real-Time Intelligence:** Live Google Gemini generative AI cloud backend.\n"
             "- 🛡️ **Zero-Knowledge Privacy:** Encrypted Private Vault aur local SQLite database.\n"

@@ -582,7 +582,7 @@ def match_conversational(q: str, raw: str) -> Optional[str]:
     if any(k in q for k in ["tum kaun ho", "who are you", "who r u", "who made you", "what is hitech", "kya ho tum"]):
         return (
             "# 🏛️ HiTech Sovereign Executive AI\n\n"
-            "Main **HiTech** hoon — aapka bespoke, sovereign executive luxury AI assistant.\n\n"
+            "Main **HiTech** hoon — aapka bespoke, sovereign executive AI assistant.\n\n"
             "### 🌟 Main Aapki Kya Madad Kar Sakta Hoon:\n"
             "- ⚡ **Har Sawal Ka Sateek Jawab:** Coding, Math, General Knowledge, Finance, aur Daily Advice.\n"
             "- 📊 **Forex & Macro Sentinel:** Live economic calendar, central bank meetings, aur asset prices.\n"

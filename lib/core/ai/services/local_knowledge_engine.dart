@@ -1021,7 +1021,7 @@ Sincerely,
     if (matchesQuery(['tum kaun ho', 'who are you', 'who made you', 'what is hitech', 'kya ho tum'])) {
       return '''# 🏛️ HiTech Sovereign Executive AI
 
-Main **HiTech** hoon — aapka high-intelligence, sovereign luxury AI assistant (powered by Gemini-grade intelligence).
+Main **HiTech** hoon — aapka high-intelligence, sovereign AI assistant (powered by Gemini-grade intelligence).
 
 ### 🌟 Main Aapki Kya Madad Kar Sakta Hoon:
 - ⚡ **Har Sawal Ka Sateek Jawab:** Coding (Python, Flutter, Dart, SQL, Git), Math, Science, General Knowledge.
