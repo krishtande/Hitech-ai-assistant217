@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
+
+/// Translucent luxury button with theme-tinted border and hover reaction.
+/// Reads colors directly from the active theme tokens.
+class GhostButton extends StatefulWidget {
+  final String text;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final double? width;
+  final double height;
+
+  const GhostButton({
+    super.key,
+    required this.text,
+    this.onPressed,
+    this.icon,
+    this.width,
+    this.height = 48.0,
+  });
+
+  @override
+  State<GhostButton> createState() => _GhostButtonState();
+}
+
+class _GhostButtonState extends State<GhostButton> {
+  bool _isHovered = false;
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final appTheme = context.appTheme;
+    final isEnabled = widget.onPressed != null;
+
+    final borderColor = isEnabled ? appTheme.border : appTheme.borderMuted;
+    final hoverBg = appTheme.primary.withValues(alpha: appTheme.isDark ? 0.10 : 0.06);
+    final textColor = isEnabled ? appTheme.text : appTheme.mutedText;
+
+    final scale = _isPressed
+        ? 0.97
+        : _isHovered
+            ? 1.02
+            : 1.0;
+
+    return MouseRegion(
+      cursor: isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        onTapDown: (_) {
+          if (isEnabled) setState(() => _isPressed = true);
+        },
+        onTapUp: (_) {
+          if (isEnabled) setState(() => _isPressed = false);
+        },
+        onTapCancel: () {
+          if (isEnabled) setState(() => _isPressed = false);
+        },
+        onTap: widget.onPressed,
+        child: AnimatedScale(
+          scale: scale,
+          duration: AppDurations.fast,
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: AppDurations.normal,
+            width: widget.width,
+            constraints: BoxConstraints(
+              minHeight: widget.height,
+              minWidth: widget.width ?? 0.0,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
+            decoration: BoxDecoration(
+              color: _isHovered ? hoverBg : Colors.transparent,
+              borderRadius: AppRadius.pillBorderRadius,
+              border: Border.all(
+                color: _isHovered ? appTheme.primary.withValues(alpha: 0.8) : borderColor,
+                width: 1.0,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: widget.width != null ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (widget.icon != null) ...[
+                  Icon(
+                    widget.icon,
+                    size: 18.0,
+                    color: _isHovered ? appTheme.primary : textColor,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                Flexible(
+                  child: Text(
+                    widget.text,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14.0,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.3,
+                      color: _isHovered ? appTheme.primary : textColor,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

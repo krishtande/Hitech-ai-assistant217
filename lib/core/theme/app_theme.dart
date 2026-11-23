@@ -1,0 +1,116 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:hitech/core/theme/app_palette.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
+import 'package:hitech/core/theme/app_theme_id.dart';
+
+/// Complete Obsidian Dark Glassmorphic Theme Engine for HiTech
+class AppTheme {
+  // Photo-inspired luxury tokens
+  static const Color obsidianBackground = Color(0xFF0D0F15);
+  static const Color obsidianSurface = Color(0xFF141722);
+  static const Color glassSurface = Color(0x331E2333);
+  static const Color glassBorder = Color(0x1FFFFFFF);
+  static const Color accentOrange = Color(0xFFFF6E1A);
+  static const Color accentAmber = Color(0xFFFF9E2C);
+  static const Color textMain = Color(0xFFF3F4F6);
+  static const Color textMuted = Color(0xFF8E95A5);
+
+  /// Builds a ThemeData fully wired with HiTech's 16 luxury palettes and AppThemeExtension
+  static ThemeData buildTheme(
+    AppThemeId themeId,
+    Brightness brightness, {
+    double accentIntensity = 1.0,
+    bool personaTint = true,
+    String selectedPersona = 'Executive Advisor',
+    TextTheme? textThemeOverride,
+  }) {
+    var palette = AppPalette.forTheme(themeId, brightness);
+    palette = palette.withIntensity(accentIntensity);
+    if (personaTint) {
+      palette = palette.withPersona(selectedPersona);
+    }
+
+    final isDark = brightness == Brightness.dark;
+    final extension = AppThemeExtension.fromPalette(palette);
+
+    final baseTextTheme = textThemeOverride ?? GoogleFonts.interTextTheme(
+      isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      scaffoldBackgroundColor: palette.bg,
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: palette.primary,
+        onPrimary: isDark ? Colors.white : Colors.black,
+        secondary: palette.secondary,
+        onSecondary: Colors.white,
+        error: palette.error,
+        onError: Colors.white,
+        surface: palette.surface,
+        onSurface: palette.text,
+      ),
+      extensions: [extension],
+      textTheme: baseTextTheme.apply(
+        bodyColor: palette.text,
+        displayColor: palette.text,
+      ),
+      cardTheme: CardThemeData(
+        color: palette.glassFill,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: palette.border, width: 1),
+        ),
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: palette.text,
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: palette.surfaceHigh,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: palette.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: palette.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: palette.primary, width: 1.5),
+        ),
+        hintStyle: TextStyle(color: palette.mutedText, fontSize: 14),
+      ),
+    );
+  }
+
+  static ThemeData get darkTheme => buildTheme(AppThemeId.auroraMidnight, Brightness.dark);
+  static ThemeData get lightTheme => darkTheme;
+}

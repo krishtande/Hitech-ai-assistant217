@@ -1,0 +1,18 @@
+# ==============================================================================
+# HiTech Android Release Keystore Configuration Template
+# DO NOT COMMIT YOUR REAL `key.properties` FILE OR KEYSTORE TO VERSION CONTROL.
+# ==============================================================================
+#
+# Instructions:
+# 1. Generate your production release keystore using keytool:
+#    keytool -genkey -v -keystore hitech_release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias hitech_release_key
+#
+# 2. Copy this template to `android/key.properties` (which is already git-ignored):
+#    cp android/key.properties.example android/key.properties
+#
+# 3. Fill in the parameters below with your real keystore details:
+
+keyAlias=hitech_release_key
+keyPassword=YOUR_KEY_PASSWORD_HERE
+storeFile=../hitech_release.jks
+storePassword=YOUR_STORE_PASSWORD_HERE

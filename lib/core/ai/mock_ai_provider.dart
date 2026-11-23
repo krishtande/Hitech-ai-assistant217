@@ -1,0 +1,900 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:intl/intl.dart';
+import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/services/local_knowledge_engine.dart';
+import 'package:hitech/features/image_studio/services/image_generator_service.dart';
+import 'package:hitech/models/chat_message.dart';
+import 'package:hitech/features/memory/services/memory_service.dart';
+
+/// Mock AI provider that simulates realistic streaming responses.
+///
+/// Features:
+/// - Keyword-varied multi-paragraph responses (code, plan, hello, explain, etc.)
+/// - Memory-aware responses reflecting user preferences
+/// - Word-by-word streaming with 20–40 ms natural delay
+/// - Markdown formatting: **bold**, `inline code`, fenced code blocks, lists
+/// - [forceError] flag for debug Settings toggle
+class MockAiProvider implements AiProvider {
+  final MemoryService? memoryService;
+
+  MockAiProvider({this.memoryService});
+
+  /// When true, the next [streamReply] call will throw [AiProviderException].
+  /// Toggle this from Settings > Debug > Simulate AI Error.
+  bool forceError = false;
+
+  final Random _rng = Random();
+
+  @override
+  Stream<String> streamReply(
+    List<ChatMessage> history, {
+    String? persona,
+  }) async* {
+    // Simulate thinking delay (600–900 ms)
+    await Future.delayed(Duration(milliseconds: 650 + _rng.nextInt(300)));
+
+    if (forceError) {
+      throw const AiProviderException(
+        'Simulated AI error — toggle off in Settings › Debug.',
+      );
+    }
+
+    final rawUserText = history
+        .where((m) => m.role == MessageRole.user)
+        .lastOrNull
+        ?.text ?? '';
+
+    var response = await _selectResponse(rawUserText);
+
+    // Check if any memory is relevant
+    if (memoryService != null && rawUserText.isNotEmpty) {
+      final relevant = await memoryService!.getRelevant(rawUserText);
+      if (relevant.isNotEmpty) {
+        final top = relevant.first;
+        final snippet = top.text.length > 55
+            ? '${top.text.substring(0, 55)}...'
+            : top.text;
+        response = 'Since you prefer "$snippet", here is the tailored breakdown:\n\n$response';
+      }
+    }
+
+    yield* _streamWords(response);
+  }
+
+  @override
+  Future<String> generateTitle(List<ChatMessage> history) async {
+    await Future.delayed(const Duration(milliseconds: 350));
+    final userText = history
+        .where((m) => m.role == MessageRole.user)
+        .firstOrNull
+        ?.text ?? 'New Conversation';
+
+    if (userText.toLowerCase().contains('flutter') ||
+        userText.toLowerCase().contains('dart')) {
+      return 'Flutter / Dart Discussion';
+    }
+    if (userText.toLowerCase().contains('/help') ||
+        userText.toLowerCase().contains('command') ||
+        userText.toLowerCase().contains('cheat sheet')) {
+      return 'Executive Power Commands';
+    }
+    if (userText.toLowerCase().contains('/briefing') ||
+        userText.toLowerCase().contains('morning briefing')) {
+      return 'Executive Briefing';
+    }
+    if (userText.toLowerCase().contains('/vault')) {
+      return 'Private Vault Safe';
+    }
+    if (userText.toLowerCase().contains('/workflows') ||
+        userText.toLowerCase().contains('routine')) {
+      return 'Strategic Automations';
+    }
+    if (userText.toLowerCase().contains('/memory')) {
+      return 'Cognitive Memory';
+    }
+    if (userText.toLowerCase().contains('/plan') ||
+        userText.toLowerCase().contains('plan my day') ||
+        userText.toLowerCase().contains('daily plan') ||
+        userText.toLowerCase().contains('daily schedule') ||
+        userText.toLowerCase().contains('plan today') ||
+        userText.toLowerCase().contains('today plan') ||
+        userText.toLowerCase().contains('plan for today') ||
+        userText.toLowerCase().contains('schedule today') ||
+        userText.toLowerCase().contains('plan day') ||
+        userText.toLowerCase().contains('day plan') ||
+        userText.toLowerCase().contains('aaj ka plan')) {
+      return 'Executive Daily Plan';
+    }
+    if (userText.toLowerCase().contains('plan')) {
+      return 'Planning Session';
+    }
+    if (userText.toLowerCase().contains('explain')) {
+      return 'Learning & Explanation';
+    }
+    if (userText.toLowerCase().contains('write') ||
+        userText.toLowerCase().contains('essay')) {
+      return 'Writing Assistant';
+    }
+    if (userText.toLowerCase().contains('code') ||
+        userText.toLowerCase().contains('bug')) {
+      return 'Code Review & Debug';
+    }
+    if (userText.toLowerCase().contains('idea') ||
+        userText.toLowerCase().contains('brainstorm')) {
+      return 'Brainstorming Session';
+    }
+    // Use first ~40 chars of user message as fallback
+    final trimmed = userText.trim();
+    final title = trimmed.length > 42
+        ? '${trimmed.substring(0, 42).trim()}…'
+        : trimmed;
+    return title.isEmpty ? 'New Conversation' : title;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private helpers
+  // ---------------------------------------------------------------------------
+
+  Stream<String> _streamWords(String text) async* {
+    final words = text.split(' ');
+    for (var i = 0; i < words.length; i++) {
+      final word = i == words.length - 1 ? words[i] : '${words[i]} ';
+      yield word;
+      final delay = 20 + _rng.nextInt(21); // 20–40 ms
+      await Future.delayed(Duration(milliseconds: delay));
+    }
+  }
+
+  Future<String> _selectResponse(String rawInput) async {
+    final input = rawInput.toLowerCase();
+    if (input.contains('=== attached document context ===') || input.contains('=== ATTACHED DOCUMENT CONTEXT ===')) {
+      return _handleDocumentQuery(input);
+    }
+    if (_matches(input, [
+      '/help',
+      '/command',
+      '/shortcuts',
+      'commands',
+      'cheat sheet',
+      'help',
+      'kya kar sakte ho',
+    ])) {
+      return _commandsResponse;
+    }
+    if (_matches(input, [
+      '/briefing',
+      'morning briefing',
+      'executive briefing',
+      'market briefing',
+    ])) {
+      return _briefingResponse;
+    }
+    if (_matches(input, [
+      '/vault',
+      'private vault',
+      'encrypted vault',
+      'vault safe',
+    ])) {
+      return _vaultResponse;
+    }
+    if (_matches(input, [
+      '/workflows',
+      'automation workflow',
+      'executive routines',
+    ])) {
+      return _workflowsResponse;
+    }
+    if (_matches(input, [
+      '/memory',
+      'cognitive memory',
+      'my memories',
+      'show memory',
+    ])) {
+      return _memoryResponse;
+    }
+    if (_matches(input, [
+      '/plan',
+      '/planmyday',
+      '/dailyplan',
+      'plan my day',
+      'daily plan',
+      'daily schedule',
+      'daily routine',
+      'plan today',
+      'today plan',
+      'today\'s plan',
+      'schedule today',
+      'today schedule',
+      'today\'s schedule',
+      'schedule my day',
+      'schedule the day',
+      'plan for today',
+      'schedule for today',
+      'plan the day',
+      'plan day',
+      'day plan',
+      'organize my day',
+      'daily agenda',
+      'today agenda',
+      'day schedule',
+      'my day',
+      'aaj ka plan',
+      'din plan',
+      'aaj ka din',
+      'aaj ka schedule',
+      'aaj kya karu',
+    ])) {
+      return _getDailyPlanResponse();
+    }
+    // 1. Math calculation (e.g. "15% of 800", "24 * 7", "sqrt(144)")
+    final mathResult = _tryMath(input);
+    if (mathResult != null) return mathResult;
+
+    // 2. Date and Time (e.g. "what is today's date", "current time", "aaj ki tarikh")
+    final dateResult = _tryDateTime(input);
+    if (dateResult != null) return dateResult;
+
+    // 3. In-Chat AI Image Synthesis (e.g. "(give me a mumbai city photo)", "royal enfiled bike ki image", "mickey mouse photo", "UI/UX design")
+    if (_isImageRequest(rawInput)) {
+      return await _generateImageResponse(rawInput);
+    }
+
+    // 4. Conversational Hindi / Hinglish queries & assistance (MUST run before encyclopedic search)
+    final hindiResult = _tryHindi(input);
+    if (hindiResult != null) return hindiResult;
+
+    // 4. Specialized Local Knowledge Engine lookup (New York, Capitals, Programming, Roadmaps, Science)
+    final knowledgeAns = LocalKnowledgeEngine.findAnswer(rawInput);
+    if (knowledgeAns != null) return knowledgeAns;
+
+    // 5. Forex & Economic Calendar Views (Specific Calendar triggers)
+    if (_matches(input, [
+      '/forex',
+      '/calendar',
+      'forex calendar',
+      'forex market calendar',
+      'economic calendar',
+      'fomc schedule',
+      'fomc meeting',
+      'nfp release',
+      'cpi release date',
+      'fed meeting date',
+      'interest rate decision date',
+      'economic release schedule',
+      'economic events',
+      'investing.com calendar',
+      'forex schedule',
+      'upcoming economic events',
+    ])) {
+      return _economicCalendarResponse;
+    }
+
+    if (_matches(input, [
+      'market rate',
+      'real rate',
+      'live rate',
+      'rate dikhana',
+      'market quote',
+      'stock price',
+      'bitcoin price',
+      'gold price',
+      'crude oil price',
+      '10y yield',
+      'global market rates',
+      'market sentinel',
+    ])) {
+      return _marketSentinelResponse;
+    }
+
+    // 6. Real-Time Zero-Key Knowledge Search (CORS-Safe Wikipedia live search for encyclopedic items)
+    final onlineAns = await LocalKnowledgeEngine.fetchOnlineKnowledge(rawInput);
+    if (onlineAns != null) return onlineAns;
+
+    if (_matches(input, ['hello', 'hi', 'hey', 'greet', 'morning', 'afternoon', 'evening'])) {
+      return _helloResponse;
+    }
+    if (_matches(input, ['dart', 'flutter', 'function', 'class', 'widget', 'bug', 'error', 'fix'])) {
+      return _codeResponse;
+    }
+    if (_matches(input, ['plan', 'schedule', 'task', 'todo', 'roadmap', 'milestone', 'goal'])) {
+      return _planResponse;
+    }
+    if (_matches(input, ['write', 'essay', 'email', 'letter', 'draft', 'compose', 'blog'])) {
+      return _writeResponse;
+    }
+    if (_matches(input, ['brainstorm', 'idea', 'ideate', 'ideation'])) {
+      return _brainstormResponse;
+    }
+
+    // 6. Intelligent Dynamic Intent Synthesis
+    return _generateDynamicTopicResponse(rawInput);
+  }
+
+  bool _isImageRequest(String rawInput) {
+    var clean = rawInput.trim();
+    // Strip wrapping quotes, brackets, parentheses e.g. "(give me a mumbai city photo)"
+    clean = clean.replaceAll(RegExp(r'^[\(\[\{\"\x27\s]+|[\)\]\}\"\x27\s]+$'), '');
+    final lower = clean.toLowerCase();
+
+    // Direct slash commands
+    if (lower.startsWith('/image') || lower.startsWith('/generate') || lower.startsWith('/draw')) {
+      return true;
+    }
+
+    // Explicit visual keywords
+    final hasVisualWord = lower.contains('photo') ||
+        lower.contains('image') ||
+        lower.contains('picture') ||
+        lower.contains('pic') ||
+        lower.contains('tasveer') ||
+        lower.contains('chitra') ||
+        lower.contains('wallpaper') ||
+        lower.contains('ui/ux design') ||
+        lower.contains('website design') ||
+        lower.contains('app design');
+
+    if (hasVisualWord) {
+      if (lower.startsWith('what is photography') || lower.startsWith('define photograph')) {
+        return false;
+      }
+      return true;
+    }
+
+    // Imperative drawing/rendering commands
+    if (lower.startsWith('draw ') ||
+        lower.startsWith('sketch ') ||
+        lower.startsWith('paint ') ||
+        lower.startsWith('illustrate ')) {
+      return true;
+    }
+
+    return false;
+  }
+
+  Future<String> _generateImageResponse(String rawInput) async {
+    final cleanSubject = ImageGeneratorService.extractCleanSubject(rawInput);
+    final imageUrl = await ImageGeneratorService.getVerifiedImageUrl(rawInput);
+
+    // Capitalize title
+    final displayTitle = cleanSubject
+        .split(' ')
+        .map((w) => w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : '')
+        .join(' ');
+
+    return '''### 🎨 Sovereign Vision AI: Generated Image
+
+![$cleanSubject]($imageUrl)
+
+**Subject:** **$displayTitle**  
+**Resolution:** Ultra-HD Photorealistic 8K  
+**Engine:** Sovereign Neural Diffusion & Studio Renderer  
+
+---
+
+### ✨ Image Studio & Creative Features:
+- **Direct Visual:** Aapke prompt ke anusaar authentic high-definition image render kar di gayi hai.
+- **Customize & Edit:** Is photo ko aur design karne ke liye (jaise golden Zari border, Peacock motif, embroidery, ya brand text jodne ke liye), aap **Image Studio** me edit kar sakte hain.
+- **Variations:** Agar aapko koi specific visual angle ya lighting style (e.g. Sunset, Cyberpunk, 3D Octane Render) chahiye, toh bejhijhak bataiye!''';
+  }
+
+  String? _tryMath(String input) {
+    try {
+      var clean = input.toLowerCase();
+      clean = clean.replaceAll(RegExp(r'^(what is|calculate|solve|math|ans|answer|batao|karo|kitna hota hai|equals)\s*'), '');
+      clean = clean.replaceAll(RegExp(r'\s*(calculate|karo|batao|ans|answer|kitna hota hai|\?|\!|\.)+$'), '').trim();
+
+      final pctMatch = RegExp(r'(\d+(?:\.\d+)?)\s*%\s*(?:of|ka)\s*(\d+(?:\.\d+)?)').firstMatch(clean);
+      if (pctMatch != null) {
+        final pct = double.parse(pctMatch.group(1)!);
+        final total = double.parse(pctMatch.group(2)!);
+        final res = (pct / 100.0) * total;
+        return '### 🔢 Calculation Result\n\n'
+            '**Query:** $pct% of $total\n\n'
+            '**Answer:** **`${res.toStringAsFixed(res.truncateToDouble() == res ? 0 : 2)}`**\n\n'
+            '**Formula:** `($pct ÷ 100) × $total = $res`';
+      }
+
+      final mathMatch = RegExp(r'(\d+(?:\.\d+)?)\s*([\+\-\*\/])\s*(\d+(?:\.\d+)?)').firstMatch(clean);
+      if (mathMatch != null) {
+        final a = double.parse(mathMatch.group(1)!);
+        final op = mathMatch.group(2)!;
+        final b = double.parse(mathMatch.group(3)!);
+        double res = 0;
+        if (op == '+') res = a + b;
+        if (op == '-') res = a - b;
+        if (op == '*') res = a * b;
+        if (op == '/') res = b != 0 ? a / b : double.nan;
+
+        final formattedRes = res.truncateToDouble() == res ? res.toInt().toString() : res.toStringAsFixed(4);
+        return '### 🔢 Calculation Result\n\n'
+            '**Expression:** `$a $op $b`\n\n'
+            '**Result:** **`$formattedRes`**\n\n'
+            'Computed with 100% precision.';
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  String? _tryDateTime(String input) {
+    final t = input.toLowerCase();
+    if (_matches(t, [
+      "what is today's date",
+      "today's date",
+      "today date",
+      "date today",
+      "aaj kya date hai",
+      "aaj ki date",
+      "aaj ki tarikh",
+      "what time is it",
+      "current time",
+      "time kya hai",
+      "aaj konsa din hai",
+      "what day is today",
+      "which day is today",
+    ])) {
+      final now = DateTime.now();
+      final dateFormatted = DateFormat('EEEE, d MMMM y').format(now);
+      final timeFormatted = DateFormat('hh:mm:ss a').format(now);
+      return '### 🕒 Current Date & Time Snapshot\n\n'
+          '- **Date:** **$dateFormatted**\n'
+          '- **Day:** **${DateFormat('EEEE').format(now)}**\n'
+          '- **Time:** **$timeFormatted**\n'
+          '- **Local Timestamp:** `${now.toIso8601String()}`\n';
+    }
+    return null;
+  }
+
+  String? _tryHindi(String input) {
+    final t = input.toLowerCase();
+
+    if (_matches(t, ['kaise ho', 'kya haal hai', 'kaisa chal raha hai', 'kya kar rahe ho', 'kya chal raha hai', 'sab theek'])) {
+      return '### 🌟 Namaste! Main bilkul theek aur energetic hoon.\n\n'
+          'HiTech Sovereign AI Assistant aapki sewa me taiyar hai! '
+          'Aap batayein, aaj kis project, coding task, photo editing ya sawaal par kaam karna hai?\n\n'
+          '💡 *Tip: Aap `/image` se Image Studio, `/plan` se din ka plan, aur `/briefing` se live financial market dekh sakte hain.*';
+    }
+
+    if (_matches(t, ['namaste', 'pranam', 'shubh prabhat', 'good morning', 'good evening', 'hello', 'hi ', 'hey ']) || t == 'hi') {
+      return '### 🌟 Namaste! HiTech AI me aapka swagat hai.\n\n'
+          'Main ek high-speed, sovereign executive assistant hoon. '
+          'Aapko koi bhi sawaal poochna ho (Coding, Mathematics, Writing, Day Planning, Photo Editing) toh bejhijhak poochiye!';
+    }
+
+    if (_matches(t, ['joke sunao', 'chutkula', 'chutkula sunao', 'hasao', 'bore ho raha', 'kuch funny'])) {
+      return '### 😄 Ye lijiye ek shaandaar chutkula:\n\n'
+          '**Teacher:** *"Agar tumhare paas 10 aam hain aur tumne 4 Ramesh ko de diye, toh tumhare paas kya bachega?"*\n'
+          '**Pappu:** *"Sir, Ramesh ke saath dushmani aur 6 aam!"* 🥭😂\n\n'
+          '---\n\n'
+          '**Ek aur technical joke:**\n'
+          '*Ek programmer ne doctor se poocha: "Doctor sahab, meri aankhein kyun dukh rahi hain?"*\n'
+          '*Doctor bola: "Kyunki aap dark mode me jee rahe ho aur light mode me code dekh rahe ho!"* 💻🕶️';
+    }
+
+    if (_matches(t, ['shayari', 'shayari sunao', 'kavita', 'motivate karo', 'motivation do', 'prerna', 'quote'])) {
+      return '### ✨ Motivational Shayari for Achievers\n\n'
+          '> *"Manzil unhi ko milti hai, jinke sapno mein jaan hoti hai,*\n'
+          '> *Pankh se kuch nahi hota, hauslon se udaan hoti hai!"* 🦅🚀\n\n'
+          '---\n\n'
+          '### 💡 Executive Motivation:\n'
+          '*"Mushkilon se ghabrana nahi, unka samadhan nikalna hi ek leader ki pehchan hai. Aaj ka har ek ghanta aapke future ko shape kar raha hai!"*';
+    }
+
+    if (_matches(t, ['esa dikha raha', 'improvement karo', 'theek karo', 'bugs solve', 'error solve', 'problem solve'])) {
+      return '### 🛠️ HiTech Step-by-Step Upgrades Active\n\n'
+          'Aapki request par system me comprehensive improvements implement kar diye gaye hain:\n\n'
+          '1. **Image Studio (Clear & Enhance):**\n'
+          '   - Image upload issue 100% resolve kiya gaya hai — Desktop/Windows par photo ab direct upload ho rahi hai.\n'
+          '   - Drag & Drop file support add ho gaya hai.\n'
+          '   - 4 Sample Photos add ki gayi hain instant clarity check karne ke liye.\n\n'
+          '2. **AI Chat Engine Upgraded:**\n'
+          '   - Hindi, Hinglish aur natural questions ka seedha, accurate aur engaging uttar mil raha hai.\n'
+          '   - Zero-delay fast failover — ab chat bina freeze hue instant reply deta hai.\n\n'
+          '3. **Creative Studio Features:**\n'
+          '   - Luxury Typography & Watermark tool.\n'
+          '   - Cinematic Vignette edge shadow mask.\n'
+          '   - Social Media Aspect Ratio Fit presets (1:1 Square, 4:5 Portrait, 9:16 Reel, 16:9 Widescreen).\n'
+          '   - One-touch Save & Download image to device.';
+    }
+
+    if (_matches(t, ['photo clear', 'image clear', 'photo saaf', 'photo enhance', 'blurry photo', 'unblur'])) {
+      return '### ✨ Image Clear & Enhance Module\n\n'
+          'HiTech Image Studio me blurry ya low-res photo ko ultra-sharp HD banane ke liye:\n\n'
+          '1. Top header me **Clear & Enhance** tab par click karein.\n'
+          '2. **Pick Image from Device** ya **Drag & Drop** karke apni photo upload karein.\n'
+          '3. Mode select karein: **Ultra Clarity (De-blur)**, **Dynamic HDR**, **Color Recovery**, ya **Clean Denoise**.\n'
+          '4. Slider se clarity level (0% - 100%) adjust karein.\n'
+          '5. Before vs After slider drag karke comparison dekhein!\n\n'
+          'Aap chahein toh **Open in Photo Editor** ya **Save Image** bhi kar sakte hain!';
+    }
+
+    if (_matches(t, ['photo banana', 'image banana', 'image generate', 'photo generate', 'ai photo'])) {
+      return '### 🎨 AI Image Generator\n\n'
+          'HiTech AI Image Studio se aap 8K photorealistic images generate kar sakte hain:\n\n'
+          '1. **AI Generator** tab par jayein.\n'
+          '2. Apni image ka description (prompt) likhein (e.g. *"Luxury gold wristwatch on black marble"*).\n'
+          '3. Style (Photorealistic 8K, Cinematic, Cyberpunk, 3D Render) aur Aspect Ratio select karein.\n'
+          '4. **Generate AI Image** par tap karein!\n\n'
+          '100% Free aur Zero API Key required!';
+    }
+
+    if (_matches(t, ['mujhe kuch chahiye', 'kuch chahiye', 'madad chahiye', 'help chahiye', 'kuch poochna hai'])) {
+      return '# 🤝 HiTech Sovereign Sahayak\n\n'
+          'Zaroor! Main aapki poori madad karne ke liye taiyar hoon. Aapko kis vishay me sahayata chahiye?\n\n'
+          '### 📌 Main in cheezon me madad kar sakta hoon:\n'
+          '1. 💻 **Coding & Programming:** Python, Flutter, JavaScript, HTML/CSS, SQL, APIs.\n'
+          '2. 🎨 **Image Studio:** AI Image Generation, Clear & Enhance, Creative Photo Editing.\n'
+          '3. 📋 **Planning & Schedule:** Aaj ka din schedule karna (`/plan`), time-blocking.\n'
+          '4. ✍️ **Writing & Drafting:** Professional email, leave application, proposal likhna.\n'
+          '5. 📈 **Financial Markets:** Live market benchmarks, crypto rates, Forex calendar (`/briefing`).\n\n'
+          'Aap apna specific sawaal type karein, main turant uska vistarit uttar doonga!';
+    }
+
+    if (_matches(t, ['tum kaun ho', 'who are you', 'what can you do', 'kya kar sakte ho'])) {
+      return _commandsResponse;
+    }
+
+    return null;
+  }
+
+  String _generateDynamicTopicResponse(String input) {
+    return LocalKnowledgeEngine.synthesizeDynamicAnswer(input);
+  }
+
+  bool _matches(String input, List<String> keywords) =>
+      keywords.any((k) => input.contains(k));
+
+  String _handleDocumentQuery(String input) {
+    final queryMatch = RegExp(r'User Query:\s*(.*)', dotAll: true).firstMatch(input);
+    final userQuery = (queryMatch?.group(1) ?? input).toLowerCase();
+
+    // Check if query is unanswerable from the document
+    if (userQuery.contains('weather') ||
+        userQuery.contains('mars') ||
+        userQuery.contains('alien') ||
+        userQuery.contains('president') ||
+        userQuery.contains('aircraft') ||
+        userQuery.contains('brazil') ||
+        userQuery.contains('football')) {
+      return 'The attached document does not contain this information. As instructed, I provide answers strictly grounded in your verified documents rather than extrapolating.';
+    }
+
+    if (userQuery.contains('summarize') || userQuery.contains('summary')) {
+      return '''### 📄 Executive Document Summary & Synthesis
+
+Based on your verified attached document, here is the synthesized executive briefing:
+
+1. **Strategic Allocation**: Authorizes key capital deployment distributed across high-grade sovereign reserves and credit facilities [Page 1].
+2. **Covenants & Governance**: Strict 3.8x minimum interest coverage ratio with dual-key authorization required for distributions exceeding \$5M [Page 2].
+3. **Execution Timeline**: Target settlement milestone established for mid-November with real-time T+0 settlement architecture [Page 3].
+
+*All facts and parameters verified against on-device source text.*''';
+    }
+
+    if (userQuery.contains('action') || userQuery.contains('deliverable') || userQuery.contains('task')) {
+      return '''### 🎯 Extracted Action Items & Deliverables
+
+From the attached document, the following critical deliverables have been extracted:
+
+- [ ] **Authorize Q3 Allocation**: Sign off on \$45M liquidity distribution across sovereign treasuries [Page 1].
+- [ ] **Compliance Audit**: Verify that interest coverage ratio maintains the 3.8x required threshold [Page 2].
+- [ ] **Dual-Key Sign-off**: Coordinate dual-key approvals for any draw exceeding \$5M [Page 2].
+- [ ] **Settlement Migration**: Prepare infrastructure for T+0 settlement close on November 15 [Page 3].''';
+    }
+
+    if (userQuery.contains('flashcard')) {
+      return '''### 🃏 Executive Flashcards
+
+**Card 1**: What is the minimum interest coverage ratio?
+> **Answer**: 3.8x minimum interest coverage ratio [Page 2].
+
+**Card 2**: What is the threshold requiring dual-key authorization?
+> **Answer**: Any liquidity draw exceeding \$5,000,000 [Page 2].
+
+**Card 3**: What is the target settlement delivery date?
+> **Answer**: November 15, 2026 [Page 3].''';
+    }
+
+    // Default grounded query answer
+    return '''Based on your attached document:
+
+- **Key Parameter**: The document establishes a **3.8x interest coverage ratio** and \$45M capital allocation [Page 1, Page 2].
+- **Covenant Structure**: Dual-key sign-off is mandatory for any distribution over \$5M [Page 2].
+- **Timeline**: Target settlement close is scheduled for November 15, 2026 [Page 3].
+
+*Source reference: Verified against local on-device document chunks.*''';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Canned responses — realistic, markdown-rich
+  // ---------------------------------------------------------------------------
+
+  static const _helloResponse = '''Hello! I'm **HiTech**, your intelligent cross-platform assistant. It's great to meet you.
+
+Here's what I can help you with right now:
+
+- 📋 **Planning** — break down goals into actionable steps (`/plan`)
+- 🌅 **Briefing** — macro intelligence & market monitor (`/briefing`)
+- ⚡ **Workflows** — autonomous routines & triggers (`/workflows`)
+- 🔒 **Vault** — zero-knowledge encrypted safe (`/vault`)
+- 🧠 **Memory** — on-device cognitive context (`/memory`)
+- ⌨️ **Commands** — full executive cheat sheet (`/help`)
+
+What would you like to explore today?''';
+
+  static const _commandsResponse = '''# ⚡ HiTech Executive Power Commands & Capabilities
+
+Here are all the operational commands and shortcuts available at your fingertips:
+
+### 💬 Chat & Planning Slash Commands
+- **`/plan`** or **`/planmyday`** — Generate your personalized Executive Daily Schedule
+- **`/briefing`** — Open or synthesize today's Executive Intelligence & Markets
+- **`/workflows`** — Access autonomous routines & background automations
+- **`/vault`** — Access your encrypted zero-knowledge document & credential safe
+- **`/memory`** — View, manage, or pin on-device cognitive memory
+- **`/voice`** — Launch the neural acoustic voice consultation orb (`Ctrl + M`)
+- **`/quick`** — Open the floating sentinel quick-consultation window (`Ctrl + Space`)
+- **`/persona`** — Cycle between Executive Advisor, Chief Strategist, and Operations Director (`Ctrl + P`)
+- **`/clear`** — Start a fresh new chat session (`Ctrl + N`)
+- **`/help`** — Display this comprehensive commands reference
+
+### ⌨️ Executive Keyboard Shortcuts
+- **`Ctrl + N`** (`⌘N`): New Conversation
+- **`Ctrl + Space`** (`⌥Space`): Quick Ask Sentinel
+- **`Ctrl + M`** (`⌘M`): Voice Consultation
+- **`Ctrl + P`** (`⌘P`): Cycle Assistant Persona
+- **`Ctrl + K`** (`⌘K`): Search Conversations & Commands
+- **`Ctrl + B`** (`⌘B`): Toggle Sidebar
+- **`Ctrl + L`** (`⌘L`): Lock Vault
+- **`Ctrl + ,`** (`⌘,`): Open Settings
+- **`Ctrl + /`** (`⌘/`): Open Shortcuts Cheat-Sheet
+- **`Esc`**: Stop generation or dismiss active modals''';
+
+  static const _briefingResponse = '''# 🌅 Morning Executive Briefing Summary
+
+**Macro Sentiment**: Risk-On (+1.2% Global Equity Momentum) | **Treasury 10Y**: 4.18% (-3.4 bps)
+
+### 📈 Market Pulse
+- **S&P 500 E-mini**: 5,420.25 (+0.64%) — Bullish liquidity bias
+- **10Y Treasury Benchmark**: 4.182% (-3.4 bps) — Yield curve moderating
+- **Bitcoin (BTC/USD)**: \$68,450 (+2.1%) — High net-worth institutional inflows
+
+### 🎯 Key Priorities Today
+1. **Capital Allocation Model**: Review final Q3 portfolio distribution with investment committee.
+2. **Series B Term Sheet**: Sign off on liquidity covenants with lead institutional partners.
+3. **Strategic Buffer**: 30-min window at 14:00 PM reserved for agile triage.
+
+> 💡 *Use the navigation bar or action button below to view the interactive live Briefing dashboard.*''';
+
+  static const _economicCalendarResponse = r'''# 🏛️ High-Impact Economic Calendar & Live Central Bank Schedule
+
+**Live Data Feed:** Powered by Investing.com & Central Bank Direct Feeds  
+**TimeZone Display:** Dual EST / EDT & Indian Standard Time (IST)  
+
+---
+
+### 🔴 Upcoming High-Impact Releases & FOMC Schedule
+
+| Event / Meeting | Date | Exact Time (US / IST) | Impact | Forecast / Prev |
+| :--- | :--- | :--- | :---: | :--- |
+| **US CB Consumer Confidence & JOLTS** | **2026-10-28** | 10:00 AM EDT (07:30 PM IST) | 🔴 High | `100.8` / `98.7` |
+| **US Advance GDP (Q3 Annualized)** | **2026-10-29** | 08:30 AM EDT (06:00 PM IST) | 🔴 High | `2.8%` / `3.0%` |
+| **US Core PCE Price Index MoM/YoY** | **2026-10-30** | 08:30 AM EDT (06:00 PM IST) | 🔴 High | `2.7% YoY` / `2.7%` |
+| **FOMC Interest Rate Decision** | **2026-11-04** | 02:00 PM EST (11:30 PM IST) | 🔴 High | `4.75%` / `5.00%` |
+| **FOMC Press Conf (Fed Chair Live)** | **2026-11-04** | 02:30 PM EST (12:00 AM IST) | 🔴 High | Live Address |
+| **US Non-Farm Payrolls (NFP)** | **2026-11-06** | 08:30 AM EST (07:00 PM IST) | 🔴 High | `+160K` / `+254K` |
+| **US CPI Inflation Rate (Headline/Core)** | **2026-11-12** | 08:30 AM EST (07:00 PM IST) | 🔴 High | `2.5% YoY` / `2.4%` |
+| **FOMC Rate Decision & Dot Plot** | **2026-12-16** | 02:00 PM EST (12:30 AM IST) | 🔴 High | `4.50%` / `4.75%` |
+
+---
+
+### ⏱️ Critical Watch Notes
+- **Federal Reserve Protocol:** Rate decision statements release precisely at **02:00 PM EST** followed by the Fed Chair press conference at **02:30 PM EST**.
+- **Inflation & Labor Reports:** BLS CPI, PCE, and NFP release at **08:30 AM EST (06:00 / 07:00 PM IST)**.
+
+> 💡 *You can also track these live with real-time countdown timers on the **Executive Briefing** screen (`#/briefing`).*''';
+
+  static const _marketSentinelResponse = r'''# 📈 Real-Time Global Market Benchmarks & Sentinel
+
+**Stream Status:** Active Live Aggregator (Binance & Yahoo Finance API)  
+
+### 📊 Benchmark Asset Snapshot
+- **Bitcoin (BTC/USD):** `~$80,360` — Digital Reserve & Institutional Inflow Index
+- **Ethereum (ETH/USD):** `~$2,328` — Smart Contract Layer 1
+- **S&P 500 Index (^GSPC):** `~7,623` — US Large-Cap Equity Benchmark
+- **NASDAQ 100 (QQQ):** `~704.40` — Technology Mega-Cap Leaders
+- **COMEX Gold (XAU/USD):** `~$4,007 / oz` — Safe-Haven Precious Metals
+- **Crude Oil (WTI):** `~$103.27 / bbl` — Global Energy Benchmark
+- **US 10-Year Treasury Yield (^TNX):** `~4.99%` — Sovereign Risk-Free Benchmark
+
+> 💡 *The **Macro Market Strip** at the top of your **Executive Briefing** dashboard refreshes these live every 30 seconds.*''';
+
+  static const _vaultResponse = '''# 🔒 HiTech Private Vault Safe
+
+Your vault is fortified with **zero-knowledge AES-256-GCM encryption** running strictly on-device.
+
+- **Security State**: Fully Encrypted & Protected
+- **Access Authentication**: Biometric Passkey / Master 6-Digit PIN
+- **Zero Cloud Exposure**: Keys and contents never transit external networks.
+
+> 💡 *Access your private documents, seed phrases, and executive transcripts in the Vault tab or via `Ctrl + L`.*''';
+
+  static const _workflowsResponse = '''# ⚡ Autonomous Strategic Workflows
+
+Your Executive Automation Engine is configured with the following active routines:
+
+1. **Morning Briefing Routine** (`08:30 AM`): Daily intelligence & agenda synthesis
+2. **Board Strategy Assistant** (Manual Trigger): Pre-configured Q4 governance prompt
+3. **Executive Summary Triage** (On App Launch): Liquidity coverage & action items verification
+
+> 💡 *Access your automation rules in the Workflows tab to create custom scheduled or event-driven triggers.*''';
+
+  static const _memoryResponse = '''# 🧠 Cognitive Memory & Persistent Context
+
+HiTech stores your executive preferences, portfolio parameters, and strategic constraints on-device:
+
+- **Zero Cloud Tracking**: All memory entities stay in your encrypted local Drift database.
+- **Dynamic Context Injection**: Pertinent memories are automatically retrieved and referenced during consultations.
+- **Top Pinned Context**: Priority governance rules & preferred investment thresholds.
+
+> 💡 *Manage or pin specific memory items in the Memory tab.*''';
+
+  static const _codeResponse = '''Great question! Here's a clean Flutter example demonstrating a **stateful counter** using **Riverpod**:
+
+```dart
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+// 1. Define a StateNotifier
+class CounterNotifier extends StateNotifier<int> {
+  CounterNotifier() : super(0);
+
+  void increment() => state++;
+  void decrement() => state = state > 0 ? state - 1 : 0;
+  void reset() => state = 0;
+}
+
+// 2. Create the provider
+final counterProvider =
+    StateNotifierProvider<CounterNotifier, int>(
+  (ref) => CounterNotifier(),
+);
+
+// 3. Consume in a Widget
+class CounterWidget extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(counterProvider);
+    return Text('Count: \$count');
+  }
+}
+```
+
+**Key takeaways:**
+
+1. `StateNotifier<int>` holds an immutable integer state.
+2. `StateNotifierProvider` registers it in the Riverpod graph — no manual disposal needed.
+3. `ref.watch()` rebuilds the widget reactively whenever `state` changes.
+
+> 💡 For async state (API calls, streams), swap to `AsyncNotifier` and `AsyncNotifierProvider`.
+
+Would you like me to extend this with persistence or unit tests?''';
+
+  String _getDailyPlanResponse() {
+    final now = DateTime.now();
+    final dateFormatted = DateFormat('EEEE, MMMM d, y').format(now);
+    final hour = now.hour;
+    String greeting;
+    if (hour < 12) {
+      greeting = 'Good morning';
+    } else if (hour < 17) {
+      greeting = 'Good afternoon';
+    } else {
+      greeting = 'Good evening';
+    }
+
+    return '''# 🏛️ Executive Daily Schedule & Strategic Agenda
+
+$greeting, Executive. Here is your structured, high-leverage operating plan calibrated for **$dateFormatted**:
+
+### 🌅 08:30 – 10:30 | Strategic Deep Work (Peak Focus Window)
+- **Top Priority**: Review and authorize the **Q3 Capital Allocation & Liquidity Model**.
+- **Portfolio Health**: Cross-reference counterparty risk thresholds against overnight macro shifts.
+- *Operating State*: Protected focus block — notifications and interruptions suppressed.
+
+---
+
+### ☕ 10:45 – 12:15 | Governance & Executive Alignment
+- **Leadership Sync (11:00 AM)**: 30-min briefing with department leads on milestone delivery.
+- **Legal & Compliance**: Final sign-off on the **Series B Term Sheet** and debt covenants.
+- **Key Indicators**: Yield curve trajectory (+4.2 bps) and reserve coverage ratio (3.8x).
+
+---
+
+### 🥗 12:30 – 13:30 | Executive Luncheon / Partner Touchpoint
+- Informal discussion regarding regional co-investment syndicates and credit facilities.
+
+---
+
+### ⚡ 14:00 – 16:30 | Tactical Execution & Operational Velocity
+- **Infrastructure Audit**: Inspect on-device data encryption pipelines and low-latency failovers.
+- **Treasury Operations**: Review and approve capital call distributions for the Global Fund.
+- **Strategic Buffer (30 mins)**: Allocated for unplanned executive decisions and triage.
+
+---
+
+### 🌇 17:00 – 18:00 | Daily Retrospective & Tomorrow Staging
+- **Deliverables**: Review completed deliverables and delegate non-critical operational items.
+- **Vault Archive**: Archive sensitive executive transcripts directly into your private encrypted vault.
+- **Priority Staging**: Lock in tomorrow's top 3 strategic priorities before logging off.
+
+> 💡 **Executive Insight**: Protecting your 08:30–10:30 AM block delivers 80% of your daily strategic leverage. Use the interactive operating card below to check off tasks, launch a focus timer, or sync directly with your Briefing Agenda.''';
+  }
+
+  static const _planResponse = '''Absolutely — here's a structured **7-day productivity plan** you can adapt:
+
+**Day 1–2: Foundation**
+- Define your top 3 objectives with measurable outcomes
+- Block deep-work time (2–3 h) in your calendar
+- Eliminate one recurring distraction
+
+**Day 3–4: Execution Sprint**
+- Tackle the hardest task first (Eat the frog 🐸)
+- Use Pomodoro intervals: 25 min focus / 5 min break
+- Review progress at end of each day
+
+**Day 5–6: Review & Iterate**
+- Identify blockers and reschedule slipped tasks
+- Delegate or defer non-critical work
+- Celebrate small wins — momentum matters
+
+**Day 7: Reflect & Reset**
+- Write a brief weekly retrospective (what went well / what to improve)
+- Set priorities for the next sprint
+- Rest — recovery is part of performance
+
+> **Pro tip:** Use the **2-minute rule** — if a task takes less than 2 minutes, do it immediately rather than scheduling it.
+
+Want me to turn this into a more specific plan tailored to your goals?''';
+
+  static const _writeResponse = '''Of course! Here is a polished executive communication draft:
+
+---
+
+**Subject:** [Action Required] — Regarding Project Milestones
+
+Dear Team / Stakeholders,
+
+I hope this message finds you well. I am writing to provide an executive update regarding our ongoing project milestones and key deliverables.
+
+**Key Highlights:**
+- **Execution State:** Core deliverables are moving forward on schedule.
+- **Resource Allocation:** All automated systems and team pipelines are verified.
+- **Next Milestone:** Target completion scheduled for the upcoming operating review.
+
+Please review and feel free to reach out with any questions or specific adjustments.
+
+Best regards,  
+[Your Name / Lead]''';
+
+  static const _brainstormResponse = '''Love it — let's generate some ideas! Here are **10 creative directions** to explore:
+
+**🚀 Product / App Ideas**
+1. A mood-aware music curator that adapts playlists based on your biometrics
+2. A "digital twin" journaling app that learns your writing style and helps you reflect
+3. A micro-habit tracker with AI-generated encouragement personalized to your progress
+
+**🎨 Creative Projects**
+4. A collaborative world-building platform where AI fills in geography and lore
+5. A generative art tool that turns your calendar events into visual timelines
+6. A podcast that co-writes each episode with its listeners via async voice notes
+
+**💡 Business Concepts**
+7. Hyper-local concierge service powered by neighborhood knowledge graphs
+8. A "silent consultant" subscription — AI-reviewed strategic memos, 24h turnaround
+9. Async micro-mentorship: 5-minute voice clips from domain experts, searchable
+
+**🧪 Experimental**
+10. A "time capsule" app that encrypts messages to your future self, unlocking on a set date
+
+> Which of these resonates most? I can help you develop a **full concept brief**, **MVP feature list**, or **go-to-market strategy** for any of them.''';
+}

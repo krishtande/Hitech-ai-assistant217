@@ -1,0 +1,386 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/ai_provider_provider.dart';
+import 'package:hitech/data/repositories/conversation_repository.dart';
+import 'package:hitech/features/chat/state/chat_state.dart';
+import 'package:hitech/features/chat/state/conversation_list_controller.dart';
+import 'package:hitech/models/chat_message.dart';
+import 'package:hitech/features/memory/services/memory_service.dart';
+import 'package:hitech/features/screen_help/models/screen_capture_payload.dart';
+
+/// Controls all active-chat operations: send, stream, stop, regenerate, delete.
+class ChatController extends StateNotifier<ChatState> {
+  final ConversationRepository _repo;
+  final Ref _ref;
+  final AiProvider? _aiOverride;
+  final _uuid = const Uuid();
+
+  StreamSubscription<String>? _streamSub;
+
+  ChatController(
+    this._repo,
+    this._ref, [
+    this._aiOverride,
+  ]) : super(const ChatState());
+
+  AiProvider get _ai => _aiOverride ?? _ref.read(aiProviderProvider);
+
+  // ---------------------------------------------------------------------------
+  // Public API
+  // ---------------------------------------------------------------------------
+
+  /// Load an existing conversation from persistence.
+  Future<void> loadConversation(String conversationId) async {
+    if (state.isBusy) {
+      return; // Never interrupt active generation
+    }
+    if (state.activeConversationId == conversationId) {
+      return;
+    }
+    _cancelStream();
+    final conv = await _repo.getConversation(conversationId);
+    if (conv == null) {
+      state = const ChatState();
+      return;
+    }
+    state = ChatState(
+      activeConversationId: conv.id,
+      messages: conv.messages,
+    );
+  }
+
+  /// Start a fresh chat (no conversation yet).
+  void newChat() {
+    _cancelStream();
+    state = const ChatState();
+  }
+
+  /// Send a user message and stream the AI reply.
+  Future<void> sendMessage(String text) async {
+    if (text.trim().isEmpty || state.isBusy) return;
+
+    final userMsg = ChatMessage(
+      id: _uuid.v4(),
+      role: MessageRole.user,
+      text: text.trim(),
+      createdAt: DateTime.now(),
+      status: MessageStatus.done,
+    );
+
+    try {
+      // Ensure we have an active conversation
+      String convId = state.activeConversationId ?? '';
+      final isNewConversation = convId.isEmpty;
+      if (isNewConversation) {
+        convId = await _repo.createConversation();
+      }
+
+      final updatedMessages = [...state.messages, userMsg];
+
+      state = state.copyWith(
+        activeConversationId: convId,
+        messages: updatedMessages,
+        isThinking: true,
+        clearError: true,
+      );
+
+      if (isNewConversation) {
+        _ref.read(conversationListControllerProvider.notifier).selectConversation(convId);
+      }
+
+      try {
+        await _repo.saveMessage(convId, userMsg);
+      } catch (_) {
+        // Non-fatal if DB write takes time or fails
+      }
+
+      // Auto-title on first user message
+      if (updatedMessages.where((m) => m.role == MessageRole.user).length == 1) {
+        _generateTitle(convId, updatedMessages);
+      }
+
+      // Stream reply
+      await _streamReply(convId, updatedMessages);
+    } catch (e) {
+      state = state.copyWith(
+        isThinking: false,
+        isStreaming: false,
+        error: 'Unable to process message. Please try again.',
+      );
+    }
+  }
+
+  /// Send a deterministic local tool answer with zero cloud latency and 0 quota consumed.
+  Future<void> sendLocalToolResult({
+    required String userText,
+    required String answerMarkdown,
+  }) async {
+    if (userText.trim().isEmpty || state.isBusy) return;
+
+    final userMsg = ChatMessage(
+      id: _uuid.v4(),
+      role: MessageRole.user,
+      text: userText.trim(),
+      createdAt: DateTime.now(),
+      status: MessageStatus.done,
+    );
+
+    // Ensure we have an active conversation
+    String convId = state.activeConversationId ?? '';
+    final isNewConversation = convId.isEmpty;
+    if (isNewConversation) {
+      convId = await _repo.createConversation();
+    }
+
+    final assistantMsg = ChatMessage(
+      id: _uuid.v4(),
+      role: MessageRole.assistant,
+      text: answerMarkdown,
+      createdAt: DateTime.now().add(const Duration(milliseconds: 25)),
+      status: MessageStatus.done,
+      memoryUsed: 'instant_local_tool',
+    );
+
+    final updatedMessages = [...state.messages, userMsg, assistantMsg];
+
+    state = state.copyWith(
+      activeConversationId: convId,
+      messages: updatedMessages,
+      isThinking: false,
+      isStreaming: false,
+      clearError: true,
+    );
+
+    if (isNewConversation) {
+      _ref.read(conversationListControllerProvider.notifier).selectConversation(convId);
+    }
+
+    try {
+      await _repo.saveMessage(convId, userMsg);
+      await _repo.saveMessage(convId, assistantMsg);
+    } catch (_) {
+      // Non-fatal if DB write takes time or fails
+    }
+
+    // Auto-title on first user message
+    if (updatedMessages.where((m) => m.role == MessageRole.user).length == 1) {
+      _generateTitle(convId, updatedMessages);
+    }
+  }
+
+  /// Send a Screen-Aware Help analysis request with the user's directive and cropped/redacted screenshot.
+  Future<void> sendScreenAnalysis(ScreenCapturePayload payload) async {
+    final prompt = payload.toAugmentedPrompt();
+    await sendMessage(prompt);
+  }
+
+  /// Abort the current streaming generation.
+  void stopGeneration() {
+    _cancelStream();
+    final msgs = state.messages;
+    if (msgs.isEmpty) return;
+    final last = msgs.last;
+    if (last.role == MessageRole.assistant &&
+        last.status == MessageStatus.streaming) {
+      final updated = last.copyWith(status: MessageStatus.done);
+      final newMsgs = [...msgs.sublist(0, msgs.length - 1), updated];
+      state = state.copyWith(
+        messages: newMsgs,
+        isStreaming: false,
+        isThinking: false,
+      );
+      if (state.activeConversationId != null) {
+        _repo.updateMessage(state.activeConversationId!, updated);
+      }
+    }
+  }
+
+  /// Regenerate the last assistant message.
+  Future<void> regenerate() async {
+    if (state.isBusy) return;
+    _cancelStream();
+
+    final msgs = state.messages;
+    // Remove the last assistant message if present
+    final trimmed = msgs.isNotEmpty && msgs.last.role == MessageRole.assistant
+        ? msgs.sublist(0, msgs.length - 1)
+        : [...msgs];
+
+    if (trimmed.isEmpty) return;
+
+    final convId = state.activeConversationId;
+    if (convId == null) return;
+
+    // Delete last assistant message from DB if it existed
+    if (msgs.isNotEmpty && msgs.last.role == MessageRole.assistant) {
+      await _repo.deleteMessage(msgs.last.id);
+    }
+
+    state = state.copyWith(
+      messages: trimmed,
+      isThinking: true,
+      clearError: true,
+    );
+
+    await _streamReply(convId, trimmed);
+  }
+
+  /// Delete a specific message.
+  Future<void> deleteMessage(String messageId) async {
+    await _repo.deleteMessage(messageId);
+    state = state.copyWith(
+      messages: state.messages.where((m) => m.id != messageId).toList(),
+    );
+  }
+
+  /// Copy message text to clipboard.
+  Future<void> copyMessage(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+  }
+
+  /// Update scroll position flag (used to show/hide jump-to-bottom button).
+  void setScrolledUp(bool value) {
+    if (state.isScrolledUp != value) {
+      state = state.copyWith(isScrolledUp: value);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private helpers
+  // ---------------------------------------------------------------------------
+
+  Future<void> _streamReply(
+    String convId,
+    List<ChatMessage> history,
+  ) async {
+    final lastUserMsg = history.where((m) => m.role == MessageRole.user).lastOrNull?.text ?? '';
+    String? memoryUsed;
+    try {
+      final memoryService = _ref.read(memoryServiceProvider);
+      final relevant = await memoryService.getRelevant(lastUserMsg);
+      memoryUsed = relevant.firstOrNull?.text;
+    } catch (_) {
+      // Memory service lookup failure is non-fatal
+    }
+
+    final assistantId = _uuid.v4();
+    final assistantMsg = ChatMessage(
+      id: assistantId,
+      role: MessageRole.assistant,
+      text: '',
+      createdAt: DateTime.now(),
+      status: MessageStatus.streaming,
+      memoryUsed: memoryUsed,
+    );
+
+    try {
+      final stream = _ai.streamReply(history);
+      var accumulated = '';
+      var isFirst = true;
+
+      _streamSub = stream.listen(
+        (chunk) {
+          accumulated += chunk;
+          final updatedMsg = assistantMsg.copyWith(
+            text: accumulated,
+            status: MessageStatus.streaming,
+          );
+          final currentMsgs = state.messages;
+          List<ChatMessage> newMsgs;
+          if (isFirst) {
+            isFirst = false;
+            newMsgs = [...currentMsgs, updatedMsg];
+            state = state.copyWith(
+              messages: newMsgs,
+              isThinking: false,
+              isStreaming: true,
+            );
+          } else {
+            newMsgs = [
+              ...currentMsgs.sublist(0, currentMsgs.length - 1),
+              updatedMsg,
+            ];
+            state = state.copyWith(messages: newMsgs);
+          }
+        },
+        onDone: () async {
+          final finalMsg = assistantMsg.copyWith(
+            text: accumulated,
+            status: MessageStatus.done,
+          );
+          final currentMsgs = state.messages;
+          final newMsgs = currentMsgs.isEmpty
+              ? [finalMsg]
+              : [
+                  ...currentMsgs.sublist(0, currentMsgs.length - 1),
+                  finalMsg,
+                ];
+          state = state.copyWith(
+            messages: newMsgs,
+            isStreaming: false,
+            isThinking: false,
+          );
+          try {
+            await _repo.saveMessage(convId, finalMsg);
+          } catch (_) {
+            // Non-fatal if DB write encounters race
+          }
+        },
+        onError: (Object err) {
+          state = state.copyWith(
+            isStreaming: false,
+            isThinking: false,
+            error: err is AiProviderException
+                ? err.message
+                : 'An unexpected error occurred. Please try again.',
+          );
+        },
+        cancelOnError: true,
+      );
+    } on AiProviderException catch (e) {
+      state = state.copyWith(
+        isThinking: false,
+        isStreaming: false,
+        error: e.message,
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isThinking: false,
+        isStreaming: false,
+        error: 'An unexpected error occurred.',
+      );
+    }
+  }
+
+  void _cancelStream() {
+    _streamSub?.cancel();
+    _streamSub = null;
+  }
+
+  void _generateTitle(String convId, List<ChatMessage> msgs) async {
+    try {
+      final title = await _ai.generateTitle(msgs);
+      await _repo.updateTitle(convId, title);
+    } catch (_) {
+      // Non-fatal — title generation failure is silent
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelStream();
+    super.dispose();
+  }
+}
+
+/// Canonical provider for active chat session
+final chatControllerProvider =
+    StateNotifierProvider<ChatController, ChatState>(
+  (ref) {
+    final repo = ref.watch(conversationRepositoryProvider);
+    return ChatController(repo, ref);
+  },
+);

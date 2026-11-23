@@ -1,0 +1,355 @@
+import 'dart:convert';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hitech/core/ai/ai_provider_provider.dart';
+import 'package:hitech/core/desktop/desktop_service.dart';
+import 'package:hitech/data/repositories/conversation_repository.dart';
+import 'package:hitech/features/chat/state/chat_controller.dart';
+import 'package:hitech/features/chat/state/conversation_list_controller.dart';
+import 'package:hitech/features/memory/state/memory_controller.dart';
+import 'package:hitech/features/settings/state/settings_state.dart';
+import 'package:hitech/features/vault/state/vault_controller.dart';
+
+final settingsControllerProvider =
+    StateNotifierProvider<SettingsController, SettingsState>((ref) {
+  final repo = ref.watch(conversationRepositoryProvider);
+  return SettingsController(ref, repo);
+});
+
+class SettingsController extends StateNotifier<SettingsState> {
+  static const String _kKeyLanguage = 'hitech_settings_language';
+  static const String _kKeyAccent = 'hitech_settings_accent';
+  static const String _kKeyVoice = 'hitech_settings_voice';
+  static const String _kKeySpeechRate = 'hitech_settings_speech_rate';
+  static const String _kKeyPersona = 'hitech_settings_persona';
+  static const String _kKeySimulateError = 'hitech_settings_simulate_error';
+  static const String _kKeyAutoLock = 'hitech_settings_auto_lock';
+  static const String _kKeyCloseToTray = 'hitech_settings_close_to_tray';
+  static const String _kKeyLaunchAtStartup = 'hitech_settings_launch_at_startup';
+  static const String _kKeyHotkey = 'hitech_settings_hotkey';
+  static const String _kKeyAmbientGlow = 'hitech_settings_ambient_glow';
+  static const String _kKeyUseMemories = 'hitech_settings_use_memories';
+  static const String _kKeyDailyCap = 'hitech_settings_daily_cap';
+  static const String _kKeyDailyCount = 'hitech_settings_daily_count';
+  static const String _kKeyDailyDate = 'hitech_settings_daily_date';
+  static const String _kKeyUseMockAi = 'hitech_settings_use_mock_ai';
+  static const String _kKeyBackendUrl = 'hitech_settings_backend_url';
+  static const String _kKeyAiBrain = 'hitech_settings_ai_brain';
+  static const String _kKeyGeminiApiKey = 'hitech_gemini_api_key';
+  static const String _kKeyEnableDocQa = 'hitech_settings_enable_doc_qa';
+  static const String _kKeyEnableSmartTools = 'hitech_settings_enable_smart_tools';
+  static const String _kKeyEnableUniversalCapture = 'hitech_settings_enable_universal_capture';
+  static const String _kKeyEnableScreenAwareHelp = 'hitech_settings_enable_screen_aware_help';
+
+  final Ref _ref;
+  final ConversationRepository _repo;
+
+  SettingsController(this._ref, this._repo) : super(const SettingsState()) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final language = prefs.getString(_kKeyLanguage) ?? 'en';
+      final accent = prefs.getDouble(_kKeyAccent) ?? 1.0;
+      final voice = prefs.getString(_kKeyVoice) ?? 'Aura';
+      final speechRate = prefs.getDouble(_kKeySpeechRate) ?? 1.0;
+      final persona = prefs.getString(_kKeyPersona) ?? 'Executive Advisor';
+      final simulateError = prefs.getBool(_kKeySimulateError) ?? false;
+      final autoLock = prefs.getInt(_kKeyAutoLock) ?? 2;
+      final closeToTray = prefs.getBool(_kKeyCloseToTray) ?? false;
+      final launchStartup = prefs.getBool(_kKeyLaunchAtStartup) ?? false;
+      final hotkey = prefs.getString(_kKeyHotkey) ?? 'Control + Space';
+      final ambientGlow = prefs.getBool(_kKeyAmbientGlow) ?? true;
+      final useMemories = prefs.getBool(_kKeyUseMemories) ?? true;
+      final dailyCap = prefs.getInt(_kKeyDailyCap) ?? 0;
+      final useMockAi = prefs.getBool(_kKeyUseMockAi) ?? false;
+      final backendUrl = prefs.getString(_kKeyBackendUrl) ?? 'http://localhost:8000';
+      final aiBrain = prefs.getString(_kKeyAiBrain) ?? 'gemini';
+      final geminiKey = prefs.getString(_kKeyGeminiApiKey) ?? '';
+      final enableDocQa = prefs.getBool(_kKeyEnableDocQa) ?? true;
+      final enableSmartTools = prefs.getBool(_kKeyEnableSmartTools) ?? true;
+      final enableUniversalCapture = prefs.getBool(_kKeyEnableUniversalCapture) ?? true;
+      final enableScreenAwareHelp = prefs.getBool(_kKeyEnableScreenAwareHelp) ?? false;
+
+      // Check daily counter date reset
+      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
+      final storedDate = prefs.getString(_kKeyDailyDate) ?? todayStr;
+      int dailyCount = prefs.getInt(_kKeyDailyCount) ?? 0;
+      if (storedDate != todayStr) {
+        dailyCount = 0;
+        await prefs.setString(_kKeyDailyDate, todayStr);
+        await prefs.setInt(_kKeyDailyCount, 0);
+      }
+
+      // Sync mock AI provider error flag
+      try {
+        final mockAi = _ref.read(mockAiProvider);
+        mockAi.forceError = simulateError;
+      } catch (_) {}
+
+      // Sync vault auto lock
+      try {
+        _ref.read(vaultControllerProvider.notifier).setAutoLockMinutes(autoLock);
+      } catch (_) {}
+
+      state = state.copyWith(
+        language: language,
+        accentIntensity: accent,
+        selectedVoice: voice,
+        speechRate: speechRate,
+        selectedPersona: persona,
+        simulateAiError: simulateError,
+        autoLockMinutes: autoLock,
+        closeToTray: closeToTray,
+        launchAtStartup: launchStartup,
+        quickAskHotkey: hotkey,
+        ambientGlowEnabled: ambientGlow,
+        useMemoriesInReplies: useMemories,
+        dailyMessageCap: dailyCap,
+        dailyMessageCount: dailyCount,
+        useMockAi: useMockAi,
+        backendUrl: backendUrl,
+        aiBrain: aiBrain,
+        geminiApiKey: geminiKey,
+        enableDocumentQa: enableDocQa,
+        enableSmartTools: enableSmartTools,
+        enableUniversalCapture: enableUniversalCapture,
+        enableScreenAwareHelp: enableScreenAwareHelp,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> setLanguage(String lang) async {
+    state = state.copyWith(language: lang);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyLanguage, lang);
+    } catch (_) {}
+  }
+
+  Future<void> setAccentIntensity(double val) async {
+    state = state.copyWith(accentIntensity: val);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_kKeyAccent, val);
+    } catch (_) {}
+  }
+
+  Future<void> setSelectedVoice(String voice) async {
+    state = state.copyWith(selectedVoice: voice);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyVoice, voice);
+    } catch (_) {}
+  }
+
+  Future<void> setSpeechRate(double rate) async {
+    state = state.copyWith(speechRate: rate);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_kKeySpeechRate, rate);
+    } catch (_) {}
+  }
+
+  Future<void> setSelectedPersona(String persona) async {
+    state = state.copyWith(selectedPersona: persona);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyPersona, persona);
+    } catch (_) {}
+  }
+
+  Future<void> toggleSimulateAiError(bool value) async {
+    state = state.copyWith(simulateAiError: value);
+    try {
+      final mockAi = _ref.read(mockAiProvider);
+      mockAi.forceError = value;
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeySimulateError, value);
+    } catch (_) {}
+  }
+
+  Future<void> setAutoLockMinutes(int minutes) async {
+    state = state.copyWith(autoLockMinutes: minutes);
+    try {
+      _ref.read(vaultControllerProvider.notifier).setAutoLockMinutes(minutes);
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kKeyAutoLock, minutes);
+    } catch (_) {}
+  }
+
+  Future<void> toggleCloseToTray(bool value) async {
+    state = state.copyWith(closeToTray: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyCloseToTray, value);
+    } catch (_) {}
+    try {
+      DesktopService.instance.setCloseToTray(value);
+    } catch (_) {}
+  }
+
+  Future<void> setCloseToTray(bool value) => toggleCloseToTray(value);
+
+  Future<void> toggleLaunchAtStartup(bool value) async {
+    state = state.copyWith(launchAtStartup: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyLaunchAtStartup, value);
+    } catch (_) {}
+    try {
+      await DesktopService.instance.setLaunchAtStartupEnabled(value);
+    } catch (_) {}
+  }
+
+  Future<void> setLaunchAtStartup(bool value) => toggleLaunchAtStartup(value);
+
+  Future<void> setQuickAskHotkey(String hotkey) async {
+    state = state.copyWith(quickAskHotkey: hotkey);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyHotkey, hotkey);
+    } catch (_) {}
+  }
+
+  Future<void> toggleAmbientGlow(bool value) async {
+    state = state.copyWith(ambientGlowEnabled: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyAmbientGlow, value);
+    } catch (_) {}
+  }
+
+  Future<void> setUseMemoriesInReplies(bool value) async {
+    state = state.copyWith(useMemoriesInReplies: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyUseMemories, value);
+    } catch (_) {}
+  }
+
+  Future<void> setDailyMessageCap(int cap) async {
+    state = state.copyWith(dailyMessageCap: cap);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kKeyDailyCap, cap);
+    } catch (_) {}
+  }
+
+  bool canSendDailyMessage() {
+    if (state.dailyMessageCap <= 0) return true;
+    return state.dailyMessageCount < state.dailyMessageCap;
+  }
+
+  Future<void> incrementDailyMessageCount() async {
+    final nextCount = state.dailyMessageCount + 1;
+    state = state.copyWith(dailyMessageCount: nextCount);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
+      await prefs.setString(_kKeyDailyDate, todayStr);
+      await prefs.setInt(_kKeyDailyCount, nextCount);
+    } catch (_) {}
+  }
+
+  Future<void> setUseMockAi(bool value) async {
+    state = state.copyWith(useMockAi: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyUseMockAi, value);
+    } catch (_) {}
+  }
+
+  Future<void> setBackendUrl(String url) async {
+    state = state.copyWith(backendUrl: url);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyBackendUrl, url);
+    } catch (_) {}
+  }
+
+  Future<void> setAiBrain(String brain) async {
+    state = state.copyWith(aiBrain: brain);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyAiBrain, brain);
+    } catch (_) {}
+  }
+
+  Future<void> setGeminiApiKey(String key) async {
+    state = state.copyWith(geminiApiKey: key);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyGeminiApiKey, key);
+    } catch (_) {}
+  }
+
+  Future<void> toggleEnableDocumentQa(bool value) async {
+    state = state.copyWith(enableDocumentQa: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyEnableDocQa, value);
+    } catch (_) {}
+  }
+
+  Future<void> toggleEnableSmartTools(bool value) async {
+    state = state.copyWith(enableSmartTools: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyEnableSmartTools, value);
+    } catch (_) {}
+  }
+
+  Future<void> toggleEnableUniversalCapture(bool value) async {
+    state = state.copyWith(enableUniversalCapture: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyEnableUniversalCapture, value);
+    } catch (_) {}
+  }
+
+  Future<void> toggleEnableScreenAwareHelp(bool value) async {
+    state = state.copyWith(enableScreenAwareHelp: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyEnableScreenAwareHelp, value);
+    } catch (_) {}
+  }
+
+  Future<void> clearChatHistory() async {
+    await _repo.clearAllChatHistory();
+    _ref.read(chatControllerProvider.notifier).newChat();
+    _ref.read(conversationListControllerProvider.notifier).clearSelection();
+  }
+
+  Future<String> exportDataAsJsonString() async {
+    state = state.copyWith(isExporting: true);
+    try {
+      final data = await _repo.exportAllData();
+      const encoder = JsonEncoder.withIndent('  ');
+      return encoder.convert(data);
+    } finally {
+      state = state.copyWith(isExporting: false);
+    }
+  }
+
+  Future<void> purgeAllApplicationData() async {
+    state = state.copyWith(isPurging: true);
+    try {
+      await _repo.purgeAllData();
+      _ref.read(chatControllerProvider.notifier).newChat();
+      _ref.read(conversationListControllerProvider.notifier).clearSelection();
+      _ref.read(memoryControllerProvider.notifier).clearAllMemories();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+    } finally {
+      state = state.copyWith(isPurging: false);
+    }
+  }
+}

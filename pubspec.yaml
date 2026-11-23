@@ -1,0 +1,92 @@
+name: hitech
+description: "HiTech - The Luxury Cross-Platform AI Assistant"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.4.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.5.1
+  go_router: ^14.2.0
+  google_fonts: ^6.2.1
+  shared_preferences: ^2.2.3
+  # Phase 2: Chat + persistence
+  drift: ^2.18.0
+  drift_flutter: ^0.2.1
+  sqlite3_flutter_libs: ^0.5.24
+  flutter_markdown: ^0.7.3
+  flutter_highlight: ^0.7.0
+  highlight: ^0.7.0
+  uuid: ^4.4.0
+  intl: ^0.19.0
+  path_provider: ^2.1.3
+  # Phase 4: Vault & Security
+  cryptography: ^2.7.0
+  flutter_secure_storage: ^9.2.2
+  local_auth: ^2.2.0
+  crypto: ^3.0.3
+  # Phase 5: Desktop & UX
+  window_manager: ^0.3.9
+  tray_manager: ^0.2.3
+  launch_at_startup: ^0.5.1
+  hotkey_manager: ^0.2.3
+  desktop_drop: ^0.4.4
+  # Phase 7: Real AI & Network Integration
+  http: ^1.2.1
+  file_picker: ^11.0.3
+  archive: ^4.5.2
+  xml: ^6.5.0
+  http_parser: ^4.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  build_runner: ^2.4.11
+  drift_dev: ^2.18.0
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.0
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/branding/icon_1024.png"
+  min_sdk_android: 21
+  web:
+    generate: true
+    image_path: "assets/branding/icon_1024.png"
+    background_color: "#0A0A0C"
+    theme_color: "#D4AF37"
+  windows:
+    generate: true
+    image_path: "assets/branding/icon_1024.png"
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: "assets/branding/icon_1024.png"
+  linux:
+    generate: true
+    image_path: "assets/branding/icon_1024.png"
+
+flutter_native_splash:
+  color: "#0A0A0C"
+  image: "assets/branding/icon_512.png"
+  color_dark: "#0A0A0C"
+  image_dark: "assets/branding/icon_512.png"
+  android_12:
+    color: "#0A0A0C"
+    image: "assets/branding/icon_512.png"
+  android: true
+  ios: true
+  web: true
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+    - assets/branding/

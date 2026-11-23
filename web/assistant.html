@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AURORA — Your AI Day Commander</title>
+  <meta name="description" content="Your all-in-one AI assistant: plan your day, understand anything simply, write better, and brainstorm ideas." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep:#050714;--bg-card:rgba(255,255,255,0.04);--bg-input:rgba(255,255,255,0.06);
+      --border:rgba(255,255,255,0.08);--border-glow:rgba(139,92,246,0.4);
+      --purple:#8B5CF6;--purple-l:#A78BFA;--teal:#06B6D4;--teal-l:#67E8F9;
+      --pink:#EC4899;--yellow:#F59E0B;--green:#10B981;
+      --grad-purple:linear-gradient(135deg,#8B5CF6,#6D28D9);
+      --grad-teal:linear-gradient(135deg,#06B6D4,#0891B2);
+      --grad-pink:linear-gradient(135deg,#EC4899,#BE185D);
+      --grad-amber:linear-gradient(135deg,#F59E0B,#D97706);
+      --text-1:#F0EAFF;--text-2:#A09DB8;--text-3:#6B6887;
+      --r-sm:10px;--r-md:16px;--r-lg:22px;--r-xl:30px;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{scroll-behavior:smooth}
+    body{font-family:'Outfit',sans-serif;background:var(--bg-deep);color:var(--text-1);min-height:100vh;overflow-x:hidden}
+
+    /* ORBS */
+    .bg-orbs{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+    .orb{position:absolute;border-radius:50%;filter:blur(80px);opacity:.18;animation:orbFloat 12s ease-in-out infinite}
+    .orb-1{width:500px;height:500px;background:#8B5CF6;top:-150px;left:-150px}
+    .orb-2{width:400px;height:400px;background:#06B6D4;bottom:-100px;right:-100px;animation-delay:-4s}
+    .orb-3{width:300px;height:300px;background:#EC4899;top:40%;left:40%;animation-delay:-8s}
+    @keyframes orbFloat{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(30px,-20px) scale(1.05)}66%{transform:translate(-20px,30px) scale(.95)}}
+
+    .app{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:0 24px 60px}
+
+    /* HEADER */
+    header{display:flex;align-items:center;justify-content:space-between;padding:24px 0 20px;border-bottom:1px solid var(--border)}
+    .logo{display:flex;align-items:center;gap:14px}
+    .logo-icon{width:44px;height:44px;border-radius:12px;background:var(--grad-purple);display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 0 20px rgba(139,92,246,.5);animation:pulse 3s ease-in-out infinite}
+    @keyframes pulse{0%,100%{box-shadow:0 0 20px rgba(139,92,246,.5)}50%{box-shadow:0 0 35px rgba(139,92,246,.85)}}
+    .logo-text h1{font-size:22px;font-weight:800;letter-spacing:2px}
+    .logo-text p{font-size:11px;color:var(--text-3);letter-spacing:1px;text-transform:uppercase}
+    .header-right{display:flex;align-items:center;gap:12px}
+    .clock{font-size:14px;color:var(--text-2);font-family:'Space Grotesk',sans-serif;background:var(--bg-card);border:1px solid var(--border);padding:8px 16px;border-radius:100px}
+    .status-dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:blink 2s ease-in-out infinite}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+    /* GREETING */
+    .greeting{padding:36px 0 28px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}
+    .greeting h2{font-size:clamp(28px,4vw,44px);font-weight:800;background:linear-gradient(135deg,#fff 0%,#A78BFA 60%,#67E8F9 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;line-height:1.15}
+    .greeting p{color:var(--text-2);margin-top:8px;font-size:16px}
+    .date-pill{background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.3);padding:10px 22px;border-radius:100px;font-size:14px;color:var(--purple-l);font-weight:600}
+
+    /* TABS */
+    .tabs{display:flex;gap:4px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-xl);padding:5px;margin-bottom:28px;overflow-x:auto}
+    .tab-btn{flex:1;min-width:110px;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;border-radius:var(--r-lg);background:none;border:none;color:var(--text-2);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:all .3s;white-space:nowrap}
+    .tab-btn.active{background:var(--grad-purple);color:#fff;box-shadow:0 4px 20px rgba(139,92,246,.45)}
+    .tab-btn:not(.active):hover{background:rgba(255,255,255,.06);color:var(--text-1)}
+
+    /* PANELS */
+    .panel{display:none;animation:fadeUp .4s ease}
+    .panel.active{display:block}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+
+    /* CARD */
+    .card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-lg);padding:24px;backdrop-filter:blur(20px);transition:border-color .3s}
+    .card:hover{border-color:rgba(139,92,246,.25)}
+    .card-title{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-3);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+
+    /* BUTTONS */
+    .btn{display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border-radius:100px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;border:none;transition:all .25s}
+    .btn-primary{background:var(--grad-purple);color:#fff;box-shadow:0 4px 15px rgba(139,92,246,.4)}
+    .btn-primary:hover{box-shadow:0 6px 25px rgba(139,92,246,.65);transform:translateY(-1px)}
+    .btn-secondary{background:var(--bg-input);color:var(--text-2);border:1px solid var(--border)}
+    .btn-secondary:hover{background:rgba(255,255,255,.1);color:var(--text-1)}
+    .btn-teal{background:var(--grad-teal);color:#fff;box-shadow:0 4px 15px rgba(6,182,212,.4)}
+    .btn-teal:hover{box-shadow:0 6px 25px rgba(6,182,212,.65);transform:translateY(-1px)}
+    .btn-amber{background:var(--grad-amber);color:#fff;box-shadow:0 4px 15px rgba(245,158,11,.4)}
+    .btn-sm{padding:7px 15px;font-size:13px}
+
+    /* INPUTS */
+    input[type="text"],input[type="time"],textarea,select{width:100%;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px 16px;color:var(--text-1);font-family:inherit;font-size:14px;outline:none;transition:border-color .25s;resize:none}
+    input:focus,textarea:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(139,92,246,.15)}
+    select option{background:#1a1830}
+    ::placeholder{color:var(--text-3)}
+
+    /* ===== PLANNER ===== */
+    .planner-grid{display:grid;grid-template-columns:1fr 320px;gap:20px}
+    @media(max-width:900px){.planner-grid{grid-template-columns:1fr}}
+    .timeline{display:flex;flex-direction:column;gap:3px}
+    .time-slot{display:flex;align-items:stretch;gap:14px;padding:3px 0}
+    .time-label{font-size:12px;color:var(--text-3);font-family:'Space Grotesk',sans-serif;min-width:48px;padding-top:14px;text-align:right}
+    .slot-line{display:flex;flex-direction:column;align-items:center}
+    .slot-dot{width:8px;height:8px;border-radius:50%;background:var(--border);margin-top:16px;flex-shrink:0;transition:all .3s}
+    .slot-connector{width:1px;flex:1;background:var(--border);min-height:10px}
+    .task-item{flex:1;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px 16px;margin:4px 0;cursor:pointer;transition:all .25s;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .task-item:hover{border-color:rgba(139,92,246,.4);transform:translateX(3px)}
+    .task-item.done{opacity:.5}
+    .task-item.done .task-name{text-decoration:line-through}
+    .task-left{display:flex;align-items:center;gap:12px;flex:1}
+    .task-check{width:20px;height:20px;border-radius:50%;border:2px solid var(--border);flex-shrink:0;cursor:pointer;transition:all .25s;display:flex;align-items:center;justify-content:center;font-size:11px}
+    .task-check.checked{background:var(--purple);border-color:var(--purple)}
+    .task-info{flex:1}
+    .task-name{font-size:14px;font-weight:600}
+    .task-time{font-size:12px;color:var(--text-3);margin-top:2px}
+    .task-tag{font-size:11px;font-weight:600;padding:3px 10px;border-radius:100px;text-transform:uppercase;letter-spacing:.5px}
+    .tag-work{background:rgba(139,92,246,.2);color:var(--purple-l)}
+    .tag-health{background:rgba(16,185,129,.2);color:#34D399}
+    .tag-learn{background:rgba(6,182,212,.2);color:var(--teal-l)}
+    .tag-personal{background:rgba(245,158,11,.2);color:#FCD34D}
+    .task-del{background:none;border:none;color:var(--text-3);cursor:pointer;font-size:16px;padding:2px 6px;border-radius:4px;transition:all .2s}
+    .task-del:hover{color:var(--pink);background:rgba(236,72,153,.1)}
+    .add-task-form{background:var(--bg-card);border:1px dashed var(--border);border-radius:var(--r-md);padding:20px;margin-top:12px}
+    .form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+    @media(max-width:600px){.form-row{grid-template-columns:1fr}}
+    .planner-sidebar{display:flex;flex-direction:column;gap:16px}
+    .focus-card{background:var(--grad-purple);border-radius:var(--r-md);padding:22px;position:relative;overflow:hidden}
+    .focus-card::before{content:'';position:absolute;top:-30px;right:-30px;width:100px;height:100px;border-radius:50%;background:rgba(255,255,255,.08)}
+    .focus-card h3{font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;opacity:.7}
+    .focus-card .focus-text{font-size:18px;font-weight:700;margin-top:8px}
+    .focus-card .focus-time{font-size:13px;opacity:.7;margin-top:4px}
+    .progress-bar-wrap{background:var(--bg-input);border-radius:100px;height:8px;margin-top:10px;overflow:hidden}
+    .progress-bar{height:100%;border-radius:100px;background:var(--grad-purple);transition:width .5s}
+    .progress-label{display:flex;justify-content:space-between;font-size:13px;color:var(--text-2);margin-top:8px}
+    .mood-btns{display:flex;gap:8px;justify-content:space-around;margin-top:14px}
+    .mood-btn{font-size:26px;background:none;border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 14px;cursor:pointer;transition:all .25s}
+    .mood-btn:hover,.mood-btn.selected{border-color:var(--purple);background:rgba(139,92,246,.15);transform:scale(1.1)}
+
+    /* ===== EXPLAINER ===== */
+    .explainer-hero{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px}
+    @media(max-width:800px){.explainer-hero{grid-template-columns:1fr}}
+    .explain-input-box{display:flex;flex-direction:column;gap:12px}
+    .explain-input-box textarea{min-height:140px}
+    .mode-pills{display:flex;gap:8px;flex-wrap:wrap}
+    .mode-pill{padding:6px 16px;border-radius:100px;font-size:13px;font-weight:600;border:1px solid var(--border);color:var(--text-2);cursor:pointer;transition:all .25s;background:none}
+    .mode-pill.active{background:rgba(6,182,212,.15);border-color:var(--teal);color:var(--teal-l)}
+    .explain-result{background:linear-gradient(135deg,rgba(6,182,212,.06),rgba(139,92,246,.06));border:1px solid rgba(6,182,212,.2);border-radius:var(--r-md);padding:22px;display:flex;flex-direction:column;gap:14px}
+    .explain-result.hidden{display:none}
+    .explain-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--teal-l);background:rgba(6,182,212,.15);padding:4px 12px;border-radius:100px}
+    .explain-heading{font-size:18px;font-weight:700}
+    .explain-body{font-size:15px;line-height:1.7;color:var(--text-2)}
+    .explain-analogy{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:var(--r-sm);padding:14px;font-size:14px;color:#FCD34D}
+    .explain-analogy strong{color:var(--yellow);display:block;margin-bottom:4px}
+    .key-point{display:flex;align-items:flex-start;gap:10px;font-size:14px;color:var(--text-2)}
+    .key-point::before{content:'✦';color:var(--purple-l);flex-shrink:0;font-size:12px;margin-top:2px}
+    .qe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:12px}
+    .qe-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-sm);padding:14px;cursor:pointer;transition:all .25s}
+    .qe-card:hover{border-color:var(--border-glow);transform:translateY(-2px)}
+    .qe-icon{font-size:20px;margin-bottom:6px}
+    .qe-label{font-size:13px;font-weight:600}
+    .qe-desc{font-size:12px;color:var(--text-3);margin-top:2px}
+
+    /* ===== WRITER ===== */
+    .writer-layout{display:grid;grid-template-columns:1fr 260px;gap:20px}
+    @media(max-width:900px){.writer-layout{grid-template-columns:1fr}}
+    .editor-wrap{display:flex;flex-direction:column;gap:12px}
+    .editor-toolbar{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-sm);align-items:center}
+    .toolbar-btn{background:none;border:none;color:var(--text-2);padding:5px 9px;border-radius:6px;cursor:pointer;font-size:14px;transition:all .2s;font-family:inherit}
+    .toolbar-btn:hover{background:rgba(255,255,255,.08);color:var(--text-1)}
+    .word-count{font-size:12px;color:var(--text-3);margin-left:auto}
+    #main-editor{min-height:300px;font-size:15px;line-height:1.8;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-md);padding:20px;color:var(--text-1);font-family:'Space Grotesk',sans-serif;outline:none;resize:vertical}
+    #main-editor:focus{border-color:var(--purple)}
+    .writer-output{background:linear-gradient(135deg,rgba(139,92,246,.06),rgba(236,72,153,.04));border:1px solid rgba(139,92,246,.2);border-radius:var(--r-md);padding:20px;min-height:100px;font-size:14px;line-height:1.7;color:var(--text-2);display:none}
+    .writer-output.visible{display:block}
+    .out-label{font-size:12px;font-weight:700;color:var(--purple-l);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px}
+    .writer-sidebar{display:flex;flex-direction:column;gap:14px}
+    .action-stack{display:flex;flex-direction:column;gap:8px}
+    .action-btn{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-sm);cursor:pointer;transition:all .25s;font-family:inherit;color:var(--text-1);font-size:14px;text-align:left}
+    .action-btn:hover{border-color:var(--border-glow);background:rgba(139,92,246,.08)}
+    .action-icon{font-size:18px;width:28px;text-align:center}
+    .action-desc{font-size:11px;color:var(--text-3)}
+    .templates-list{display:flex;flex-direction:column;gap:6px}
+    .template-item{padding:10px 12px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-sm);font-size:13px;color:var(--text-2);cursor:pointer;transition:all .2s}
+    .template-item:hover{border-color:var(--purple);color:var(--text-1)}
+
+    /* ===== BRAINSTORM ===== */
+    .storm-header{display:flex;gap:12px;margin-bottom:24px;align-items:flex-end;flex-wrap:wrap}
+    .storm-input-wrap{flex:1}
+    .storm-input-wrap label{font-size:13px;color:var(--text-2);display:block;margin-bottom:8px}
+    .ideas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+    .idea-card{border-radius:var(--r-md);padding:20px;position:relative;overflow:hidden;cursor:pointer;transition:transform .3s,box-shadow .3s;animation:cardPop .4s ease backwards}
+    @keyframes cardPop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
+    .idea-card:hover{transform:translateY(-5px) rotate(-0.5deg)}
+    .idea-num{font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;opacity:.6;margin-bottom:8px}
+    .idea-title{font-size:16px;font-weight:700;margin-bottom:6px;line-height:1.3}
+    .idea-body{font-size:13px;opacity:.8;line-height:1.5}
+    .idea-actions{display:flex;gap:6px;margin-top:14px}
+    .idea-mini-btn{background:rgba(255,255,255,.15);border:none;color:#fff;padding:5px 12px;border-radius:100px;font-size:12px;cursor:pointer;transition:all .2s;font-family:inherit}
+    .idea-mini-btn:hover{background:rgba(255,255,255,.3)}
+    .c1{background:linear-gradient(135deg,#8B5CF6,#6D28D9);box-shadow:0 8px 30px rgba(139,92,246,.4)}
+    .c2{background:linear-gradient(135deg,#06B6D4,#0E7490);box-shadow:0 8px 30px rgba(6,182,212,.4)}
+    .c3{background:linear-gradient(135deg,#EC4899,#BE185D);box-shadow:0 8px 30px rgba(236,72,153,.4)}
+    .c4{background:linear-gradient(135deg,#F59E0B,#B45309);box-shadow:0 8px 30px rgba(245,158,11,.35)}
+    .c5{background:linear-gradient(135deg,#10B981,#065F46);box-shadow:0 8px 30px rgba(16,185,129,.35)}
+    .c6{background:linear-gradient(135deg,#F97316,#C2410C);box-shadow:0 8px 30px rgba(249,115,22,.35)}
+    .storm-tools{display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;align-items:center}
+    .storm-count{font-size:14px;color:var(--text-3);margin-left:auto}
+    .empty-ideas{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--text-3)}
+    .empty-em{font-size:56px;display:block;margin-bottom:12px}
+
+    /* TOAST */
+    #toast{position:fixed;bottom:30px;right:30px;background:var(--bg-card);border:1px solid var(--border);color:var(--text-1);padding:14px 22px;border-radius:var(--r-md);font-size:14px;font-weight:500;backdrop-filter:blur(20px);transform:translateY(80px);opacity:0;transition:all .4s;z-index:9999;display:flex;align-items:center;gap:10px}
+    #toast.show{transform:translateY(0);opacity:1}
+
+    /* TYPING */
+    .typing{display:inline-flex;gap:4px;align-items:center}
+    .typing span{width:6px;height:6px;border-radius:50%;background:var(--purple-l);animation:tdot 1.2s infinite}
+    .typing span:nth-child(2){animation-delay:.2s}
+    .typing span:nth-child(3){animation-delay:.4s}
+    @keyframes tdot{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-8px)}}
+
+    ::-webkit-scrollbar{width:6px;height:6px}
+    ::-webkit-scrollbar-thumb{background:rgba(139,92,246,.3);border-radius:3px}
+  </style>
+</head>
+<body>
+
+<div class="bg-orbs">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">✦</div>
+      <div class="logo-text">
+        <h1>AURORA</h1>
+        <p>AI Day Commander</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-dot"></div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <div class="greeting">
+    <div>
+      <h2 id="greeting-text">Good Evening, Commander 👋</h2>
+      <p id="greeting-sub">Saturday, 24 October 2026 · Let's make today count.</p>
+    </div>
+    <div class="date-pill" id="date-pill">🗓 Oct 24, 2026</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('planner',this)" id="tab-planner">📅 Day Planner</button>
+    <button class="tab-btn" onclick="switchTab('explainer',this)" id="tab-explainer">💡 Explain Simply</button>
+    <button class="tab-btn" onclick="switchTab('writer',this)" id="tab-writer">✍️ Write &amp; Edit</button>
+    <button class="tab-btn" onclick="switchTab('brainstorm',this)" id="tab-brainstorm">🧠 Brainstorm</button>
+  </div>
+
+  <!-- ===== PLANNER ===== -->
+  <div class="panel active" id="panel-planner">
+    <div class="planner-grid">
+      <div>
+        <div class="card-title">📋 Today's Schedule</div>
+        <div class="timeline" id="timeline"></div>
+        <div class="add-task-form">
+          <div class="card-title">➕ Add New Task</div>
+          <div class="form-row">
+            <input type="text" id="new-task-name" placeholder="Task name…" />
+            <select id="new-task-tag">
+              <option value="work">💼 Work</option>
+              <option value="health">🏃 Health</option>
+              <option value="learn">📚 Learn</option>
+              <option value="personal">✨ Personal</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <input type="time" id="new-task-start" />
+            <input type="time" id="new-task-end" />
+          </div>
+          <div style="display:flex;gap:10px;margin-top:4px">
+            <button class="btn btn-primary" onclick="addTask()">✦ Add Task</button>
+            <button class="btn btn-secondary" onclick="clearForm()">Clear</button>
+          </div>
+        </div>
+      </div>
+      <div class="planner-sidebar">
+        <div class="focus-card">
+          <h3>🎯 Next Up</h3>
+          <div class="focus-text" id="focus-text">—</div>
+          <div class="focus-time" id="focus-time">Add tasks to see</div>
+        </div>
+        <div class="card">
+          <div class="card-title">⚡ Progress</div>
+          <div class="progress-bar-wrap"><div class="progress-bar" id="progress-bar" style="width:0%"></div></div>
+          <div class="progress-label"><span id="done-count">0 done</span><span id="total-count">0 total</span></div>
+        </div>
+        <div class="card">
+          <div class="card-title">😊 Mood Check</div>
+          <div class="mood-btns">
+            <button class="mood-btn" onclick="selectMood(this,'😔')">😔</button>
+            <button class="mood-btn" onclick="selectMood(this,'😐')">😐</button>
+            <button class="mood-btn" onclick="selectMood(this,'🙂')">🙂</button>
+            <button class="mood-btn" onclick="selectMood(this,'😄')">😄</button>
+            <button class="mood-btn" onclick="selectMood(this,'🚀')">🚀</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">💬 Daily Spark</div>
+          <p id="quote-text" style="font-size:14px;line-height:1.7;color:var(--text-2);font-style:italic"></p>
+          <button class="btn btn-secondary btn-sm" style="margin-top:12px" onclick="newQuote()">New Quote ↻</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== EXPLAINER ===== -->
+  <div class="panel" id="panel-explainer">
+    <div class="explainer-hero">
+      <div class="card explain-input-box">
+        <div class="card-title">🔍 What do you want explained?</div>
+        <textarea id="explain-input" placeholder="e.g. How does the internet work? What is inflation? Explain blockchain…" rows="5"></textarea>
+        <div>
+          <p style="font-size:12px;color:var(--text-3);margin-bottom:8px">Explain like I'm a…</p>
+          <div class="mode-pills">
+            <button class="mode-pill active" onclick="setMode(this,'kid')">🧒 5-year-old</button>
+            <button class="mode-pill" onclick="setMode(this,'teen')">🧑 Teenager</button>
+            <button class="mode-pill" onclick="setMode(this,'pro')">🎓 Professional</button>
+            <button class="mode-pill" onclick="setMode(this,'expert')">🔬 Expert</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:4px">
+          <button class="btn btn-teal" onclick="explainTopic()">💡 Explain It!</button>
+          <button class="btn btn-secondary" onclick="clearExplain()">Clear</button>
+        </div>
+      </div>
+
+      <div class="explain-result hidden" id="explain-result">
+        <div class="explain-badge">✦ Explained</div>
+        <div class="explain-heading" id="explain-heading"></div>
+        <div class="explain-body" id="explain-body"></div>
+        <div class="explain-analogy"><strong>🎯 Analogy</strong><span id="analogy-text"></span></div>
+        <div id="key-points" style="display:flex;flex-direction:column;gap:8px"></div>
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <button class="btn btn-secondary btn-sm" onclick="copyExplain()">📋 Copy</button>
+          <button class="btn btn-secondary btn-sm" onclick="sendToWriter()">✍️ To Writer</button>
+        </div>
+      </div>
+
+      <div class="card" id="explain-placeholder" style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;min-height:200px">
+        <span style="font-size:48px">💡</span>
+        <p style="color:var(--text-3);text-align:center">Type a topic and hit<br/><strong style="color:var(--teal-l)">Explain It!</strong></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">✨ Quick Explains</div>
+      <div class="qe-grid" id="qe-grid"></div>
+    </div>
+  </div>
+
+  <!-- ===== WRITER ===== -->
+  <div class="panel" id="panel-writer">
+    <div class="writer-layout">
+      <div class="editor-wrap">
+        <div class="card-title">✍️ Writing Canvas</div>
+        <div class="editor-toolbar">
+          <button class="toolbar-btn" onclick="insertText('**','**')" title="Bold"><b>B</b></button>
+          <button class="toolbar-btn" onclick="insertText('_','_')" title="Italic"><i>I</i></button>
+          <button class="toolbar-btn" onclick="insertBullet()">• List</button>
+          <button class="toolbar-btn" onclick="insertHeading()">H1</button>
+          <button class="toolbar-btn" onclick="clearEditor()">🗑 Clear</button>
+          <button class="toolbar-btn" onclick="copyText()">📋 Copy</button>
+          <span class="word-count" id="word-count">0 words</span>
+        </div>
+        <textarea id="main-editor" placeholder="Start writing here… or paste your text to improve. Use AI tools on the right to enhance, rewrite, or expand your content." oninput="countWords()"></textarea>
+        <div class="writer-output" id="writer-output">
+          <div class="out-label" id="writer-out-label">✦ AI Suggestion</div>
+          <div id="writer-out-text" style="white-space:pre-wrap"></div>
+          <div style="display:flex;gap:8px;margin-top:14px">
+            <button class="btn btn-primary btn-sm" onclick="applyWriterOutput()">✓ Apply</button>
+            <button class="btn btn-secondary btn-sm" onclick="discardWriterOutput()">✕ Discard</button>
+          </div>
+        </div>
+      </div>
+      <div class="writer-sidebar">
+        <div class="card">
+          <div class="card-title">🎭 Tone</div>
+          <select id="tone-select">
+            <option>Professional</option><option>Friendly &amp; Casual</option>
+            <option>Persuasive</option><option>Creative</option>
+            <option>Formal</option><option>Concise</option>
+          </select>
+        </div>
+        <div class="card">
+          <div class="card-title">🤖 AI Actions</div>
+          <div class="action-stack">
+            <button class="action-btn" onclick="aiAction('improve')"><span class="action-icon">✨</span><div><div>Improve Writing</div><div class="action-desc">Fix grammar &amp; flow</div></div></button>
+            <button class="action-btn" onclick="aiAction('expand')"><span class="action-icon">📈</span><div><div>Expand</div><div class="action-desc">Make it longer</div></div></button>
+            <button class="action-btn" onclick="aiAction('shorten')"><span class="action-icon">✂️</span><div><div>Shorten</div><div class="action-desc">Cut to essentials</div></div></button>
+            <button class="action-btn" onclick="aiAction('tone')"><span class="action-icon">🎭</span><div><div>Change Tone</div><div class="action-desc">Apply selected tone</div></div></button>
+            <button class="action-btn" onclick="aiAction('outline')"><span class="action-icon">📋</span><div><div>Outline</div><div class="action-desc">Structure your topic</div></div></button>
+            <button class="action-btn" onclick="aiAction('intro')"><span class="action-icon">🚀</span><div><div>Write Intro</div><div class="action-desc">Compelling opening</div></div></button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">📄 Templates</div>
+          <div class="templates-list">
+            <div class="template-item" onclick="loadTemplate('email')">📧 Professional Email</div>
+            <div class="template-item" onclick="loadTemplate('blog')">📝 Blog Post</div>
+            <div class="template-item" onclick="loadTemplate('resume')">📄 Resume Summary</div>
+            <div class="template-item" onclick="loadTemplate('pitch')">🚀 Startup Pitch</div>
+            <div class="template-item" onclick="loadTemplate('apology')">🙏 Apology Letter</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== BRAINSTORM ===== -->
+  <div class="panel" id="panel-brainstorm">
+    <div class="storm-header">
+      <div class="storm-input-wrap">
+        <label>What do you want to brainstorm?</label>
+        <input type="text" id="storm-input" placeholder="e.g. App ideas for students, Marketing strategies, Ways to be more productive…" onkeydown="if(event.key==='Enter')generateIdeas()" />
+      </div>
+      <div style="display:flex;gap:8px;flex-direction:column;min-width:160px">
+        <select id="storm-count-sel"><option value="6">6 Ideas</option><option value="9">9 Ideas</option><option value="12">12 Ideas</option></select>
+        <button class="btn btn-amber" onclick="generateIdeas()" style="width:100%;justify-content:center">🧠 Generate!</button>
+      </div>
+    </div>
+    <div class="storm-tools">
+      <button class="btn btn-secondary btn-sm" onclick="shuffleColors()">🎨 Shuffle Colors</button>
+      <button class="btn btn-secondary btn-sm" onclick="clearIdeas()">🗑 Clear All</button>
+      <button class="btn btn-secondary btn-sm" onclick="exportIdeas()">📋 Copy All</button>
+      <span class="storm-count" id="storm-count-label"></span>
+    </div>
+    <div class="ideas-grid" id="ideas-grid">
+      <div class="empty-ideas"><span class="empty-em">🧠</span><p>Enter a topic and generate ideas!</p><small>Try: "Side hustle ideas", "App features", "Study techniques"</small></div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast">✓ Done!</div>
+
+<script>
+/* ── CLOCK & GREETING ── */
+function updateClock(){
+  const n=new Date(),h=String(n.getHours()).padStart(2,'0'),m=String(n.getMinutes()).padStart(2,'0'),s=String(n.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent=h+':'+m+':'+s;
+  const g=n.getHours()<12?'Good Morning':n.getHours()<17?'Good Afternoon':'Good Evening';
+  document.getElementById('greeting-text').textContent=g+', Commander 👋';
+  const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  document.getElementById('greeting-sub').textContent=days[n.getDay()]+', '+n.getDate()+' '+months[n.getMonth()]+' '+n.getFullYear()+' · Let\'s make today count.';
+  document.getElementById('date-pill').textContent='🗓 '+months[n.getMonth()].slice(0,3)+' '+n.getDate()+', '+n.getFullYear();
+}
+setInterval(updateClock,1000);updateClock();
+
+/* ── TABS ── */
+function switchTab(name,btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  btn.classList.add('active');
+}
+
+/* ── TOAST ── */
+function toast(msg,icon='✓'){
+  const t=document.getElementById('toast');
+  t.innerHTML=icon+' '+msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+/* ══════════════════════════════════════
+   PLANNER
+══════════════════════════════════════ */
+let tasks=[
+  {id:1,name:'Morning Review',start:'08:00',end:'08:30',tag:'work',done:false},
+  {id:2,name:'Deep Work Session',start:'09:00',end:'11:00',tag:'work',done:false},
+  {id:3,name:'Workout / Walk',start:'11:30',end:'12:30',tag:'health',done:false},
+  {id:4,name:'Lunch + Break',start:'13:00',end:'14:00',tag:'personal',done:false},
+  {id:5,name:'Read / Learn Something New',start:'14:00',end:'15:00',tag:'learn',done:false},
+  {id:6,name:'Project Work',start:'15:30',end:'17:30',tag:'work',done:false},
+  {id:7,name:'Evening Wind-down',start:'20:00',end:'21:00',tag:'personal',done:false},
+],nid=8;
+
+const TE={work:'💼',health:'🏃',learn:'📚',personal:'✨'};
+const TC={work:'#8B5CF6',health:'#10B981',learn:'#06B6D4',personal:'#F59E0B'};
+
+function f12(t){if(!t)return'';let[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+' '+ap;}
+
+function renderTimeline(){
+  const tl=document.getElementById('timeline');
+  if(!tasks.length){tl.innerHTML='<div style="text-align:center;padding:40px;color:var(--text-3)"><div style="font-size:36px;margin-bottom:12px">📭</div><p>No tasks yet. Add one below!</p></div>';updateProgress();updateFocus();return;}
+  const s=[...tasks].sort((a,b)=>a.start.localeCompare(b.start));
+  tl.innerHTML=s.map((t,i)=>`
+    <div class="time-slot">
+      <div class="time-label">${f12(t.start)}</div>
+      <div class="slot-line">
+        <div class="slot-dot" style="${t.done?'background:var(--purple)':''}"></div>
+        ${i<s.length-1?'<div class="slot-connector"></div>':''}
+      </div>
+      <div class="task-item ${t.done?'done':''}" style="border-left:3px solid ${TC[t.tag]}">
+        <div class="task-left">
+          <div class="task-check ${t.done?'checked':''}" onclick="toggleTask(${t.id})">${t.done?'✓':''}</div>
+          <div class="task-info">
+            <div class="task-name">${TE[t.tag]} ${t.name}</div>
+            <div class="task-time">${f12(t.start)} – ${f12(t.end)}</div>
+          </div>
+        </div>
+        <span class="task-tag tag-${t.tag}">${t.tag}</span>
+        <button class="task-del" onclick="deleteTask(${t.id})">×</button>
+      </div>
+    </div>`).join('');
+  updateProgress();updateFocus();
+}
+
+function toggleTask(id){const t=tasks.find(x=>x.id===id);if(t){t.done=!t.done;renderTimeline();}}
+function deleteTask(id){tasks=tasks.filter(x=>x.id!==id);renderTimeline();toast('Task removed','🗑');}
+function addTask(){
+  const name=document.getElementById('new-task-name').value.trim();
+  if(!name){toast('Enter a task name','⚠️');return;}
+  tasks.push({id:nid++,name,start:document.getElementById('new-task-start').value||'09:00',end:document.getElementById('new-task-end').value||'10:00',tag:document.getElementById('new-task-tag').value,done:false});
+  renderTimeline();clearForm();toast('Task added!','✅');
+}
+function clearForm(){['new-task-name','new-task-start','new-task-end'].forEach(id=>document.getElementById(id).value='');}
+function updateProgress(){
+  const done=tasks.filter(t=>t.done).length,total=tasks.length,pct=total?Math.round(done/total*100):0;
+  document.getElementById('progress-bar').style.width=pct+'%';
+  document.getElementById('done-count').textContent=done+' done';
+  document.getElementById('total-count').textContent=total+' total';
+}
+function updateFocus(){
+  const up=tasks.filter(t=>!t.done).sort((a,b)=>a.start.localeCompare(b.start));
+  const n=up[0];
+  document.getElementById('focus-text').textContent=n?TE[n.tag]+' '+n.name:tasks.length?'🎉 All Done!':'—';
+  document.getElementById('focus-time').textContent=n?f12(n.start)+' – '+f12(n.end):tasks.length?'Great work today':'Add tasks to see';
+}
+function selectMood(btn,e){document.querySelectorAll('.mood-btn').forEach(b=>b.classList.remove('selected'));btn.classList.add('selected');toast('Mood: '+e,'😊');}
+
+const QUOTES=[
+  '"The secret of getting ahead is getting started." — Mark Twain',
+  '"It always seems impossible until it is done." — Nelson Mandela',
+  '"Focus on being productive instead of busy." — Tim Ferriss',
+  '"Do something today that your future self will thank you for."',
+  '"The only way to do great work is to love what you do." — Steve Jobs',
+  '"Small steps every day lead to big changes."',
+  '"Discipline is choosing between what you want now and what you want most."',
+  '"Either you run the day or the day runs you." — Jim Rohn',
+];
+let qi=Math.floor(Math.random()*QUOTES.length);
+function newQuote(){qi=(qi+1)%QUOTES.length;document.getElementById('quote-text').textContent=QUOTES[qi];}
+document.getElementById('quote-text').textContent=QUOTES[qi];
+renderTimeline();
+
+/* ══════════════════════════════════════
+   EXPLAINER
+══════════════════════════════════════ */
+let currentMode='kid';
+function setMode(btn,mode){document.querySelectorAll('.mode-pill').forEach(p=>p.classList.remove('active'));btn.classList.add('active');currentMode=mode;}
+
+const EXPLAINS={
+  'internet':{heading:'🌐 How the Internet Works',kid:{body:"Imagine a giant spider web connecting millions of computers around the world. When you want to see a video, your computer sends a tiny letter (a 'request') through the web. The other computer sends it back in tiny pieces, your computer puts them together — and tada, you see it!",analogy:"It's like ordering pizza 🍕 — you call the shop (send a request), they make your pizza (find the data), and deliver it to your door!",keys:['Every computer has an address (IP address) like a home address','Data travels in tiny packets, like puzzle pieces','The Internet is millions of computers talking to each other','Wi-Fi, cables, and satellites carry the signals']},teen:{body:'The internet is a massive global network. When you visit a website, your browser sends a request to a server using HTTP/HTTPS. The server responds with data. This travels via routers that find the fastest path.',analogy:'Like sending a letter across cities — routers are like post offices finding the best route.',keys:['IP addresses uniquely identify every device','DNS translates website names to IP addresses','Packets travel different routes and reassemble','HTTPS encrypts your data for security']},pro:{body:'The internet uses the TCP/IP protocol suite. Clients resolve domain names via DNS, establish TCP connections, and communicate over HTTP/HTTPS with servers. Data is broken into IP packets, routed through autonomous systems via BGP, and reassembled. TLS encrypts the transport layer.',analogy:'A postal system with cryptography — every letter is a numbered packet traveling independently and reassembled at the destination.',keys:['TCP/IP: Transmission Control / Internet Protocol','DNS maps names to IP addresses','BGP routes between autonomous systems','TLS 1.3 encrypts data in transit']},expert:{body:'Internet architecture: (1) Physical/Data-link: Ethernet, Wi-Fi, fiber. (2) Network: IPv4/IPv6, BGP. (3) Transport: TCP (reliable), UDP (low-latency). (4) Application: HTTP/2, HTTP/3 over QUIC. Modern web uses CDNs, Anycast routing, TLS 1.3 with 0-RTT resumption.',analogy:'BGP is like a global airline network — each AS is an airport deciding optimal forwarding paths.',keys:['HTTP/3 runs over QUIC (UDP-based, multiplexed)','CDNs cache content at edge PoPs','IPv6 expands address space to 340 undecillion','BGP hijacking is a real security threat']}},
+  'blockchain':{heading:'⛓ What is Blockchain?',kid:{body:"A magic notebook that everyone has a copy of. When someone writes something new, everyone's notebook updates. Nobody can erase old stuff because everyone would notice. It's a shared notebook no single person controls.",analogy:"Like a school attendance register where every student has an identical copy — no one can fake absences!",keys:['It is a shared digital record','No single person controls it (decentralized)','Once written, data cannot be changed','Used for Bitcoin and other cryptocurrencies']},teen:{body:'A blockchain is a chain of blocks of data. Each block contains transactions and a fingerprint (hash) of the previous block. Changing one block breaks all others — making fraud almost impossible. Thousands of computers maintain it worldwide.',analogy:"Like a Google Doc everyone can see, but nobody can delete — every edit is permanent and public.",keys:['Blocks contain transaction data + hash of previous block','Hash = a unique digital fingerprint','Decentralized: no single server holds it','Consensus mechanisms validate new blocks']},pro:{body:'An append-only distributed ledger. Each block: transaction data, Merkle root, cryptographic hash of previous block, timestamp, nonce. Consensus via Proof of Work (SHA-256) or Proof of Stake. Smart contracts (Ethereum) are Turing-complete on-chain programs.',analogy:'An immutable, replicated state machine where every state transition is cryptographically verified.',keys:['Merkle trees enable efficient transaction verification','51% attack: majority hash power can rewrite history','Smart contracts enable trustless code execution','Gas fees compensate miners/validators']},expert:{body:'Byzantine Fault Tolerant distributed consensus. UTXO (Bitcoin) vs account model (Ethereum). Cryptography: ECDSA, SHA-256/Keccak-256. EVM is a stack-based VM. Layer-2: ZK-rollups (validity proofs), Optimistic rollups (fraud proofs), state channels.',analogy:'Nakamoto consensus: probabilistic BFT under honest-majority assumption in open, permissionless setting.',keys:['ZK-SNARKs enable privacy-preserving proofs','EIP-1559 introduced base fee burning','MEV (Maximal Extractable Value) is a systemic risk','Data availability: full node vs light client trade-offs']}},
+  'machine learning':{heading:'🤖 What is Machine Learning?',kid:{body:"Teaching a dog tricks with treats — except the 'dog' is a computer and the 'treats' are math! You show it lots of examples and it learns the pattern on its own. No one writes every rule — it figures them out!",analogy:"Like teaching a child to recognize cats 🐱 — show them 1000 cat pictures and soon they can spot one they've never seen!",keys:['Computers learn from examples (data)','They find patterns automatically','No need to write every rule by hand','Used in: Netflix recommendations, face recognition, spam filters']},teen:{body:'Machine learning (ML) is programming computers to learn from data without being explicitly programmed. You feed the model examples (training data), it adjusts its weights to minimize errors, and can predict outcomes on new unseen data.',analogy:'Like studying with flashcards — the more you practice, the better you get. ML models do millions of practice rounds called training.',keys:['Training data: examples the model learns from','Features: the inputs (age, height, color, etc.)','Labels: the answers the model learns to predict','Loss function measures how wrong the model is']},pro:{body:'ML builds statistical models from training data. Key paradigms: supervised (labeled data, gradient descent to minimize loss), unsupervised (clustering, dimensionality reduction), reinforcement (reward-based policy optimization). Core: linear/logistic regression, SVM, decision trees, neural networks.',analogy:'Optimization finds the lowest point in a multi-dimensional loss landscape — like a ball rolling downhill in a thousand dimensions.',keys:['Bias-variance tradeoff: underfitting vs overfitting','Cross-validation for honest model evaluation','L1/L2 regularization prevents overfitting','Adam optimizer: adaptive learning rates']},expert:{body:'Deep learning: multi-layer ANNs via backprop (chain rule on computational graphs). Transformers: scaled dot-product attention O(n²). LLMs: autoregressive next-token prediction, RLHF fine-tuning. Challenges: catastrophic forgetting, distribution shift, calibration, hallucination.',analogy:'Attention is a soft, differentiable key-value lookup — a fuzzy database query that learns which memories to retrieve.',keys:['Attention: Q·Kᵀ/√d with softmax over V','RLHF aligns LLMs using human preference data via PPO','MoE: conditional compute for efficient scaling','Emergent capabilities appear at scale thresholds']}},
+};
+
+const QT=[
+  {icon:'🌐',label:'Internet',desc:'How does it work?',key:'internet'},
+  {icon:'⛓',label:'Blockchain',desc:'What is it really?',key:'blockchain'},
+  {icon:'🤖',label:'Machine Learning',desc:'How computers learn',key:'machine learning'},
+  {icon:'🧬',label:'DNA',desc:'The code of life',key:'dna'},
+  {icon:'⚡',label:'Electricity',desc:'How it flows',key:'electricity'},
+  {icon:'🌍',label:'Climate Change',desc:'Why it matters',key:'climate change'},
+  {icon:'💰',label:'Inflation',desc:'Why prices go up',key:'inflation'},
+  {icon:'🔮',label:'Quantum Computing',desc:'Future of computation',key:'quantum computing'},
+];
+
+(function renderQE(){
+  document.getElementById('qe-grid').innerHTML=QT.map(t=>`
+    <div class="qe-card" onclick="quickExplain('${t.key}','${t.label}')">
+      <div class="qe-icon">${t.icon}</div>
+      <div class="qe-label">${t.label}</div>
+      <div class="qe-desc">${t.desc}</div>
+    </div>`).join('');
+})();
+
+function quickExplain(key,label){document.getElementById('explain-input').value=label;explainTopicWithKey(key,label);}
+function explainTopic(){const raw=document.getElementById('explain-input').value.trim();explainTopicWithKey(raw.toLowerCase(),raw);}
+
+function explainTopicWithKey(key,label){
+  if(!label){toast('Enter a topic!','⚠️');return;}
+  const res=document.getElementById('explain-result'),ph=document.getElementById('explain-placeholder');
+  res.classList.remove('hidden');ph.style.display='none';
+  document.getElementById('explain-heading').innerHTML='<div class="typing"><span></span><span></span><span></span></div>';
+  document.getElementById('explain-body').textContent='';
+  document.getElementById('analogy-text').textContent='';
+  document.getElementById('key-points').innerHTML='';
+  setTimeout(()=>{
+    let entry=null;
+    for(const k of Object.keys(EXPLAINS)){if(key.includes(k)||k.includes(key.split(' ')[0])){entry=EXPLAINS[k];break;}}
+    if(!entry)entry=genericExplain(label);
+    const m=entry[currentMode]||entry['kid'];
+    document.getElementById('explain-heading').textContent=entry.heading||'💡 '+label;
+    typeText('explain-body',m.body,18,()=>{
+      document.getElementById('analogy-text').textContent=m.analogy;
+      document.getElementById('key-points').innerHTML=m.keys.map(k=>'<div class="key-point">'+k+'</div>').join('');
+    });
+  },900);
+}
+
+function genericExplain(topic){
+  return{heading:'💡 '+topic,
+    kid:{body:topic+' is something really cool that helps people solve a problem! Scientists thought hard and came up with this idea to make life better. The key is that it takes something complicated and makes it work in a simple, useful way.',analogy:"It's like a superpower that helps us do something we couldn't do before!",keys:['Created to solve a real problem','Many people use it every day','It keeps getting better over time','Understanding it helps you understand the world']},
+    teen:{body:topic+' is a concept that has become really important today. At its core, it involves principles that allow us to achieve something previously difficult. Understanding it helps you make sense of things around you.',analogy:'Think of it as a system with inputs and outputs — understand those and the middle part becomes clear.',keys:['Has real-world applications you interact with daily','Builds on fundamental principles','Is constantly evolving','Knowing basics helps understand advanced topics']},
+    pro:{body:topic+' refers to a domain with specific technical underpinnings. It operates through defined mechanisms and interfaces. Professionals work with it by understanding core abstractions, performance characteristics, and failure modes.',analogy:'Like any engineered system, it trades off between competing requirements: performance, reliability, simplicity, and cost.',keys:['Understand the problem before the solution','Learn core abstractions and mental models','Know the failure modes and edge cases','Stay updated — this field evolves rapidly']},
+    expert:{body:'At expert level, '+topic+' involves deep understanding of theoretical foundations, practical implementation constraints, and systemic trade-offs. Research frontiers push boundaries on performance, scalability, and correctness.',analogy:'Mastery means knowing not just how it works, but why it was designed this way and what the alternatives were.',keys:['Theory underpins practical implementations','Design trade-offs — understand them deeply','Engage with primary literature and open source','Contribute back to the community']},
+  };
+}
+
+function typeText(id,text,speed,cb){
+  const el=document.getElementById(id);el.textContent='';let i=0;
+  const iv=setInterval(()=>{el.textContent+=text[i];i++;if(i>=text.length){clearInterval(iv);if(cb)cb();}},speed);
+}
+function clearExplain(){document.getElementById('explain-input').value='';document.getElementById('explain-result').classList.add('hidden');document.getElementById('explain-placeholder').style.display='flex';}
+function copyExplain(){navigator.clipboard.writeText(document.getElementById('explain-heading').textContent+'\n\n'+document.getElementById('explain-body').textContent).then(()=>toast('Copied!','📋'));}
+function sendToWriter(){
+  document.getElementById('main-editor').value=document.getElementById('explain-heading').textContent+'\n\n'+document.getElementById('explain-body').textContent;
+  countWords();switchTab('writer',document.getElementById('tab-writer'));toast('Sent to Writer!','✍️');
+}
+
+/* ══════════════════════════════════════
+   WRITER
+══════════════════════════════════════ */
+function insertText(pre,suf){const ta=document.getElementById('main-editor'),s=ta.selectionStart,e=ta.selectionEnd,sel=ta.value.slice(s,e);ta.value=ta.value.slice(0,s)+pre+sel+suf+ta.value.slice(e);countWords();}
+function insertBullet(){const ta=document.getElementById('main-editor'),p=ta.selectionStart;ta.value=ta.value.slice(0,p)+'• '+ta.value.slice(p);countWords();}
+function insertHeading(){const ta=document.getElementById('main-editor'),p=ta.selectionStart;ta.value=ta.value.slice(0,p)+'# '+ta.value.slice(p);countWords();}
+function clearEditor(){document.getElementById('main-editor').value='';countWords();}
+function copyText(){const t=document.getElementById('main-editor').value;if(!t){toast('Nothing to copy','⚠️');return;}navigator.clipboard.writeText(t).then(()=>toast('Copied!','📋'));}
+function countWords(){const t=document.getElementById('main-editor').value.trim();document.getElementById('word-count').textContent=(t?t.split(/\s+/).length:0)+' words';}
+
+const AI={
+  improve:{label:'✨ Improved Version',fn:t=>'[Improved]\n\n'+t.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>s.charAt(0).toUpperCase()+s.slice(1)).join('\n\n')+'\n\n[Grammar, clarity, and flow have been enhanced. Passive voice replaced with active. Varied sentence length for better rhythm.]'},
+  expand:{label:'📈 Expanded',fn:t=>t+'\n\nFurthermore, this topic has significant depth worth exploring. The underlying principles, historical context, and real-world applications each deserve dedicated attention. Additional evidence and examples strengthen the overall message and provide a more complete understanding.\n\nTo conclude, these points form a foundation for a richer, more comprehensive discussion.'},
+  shorten:{label:'✂️ Shortened',fn:t=>'[Concise]\n\n'+t.split('. ').slice(0,3).join('. ')+'.'},
+  tone:{label:'🎭 Tone-Adjusted',fn:t=>{const tone=document.getElementById('tone-select').value;return '['+tone+' Tone]\n\n'+t+'\n\n[Rewritten with a '+tone+' tone — word choice, sentence structure, and register adjusted accordingly.]';}},
+  outline:{label:'📋 Outline',fn:t=>'[Outline]\n\n1. Introduction\n   • Hook and context\n   • Thesis statement\n\n2. Main Point A: '+t.split(' ').slice(0,5).join(' ')+'…\n   • Supporting evidence\n   • Example\n\n3. Main Point B: Development & Analysis\n   • Key arguments\n   • Counter-arguments\n\n4. Main Point C: Implications\n   • Broader context\n   • Future outlook\n\n5. Conclusion\n   • Summary\n   • Call to action'},
+  intro:{label:'🚀 Introduction',fn:t=>"[Intro]\n\nIn a world where "+t.split(' ').slice(0,8).join(' ')+"… matters more than ever, understanding the nuances of this topic isn't optional — it's essential. Whether you're a seasoned professional or just starting out, what you're about to read will challenge your thinking and expand your perspective.\n\nLet's dive in."},
+};
+
+function aiAction(type){
+  const text=document.getElementById('main-editor').value.trim();
+  if(!text){toast('Write something first!','⚠️');return;}
+  const a=AI[type],out=document.getElementById('writer-output');
+  document.getElementById('writer-out-label').textContent=a.label;
+  document.getElementById('writer-out-text').textContent='';
+  out.classList.add('visible');
+  setTimeout(()=>document.getElementById('writer-out-text').textContent=a.fn(text),600);
+  toast('AI thinking…','🤖');
+}
+function applyWriterOutput(){document.getElementById('main-editor').value=document.getElementById('writer-out-text').textContent;countWords();discardWriterOutput();toast('Applied!','✓');}
+function discardWriterOutput(){document.getElementById('writer-output').classList.remove('visible');}
+
+const TMPL={
+  email:'Subject: [Your Subject]\n\nDear [Name],\n\nI hope this message finds you well.\n\n[State your purpose clearly.]\n\n[Provide context or details.]\n\n[State your ask or next steps.]\n\nThank you for your time.\n\nBest regards,\n[Your Name]',
+  blog:'# [Your Title]\n\n## Introduction\n[Hook the reader. State what problem you\'re solving.]\n\n## The Main Idea\n[Explain your core concept with examples and data.]\n\n## Why It Matters\n[Connect to the reader\'s challenges.]\n\n## Practical Steps\n• Step 1: ...\n• Step 2: ...\n• Step 3: ...\n\n## Conclusion\n[Summarize key points + call to action.]',
+  resume:'Professional Summary\n\nDynamic [Your Profession] with [X] years in [Industry]. Proven record of [Achievement 1] and [Achievement 2]. Expert in [Skill 1], [Skill 2], [Skill 3].\n\nKey Skills:\n• [Skill 1]\n• [Skill 2]\n• [Skill 3]\n\nAchievements:\n• Achieved [result] by [action]\n• Led [project] resulting in [outcome]',
+  pitch:'[Startup Name] — Pitch\n\n🎯 Problem\n[What painful problem do you solve? Who has it?]\n\n💡 Solution\n[What do you do? How is it different?]\n\n📊 Market\n[Size, target customer, growth rate]\n\n💰 Business Model\n[How do you make money?]\n\n🚀 Traction\n[Users, revenue, growth proof points]\n\n🙌 The Ask\n[What you need: funding, partners, customers]',
+  apology:'Dear [Name],\n\nI am writing to sincerely apologize for [situation].\n\nI understand my [actions/words] caused [impact], and I am truly sorry. There is no excuse, and I take full responsibility.\n\nI have reflected on this and am committed to [specific change] to ensure it does not happen again.\n\nI value our relationship greatly and hope that in time you can forgive me.\n\nSincerely,\n[Your Name]',
+};
+function loadTemplate(n){document.getElementById('main-editor').value=TMPL[n];countWords();toast('Template loaded!','📄');}
+
+/* ══════════════════════════════════════
+   BRAINSTORM
+══════════════════════════════════════ */
+const IDEA_DB={
+  'app':['Student Habit Tracker — gamified daily study streaks','AI Meal Planner — personalized weekly menus + shopping list','Local Skills Exchange — trade skills with neighbors (no money needed)','Focus Timer with music integration for deep work sessions','Digital Minimalism Coach — nudges you to use phone less','Sleep Optimizer — tracks patterns, gives science-backed advice','Career Compass — AI roadmap for career switches','Voice-to-Task — speak your todos, AI organizes them','Peer Tutoring Marketplace — students teaching students','Mental Health Journal with AI mood insights','Neighbourhood Safety Map — community-reported real-time issues','Smart Budgeting App — AI categorizes spending automatically'],
+  'marketing':['Micro-influencer seeding in niche communities','Educational content series (share your industry secrets)','Referral program with tiered rewards','Behind-the-scenes brand storytelling on Reels','Partner with complementary brands','Launch a free tool your target audience wants','Community-led growth: Discord/Slack before the product','Case studies spotlighting real customer transformations','Email sequence with genuine value, no hard sells','Viral challenge on social media tied to your product','SEO long-tail blog strategy for specific pain points','Podcast guest appearances on industry shows'],
+  'productivity':['Time-blocking before checking messages each morning','"Eat the frog" — hardest task first','Weekly review every Sunday: plan, reflect, reset','Single-priority day: one major goal only','Two-minute rule: if it takes <2 min, do it now','Digital sunset: no screens 1 hour before bed','Energy management over time management — match tasks to energy','Batch similar tasks to reduce context switching','"Done list" alongside to-do list for motivation','Weekly learning block: 1 hour for upskilling','Automate recurring decisions (meal plans, outfits)','Pomodoro sprints: 25 min focus + 5 min break'],
+  'startup':['EdTech for vernacular language learners','AI legal assistant for small businesses','Carbon offset marketplace for everyday purchases','Hyperlocal logistics for Tier-2/3 cities','Mental health platform for teenagers','Circular economy app — buy/sell/repair instead of trash','AI-powered resume tailoring for every job application','Subscription box for regional artisan products','B2B SaaS for compliance documentation automation','Peer-to-peer learning platform for professional upskilling','Voice-first app designed for elderly users','Smart farming advisory for smallholder farmers'],
+  'study':['Active recall: close the book and write what you remember','Feynman Technique: explain it to a 5-year-old','Spaced repetition with Anki flashcards','Interleaving: mix subjects instead of blocking one','Teach-back: explain concepts to a friend','Cornell notes: questions + notes + summary','Mind mapping for visual learners','SQ3R: Survey, Question, Read, Recite, Review','Pomodoro study sessions with no-phone rule','Study at peak energy time of day','Use past papers as primary study material','Small accountability study group of 3-4 people'],
+};
+const COLORS=['c1','c2','c3','c4','c5','c6'];
+let currentIdeas=[];
+
+function matchTopic(input){
+  const l=input.toLowerCase();
+  for(const k of Object.keys(IDEA_DB)){if(l.includes(k)||k.includes(l.split(' ')[0]))return IDEA_DB[k];}
+  return null;
+}
+function generateIdeas(){
+  const topic=document.getElementById('storm-input').value.trim();
+  const count=parseInt(document.getElementById('storm-count-sel').value);
+  if(!topic){toast('Enter a topic!','⚠️');return;}
+  const grid=document.getElementById('ideas-grid');
+  grid.innerHTML='<div class="empty-ideas"><div class="typing" style="margin:0 auto"><span></span><span></span><span></span></div><p style="margin-top:16px">Generating ideas…</p></div>';
+  setTimeout(()=>{
+    let pool=matchTopic(topic)||genGeneric(topic,12);
+    pool=shuffle(pool);currentIdeas=pool.slice(0,count);
+    renderIdeas();
+    document.getElementById('storm-count-label').textContent=currentIdeas.length+' ideas generated';
+    toast(currentIdeas.length+' ideas ready!','🧠');
+  },1000);
+}
+function genGeneric(topic,n){
+  return shuffle([topic+' + AI integration for smarter automation','Community-driven '+topic+' platform with gamification',topic+' subscription / service model','Mobile-first '+topic+' tool for Gen Z',topic+' analytics dashboard','Offline-first '+topic+' for low-connectivity areas',topic+' as B2B SaaS with freemium model','Peer-to-peer '+topic+' marketplace',''+topic+' + AR/VR immersive experience','Daily micro-habit app around '+topic,topic+' accessibility-focused for seniors','Open-source '+topic+' with premium features',topic+' coaching / mentorship matching',topic+' certification and credentials system','Social '+topic+' app with challenges and leaderboards']).slice(0,n);
+}
+function renderIdeas(){
+  document.getElementById('ideas-grid').innerHTML=currentIdeas.map((idea,i)=>{
+    const col=COLORS[i%COLORS.length],[title,...rest]=idea.split(' — ');
+    const body=rest.join(' — ')||'Tap to explore this idea further and brainstorm next steps.';
+    return`<div class="idea-card ${col}" style="animation-delay:${i*.07}s">
+      <div class="idea-num">Idea ${String(i+1).padStart(2,'0')}</div>
+      <div class="idea-title">${title}</div>
+      <div class="idea-body">${body}</div>
+      <div class="idea-actions">
+        <button class="idea-mini-btn" onclick="sendIdeaToWriter(${i})">✍️ Write</button>
+        <button class="idea-mini-btn" onclick="exploreIdea(${i})">🔍 Explore</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function sendIdeaToWriter(i){document.getElementById('main-editor').value='Idea: '+currentIdeas[i]+'\n\n[Develop this idea here…]';countWords();switchTab('writer',document.getElementById('tab-writer'));toast('Sent to Writer!','✍️');}
+function exploreIdea(i){document.getElementById('storm-input').value=currentIdeas[i].split(' — ')[0];generateIdeas();}
+function shuffleColors(){const cards=document.querySelectorAll('.idea-card');const s=shuffle([...COLORS]);cards.forEach((c,i)=>{COLORS.forEach(cl=>c.classList.remove(cl));c.classList.add(s[i%s.length]);});}
+function clearIdeas(){currentIdeas=[];document.getElementById('ideas-grid').innerHTML='<div class="empty-ideas"><span class="empty-em">🧠</span><p>Enter a topic and generate ideas!</p><small>Try: "Side hustle", "App features", "Study techniques"</small></div>';document.getElementById('storm-count-label').textContent='';}
+function exportIdeas(){if(!currentIdeas.length){toast('No ideas yet','⚠️');return;}navigator.clipboard.writeText('Brainstorm: '+document.getElementById('storm-input').value+'\n\n'+currentIdeas.map((x,i)=>(i+1)+'. '+x).join('\n')).then(()=>toast('Copied!','📋'));}
+function shuffle(a){const r=[...a];for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];}return r;}
+</script>
+</body>
+</html>

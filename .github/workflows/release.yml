@@ -1,0 +1,253 @@
+name: HiTech Multi-Platform Production Release Matrix
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # Web Release
+  # ----------------------------------------------------------------------------
+  build_web:
+    name: Build Web Production Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Web Release
+        run: flutter build web --release
+
+      - name: Archive Web Release
+        run: |
+          cd build/web
+          zip -r ../../HiTech-Web-Release.zip .
+
+      - name: Upload Web Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiTech-Web-Release
+          path: HiTech-Web-Release.zip
+
+  # ----------------------------------------------------------------------------
+  # Android APK Release
+  # ----------------------------------------------------------------------------
+  build_android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Configure Release Keystore
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > android/hitech_release.jks
+          cat <<EOF > android/key.properties
+          keyAlias=${ANDROID_KEY_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          storeFile=hitech_release.jks
+          storePassword=${ANDROID_STORE_PASSWORD}
+          EOF
+
+      - name: Build Android Release APK
+        run: flutter build apk --release
+
+      - name: Rename and Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiTech-Android-Release-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  # ----------------------------------------------------------------------------
+  # Windows Release
+  # ----------------------------------------------------------------------------
+  build_windows:
+    name: Build Windows x64 Executable & Installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Windows Release
+        run: flutter build windows --release
+
+      - name: Set up Inno Setup
+        uses: TechSmith/setup-inno-setup@v1
+
+      - name: Compile Inno Setup Installer
+        run: iscc windows/installer/hitech_installer.iss
+
+      - name: Archive Windows Portable Bundle
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath HiTech-Windows-x64-Portable.zip
+
+      - name: Upload Windows Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiTech-Windows-Portable
+          path: HiTech-Windows-x64-Portable.zip
+
+      - name: Upload Windows Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiTech-Windows-Installer
+          path: build/windows/installer/*.exe
+
+  # ----------------------------------------------------------------------------
+  # Linux Release
+  # ----------------------------------------------------------------------------
+  build_linux:
+    name: Build Linux Bundle & Debian Package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Linux Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Linux Release
+        run: flutter build linux --release
+
+      - name: Package Debian (.deb)
+        run: bash linux/build_deb.sh
+
+      - name: Archive Linux Portable Bundle
+        run: |
+          cd build/linux/x64/release/bundle
+          tar -czf ../../../../HiTech-Linux-x64-Portable.tar.gz .
+
+      - name: Upload Linux Deb Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiTech-Linux-Deb
+          path: build/linux/*.deb
+
+      - name: Upload Linux Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiTech-Linux-Portable
+          path: HiTech-Linux-x64-Portable.tar.gz
+
+  # ----------------------------------------------------------------------------
+  # macOS Release
+  # ----------------------------------------------------------------------------
+  build_macos:
+    name: Build macOS Bundle
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build macOS Release
+        run: flutter build macos --release
+
+      - name: Archive macOS Bundle
+        run: |
+          cd build/macos/Build/Products/Release
+          zip -r ../../../../../HiTech-macOS-Release.zip HiTech.app
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiTech-macOS-Release
+          path: HiTech-macOS-Release.zip
+
+  # ----------------------------------------------------------------------------
+  # Draft Release Aggregator
+  # ----------------------------------------------------------------------------
+  publish_release:
+    name: Aggregate & Draft GitHub Release
+    needs: [build_web, build_android, build_windows, build_linux, build_macos]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets/
+
+      - name: List Release Assets
+        run: ls -R release_assets/
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: false
+          name: "HiTech Sovereign Release ${{ github.ref_name }}"
+          generate_release_notes: true
+          files: |
+            release_assets/**/*.zip
+            release_assets/**/*.tar.gz
+            release_assets/**/*.apk
+            release_assets/**/*.exe
+            release_assets/**/*.deb

@@ -1,0 +1,865 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+/// Design tokens inspired by the Obsidian Glassmorphism reference
+class ObsidianThemeTokens {
+  static const Color background = Color(0xFF0D0F15);
+  static const Color surfaceDark = Color(0xFF141722);
+  static const Color glassSurface = Color(0x331E2333);
+  static const Color glassBorder = Color(0x1FFFFFFF);
+  static const Color accentOrange = Color(0xFFFF6E1A);
+  static const Color accentAmber = Color(0xFFFF9E2C);
+  static const Color textPrimary = Color(0xFFF3F4F6);
+  static const Color textSecondary = Color(0xFF8E95A5);
+  static const Color activePillBg = Color(0x24FFFFFF);
+}
+
+class NavItemInfo {
+  final String label;
+  final String route;
+  final IconData icon;
+
+  const NavItemInfo({
+    required this.label,
+    required this.route,
+    required this.icon,
+  });
+}
+
+class AppShell extends StatefulWidget {
+  final GoRouterState? state;
+  final Widget? child;
+
+  const AppShell({
+    super.key,
+    this.state,
+    this.child,
+  });
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  final List<NavItemInfo> _navItems = const [
+    NavItemInfo(label: 'Dashboard', route: '/briefing', icon: Icons.grid_view_rounded),
+    NavItemInfo(label: 'AI Chat', route: '/chat', icon: Icons.chat_bubble_outline_rounded),
+    NavItemInfo(label: 'Forex Calendar', route: '/forex-calendar', icon: Icons.show_chart_rounded),
+    NavItemInfo(label: 'Vault', route: '/vault', icon: Icons.account_balance_wallet_outlined),
+    NavItemInfo(label: 'Image Studio', route: '/image-studio', icon: Icons.auto_awesome_rounded),
+    NavItemInfo(label: 'Workflows', route: '/workflows', icon: Icons.all_inclusive_rounded),
+    NavItemInfo(label: 'Settings', route: '/settings', icon: Icons.settings_outlined),
+  ];
+
+  int _getSelectedIndex(String currentPath) {
+    for (int i = 0; i < _navItems.length; i++) {
+      if (currentPath.startsWith(_navItems[i].route)) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final currentPath = widget.state?.uri.path ?? '/briefing';
+    final selectedIndex = _getSelectedIndex(currentPath);
+
+    return Scaffold(
+      backgroundColor: ObsidianThemeTokens.background,
+      body: Stack(
+        children: [
+          // 1. Warm Ambient Radial Glow (Orange / Amber background lights from reference)
+          Positioned(
+            top: size.height * 0.08,
+            left: size.width * 0.32,
+            child: Container(
+              width: 580,
+              height: 580,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    ObsidianThemeTokens.accentOrange.withValues(alpha: 0.18),
+                    ObsidianThemeTokens.accentAmber.withValues(alpha: 0.05),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.5, 1.0],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -60,
+            right: size.width * 0.08,
+            child: Container(
+              width: 420,
+              height: 420,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    ObsidianThemeTokens.accentAmber.withValues(alpha: 0.12),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.75],
+                ),
+              ),
+            ),
+          ),
+
+          // 2. Main Page Layout (Floating Pill Sidebar + Responsive Canvas)
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Floating Left Navigation Sidebar Dock
+                  _buildFloatingSidebar(context, selectedIndex),
+                  const SizedBox(width: 20),
+
+                  // Website Main Content Canvas
+                  Expanded(
+                    child: widget.child ?? _buildDefaultGlassDashboard(context),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Floating Pill Sidebar matching the reference design
+  Widget _buildFloatingSidebar(BuildContext context, int selectedIndex) {
+    return ObsidianGlassCard(
+      width: 76,
+      borderRadius: BorderRadius.circular(28),
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
+      child: Column(
+        children: [
+          // Logo / Brand Icon
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withValues(alpha: 0.06),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.12),
+                width: 1,
+              ),
+            ),
+            child: const Icon(
+              Icons.auto_awesome_mosaic_rounded,
+              color: ObsidianThemeTokens.textPrimary,
+              size: 22,
+            ),
+          ),
+          const SizedBox(height: 28),
+
+          // Navigation Pill Icons
+          Expanded(
+            child: ListView.separated(
+              itemCount: _navItems.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 14),
+              itemBuilder: (context, index) {
+                final item = _navItems[index];
+                final isSelected = selectedIndex == index;
+
+                return Tooltip(
+                  message: item.label,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () {
+                      context.go(item.route);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        color: isSelected
+                            ? ObsidianThemeTokens.activePillBg
+                            : Colors.transparent,
+                        border: isSelected
+                            ? Border.all(
+                                color: Colors.white.withValues(alpha: 0.22),
+                                width: 1,
+                              )
+                            : Border.all(color: Colors.transparent),
+                      ),
+                      child: Icon(
+                        item.icon,
+                        size: 22,
+                        color: isSelected
+                            ? ObsidianThemeTokens.textPrimary
+                            : ObsidianThemeTokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // Bottom Notification Pill with Glow Badge
+          Stack(
+            children: [
+              IconButton(
+                onPressed: () {},
+                icon: const Icon(
+                  Icons.notifications_none_rounded,
+                  color: ObsidianThemeTokens.textSecondary,
+                  size: 22,
+                ),
+              ),
+              Positioned(
+                right: 10,
+                top: 8,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: ObsidianThemeTokens.accentOrange,
+                    boxShadow: [
+                      BoxShadow(
+                        color: ObsidianThemeTokens.accentOrange,
+                        blurRadius: 6,
+                        spreadRadius: 1,
+                      )
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+
+          // Settings Button
+          IconButton(
+            onPressed: () => context.go('/settings'),
+            icon: const Icon(
+              Icons.settings_outlined,
+              color: ObsidianThemeTokens.textSecondary,
+              size: 22,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Default Dashboard Canvas (Channel Analytics completely removed)
+  Widget _buildDefaultGlassDashboard(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Top Header Bar
+        _buildHeader(context),
+        const SizedBox(height: 20),
+
+        // Main Content Area
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Top Row: Featured Hero Banner + Active Status Cards
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Large Hero Glass Card
+                    Expanded(
+                      flex: 6,
+                      child: _buildHeroGlassCard(context),
+                    ),
+                    const SizedBox(width: 20),
+
+                    // Side Cards: Status & Volume
+                    Expanded(
+                      flex: 4,
+                      child: Column(
+                        children: [
+                          _buildActiveOverviewCard(),
+                          const SizedBox(height: 20),
+                          _buildVolumeStatsCard(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+
+                // Bottom Section: Active Projects (Frosted Glass Table)
+                _buildRecentProjectsSection(context),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Row(
+      children: [
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'HiTech Sovereign AI',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                color: ObsidianThemeTokens.textPrimary,
+                letterSpacing: -0.5,
+              ),
+            ),
+            SizedBox(height: 4),
+            Text(
+              'Executive Intelligence & Autonomous Workflows',
+              style: TextStyle(
+                fontSize: 13,
+                color: ObsidianThemeTokens.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+
+        // Header Actions Capsule
+        ObsidianGlassCard(
+          borderRadius: BorderRadius.circular(22),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            children: [
+              IconButton(
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.all(8),
+                onPressed: () => context.go('/chat'),
+                icon: const Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  size: 20,
+                  color: ObsidianThemeTokens.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.all(8),
+                onPressed: () {},
+                icon: const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: ObsidianThemeTokens.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: ObsidianThemeTokens.accentOrange.withValues(alpha: 0.8),
+                    width: 1.5,
+                  ),
+                  color: Colors.white10,
+                ),
+                child: const Icon(
+                  Icons.person_rounded,
+                  size: 20,
+                  color: ObsidianThemeTokens.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeroGlassCard(BuildContext context) {
+    return ObsidianGlassCard(
+      borderRadius: BorderRadius.circular(28),
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Text(
+              'Next-Gen Sovereign Interface',
+              style: TextStyle(
+                fontSize: 12,
+                color: ObsidianThemeTokens.accentAmber,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Optimize\nYour Workflow',
+            style: TextStyle(
+              fontSize: 38,
+              fontWeight: FontWeight.w700,
+              height: 1.15,
+              color: ObsidianThemeTokens.textPrimary,
+              letterSpacing: -1,
+            ),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton(
+            onPressed: () => context.go('/chat'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: Colors.black,
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              elevation: 0,
+            ),
+            child: const Text(
+              'Launch Assistant',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+          ),
+          const SizedBox(height: 44),
+
+          // Translucent Pill Stats Bar inside Hero (photo style)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildPillMetric('76k', 'Tokens', Colors.blueAccent),
+                    _buildDivider(),
+                    _buildPillMetric('1.5m', 'Queries', Colors.purpleAccent),
+                    _buildDivider(),
+                    _buildPillMetric('\$3.6k', 'Compute', Colors.greenAccent),
+                    _buildDivider(),
+                    _buildPillMetric('47', 'Pipelines', Colors.orangeAccent),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPillMetric(String value, String label, Color dotColor) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: ObsidianThemeTokens.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: dotColor),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: ObsidianThemeTokens.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDivider() {
+    return Container(
+      width: 1,
+      height: 32,
+      color: Colors.white.withValues(alpha: 0.1),
+    );
+  }
+
+  Widget _buildActiveOverviewCard() {
+    return ObsidianGlassCard(
+      borderRadius: BorderRadius.circular(24),
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Live Execution Pipeline',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: ObsidianThemeTokens.textSecondary,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black45,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    width: 1,
+                  ),
+                ),
+                child: const Text(
+                  '59 Online',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: ObsidianThemeTokens.accentAmber,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 64,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(14, (i) {
+                final height = 20.0 + ((i * 13) % 44);
+                return Container(
+                  width: 6,
+                  height: height,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        ObsidianThemeTokens.accentOrange.withValues(alpha: 0.3),
+                        ObsidianThemeTokens.accentAmber,
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVolumeStatsCard() {
+    return ObsidianGlassCard(
+      borderRadius: BorderRadius.circular(24),
+      padding: const EdgeInsets.all(22),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'System Throughput',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: ObsidianThemeTokens.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '\$ 586',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  color: ObsidianThemeTokens.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.arrow_upward_rounded,
+                    size: 14,
+                    color: Colors.greenAccent,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '+14% this month',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.greenAccent.shade200,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              color: Colors.white.withValues(alpha: 0.05),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.1),
+                width: 1,
+              ),
+            ),
+            child: const Icon(
+              Icons.blur_on_rounded,
+              size: 30,
+              color: ObsidianThemeTokens.accentOrange,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentProjectsSection(BuildContext context) {
+    return ObsidianGlassCard(
+      borderRadius: BorderRadius.circular(28),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Active Workspace Modules',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: ObsidianThemeTokens.textPrimary,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  color: Colors.white.withValues(alpha: 0.05),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1,
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Text(
+                      'Filter',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ObsidianThemeTokens.textSecondary,
+                      ),
+                    ),
+                    SizedBox(width: 4),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: ObsidianThemeTokens.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _buildProjectRow(
+            title: 'Neural Core Model Generation',
+            subtitle: 'AI Pipeline Engine',
+            time: '12m ago',
+            tag: 'Completed',
+            tagColor: Colors.greenAccent,
+          ),
+          const SizedBox(height: 12),
+          _buildProjectRow(
+            title: 'Cloud Vector Storage Synchronization',
+            subtitle: 'Database Sync',
+            time: '45m ago',
+            tag: 'In Progress',
+            tagColor: ObsidianThemeTokens.accentAmber,
+          ),
+          const SizedBox(height: 12),
+          _buildProjectRow(
+            title: 'Modern Obsidian Glass Interface',
+            subtitle: 'UI/UX Design Engine',
+            time: 'Just now',
+            tag: 'Live',
+            tagColor: Colors.blueAccent,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProjectRow({
+    required String title,
+    required String subtitle,
+    required String time,
+    required String tag,
+    required Color tagColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.05),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: Colors.white.withValues(alpha: 0.06),
+            ),
+            child: const Icon(
+              Icons.flash_on_rounded,
+              color: ObsidianThemeTokens.accentOrange,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: ObsidianThemeTokens.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: ObsidianThemeTokens.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: tagColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              tag,
+              style: TextStyle(
+                fontSize: 11,
+                color: tagColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Text(
+            time,
+            style: const TextStyle(
+              fontSize: 12,
+              color: ObsidianThemeTokens.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Reusable Glass Card with Specular Border & Blur
+class ObsidianGlassCard extends StatelessWidget {
+  final Widget child;
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry? padding;
+  final BorderRadiusGeometry borderRadius;
+
+  const ObsidianGlassCard({
+    super.key,
+    required this.child,
+    this.width,
+    this.height,
+    this.padding,
+    this.borderRadius = const BorderRadius.all(Radius.circular(24)),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          width: width,
+          height: height,
+          padding: padding,
+          decoration: BoxDecoration(
+            color: ObsidianThemeTokens.glassSurface,
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: ObsidianThemeTokens.glassBorder,
+              width: 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                blurRadius: 30,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}

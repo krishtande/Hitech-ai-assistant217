@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=HiTech
+Comment=HiTech Sovereign Luxury Artificial Intelligence Assistant
+GenericName=Executive AI Assistant
+Exec=hitech %u
+Icon=hitech
+Type=Application
+StartupNotify=true
+Categories=Utility;Office;ArtificialIntelligence;Network;
+Terminal=false
+MimeType=x-scheme-handler/hitech;
+Keywords=AI;Assistant;Executive;Voice;Briefing;Vault;
