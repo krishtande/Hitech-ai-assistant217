@@ -100,6 +100,12 @@ def detect_language(text: str) -> str:
 def clean_conversational_prompt(text: str) -> str:
     """Strips conversational noise while strictly preserving subjects."""
     cleaned = text.strip()
+    cleaned = re.sub(
+        r"\b(?:give\s+me\s+(?:an?\s+)?|show\s+me\s+(?:an?\s+)?|can\s+you\s+(?:make|create|generate|draw)\s+(?:an?\s+)?)",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    ).strip()
     prev = None
     passes = 0
     while prev != cleaned and passes < 5:

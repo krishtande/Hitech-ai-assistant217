@@ -57,8 +57,8 @@ class Settings(BaseSettings):
     ]
 
     # Image Studio Generation & Editing Configuration
-    IMAGE_PROVIDER: str = "pollinations"  # "gemini" | "cloudflare" | "pollinations" | "huggingface" | "mock"
-    IMAGE_PROVIDER_FALLBACK_ORDER: str = "gemini,cloudflare,pollinations,mock"
+    IMAGE_PROVIDER: str = "pollinations"  # "gemini" | "cloudflare" | "pollinations" | "aihorde" | "huggingface" | "mock"
+    IMAGE_PROVIDER_FALLBACK_ORDER: str = "gemini,cloudflare,pollinations,aihorde,mock"
     CLOUDFLARE_ACCOUNT_ID: Optional[str] = None
     CLOUDFLARE_API_TOKEN: Optional[str] = None
     HUGGINGFACE_API_KEY: Optional[str] = None

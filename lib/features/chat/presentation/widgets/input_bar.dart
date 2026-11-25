@@ -430,7 +430,7 @@ class _InputBarState extends State<InputBar> {
 
   Widget _buildQuickChips(bool isDark, Color goldColor) {
     final chips = [
-      (icon: Icons.auto_awesome_rounded, label: 'AI Image', prompt: '/image 8k cinematic masterpiece of '),
+      (icon: Icons.auto_awesome_rounded, label: 'AI Image', prompt: '/image '),
       (icon: Icons.code_rounded, label: 'Python Code', prompt: 'Write clean Python code for '),
       (icon: Icons.science_outlined, label: 'Science', prompt: "Explain Newton's 3 Laws of Motion with real world examples"),
       (icon: Icons.psychology_outlined, label: 'Interview Prep', prompt: 'Give me the winning answer framework for "Tell me about yourself"'),

@@ -1,7 +1,8 @@
+import asyncio
 import logging
 import random
 import urllib.parse
-from typing import Optional, Dict, Any
+from typing import Optional
 import httpx
 
 from backend.providers.image.base import BaseImageProvider, ImageResult
@@ -40,39 +41,47 @@ class PollinationsImageProvider(BaseImageProvider):
             "Referer": "https://pollinations.ai/",
         }
 
-        # Try FLUX first, then Turbo
-        models = ["flux", "turbo"]
+        # Try FLUX (retry once on transient 503; fail fast on 402 cooldown so AI Horde handles it immediately)
         last_error = None
+        url = (
+            f"https://image.pollinations.ai/prompt/{encoded_prompt}"
+            f"?model=flux&width={width}&height={height}&seed={active_seed}&nologo=true"
+        )
+        if negative_prompt:
+            url += f"&negative={urllib.parse.quote(negative_prompt)}"
 
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
-            for model in models:
-                url = (
-                    f"https://image.pollinations.ai/prompt/{encoded_prompt}"
-                    f"?model={model}&width={width}&height={height}&seed={active_seed}&nologo=true"
-                )
-                if negative_prompt:
-                    url += f"&negative={urllib.parse.quote(negative_prompt)}"
-
+        async with httpx.AsyncClient(timeout=28.0, follow_redirects=True) as client:
+            for attempt in range(2):
                 try:
-                    logger.info(f"Attempting Pollinations generation with model={model}...")
+                    logger.info(f"Attempting Pollinations FLUX generation (attempt {attempt + 1}/2)...")
                     resp = await client.get(url, headers=headers)
-                    if resp.status_code == 200 and len(resp.content) > 1500:
-                        content_type = resp.headers.get("content-type", "image/jpeg").split(";")[0]
+                    content_type = resp.headers.get("content-type", "").split(";")[0].lower()
+                    if resp.status_code == 200 and content_type.startswith("image/") and len(resp.content) > 1500:
                         return ImageResult(
                             image_bytes=resp.content,
-                            mime_type=content_type,
+                            mime_type=content_type or "image/jpeg",
                             seed=active_seed,
                             provider="pollinations",
-                            model=f"pollinations-{model}",
+                            model="pollinations-flux",
                             final_prompt=prompt,
                             negative_prompt=negative_prompt or "",
                             is_mock=False,
                         )
-                    else:
-                        last_error = f"Pollinations HTTP {resp.status_code} ({len(resp.content)} bytes)"
-                        logger.warning(f"Pollinations {model} failed: {last_error}")
+
+                    last_error = f"Pollinations HTTP {resp.status_code} ({len(resp.content)} bytes)"
+                    logger.warning(f"Pollinations flux attempt {attempt + 1} failed: {last_error}")
+
+                    if resp.status_code == 402:
+                        # Rate-limit / cooldown hit — hand off immediately to next provider (e.g. AI Horde)
+                        break
+                    if resp.status_code == 503 and attempt == 0:
+                        await asyncio.sleep(1.8)
+                        continue
+                    break
                 except Exception as e:
                     last_error = str(e)
-                    logger.warning(f"Pollinations {model} request error: {e}")
+                    logger.warning(f"Pollinations flux request error: {e}")
+                    if attempt == 0:
+                        await asyncio.sleep(1.0)
 
         raise RuntimeError(f"Pollinations image generation failed: {last_error}")

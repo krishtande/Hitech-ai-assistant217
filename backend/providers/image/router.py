@@ -4,6 +4,7 @@ from backend.config import get_settings
 from backend.providers.image.base import BaseImageProvider, ImageResult
 from backend.providers.image.mock_provider import MockImageProvider
 from backend.providers.image.pollinations_provider import PollinationsImageProvider
+from backend.providers.image.aihorde_provider import AiHordeImageProvider
 from backend.providers.image.cloudflare_provider import CloudflareImageProvider
 from backend.providers.image.huggingface_provider import HuggingFaceImageProvider
 from backend.providers.image.gemini_provider import GeminiImageProvider
@@ -20,6 +21,7 @@ def init_providers() -> Dict[str, BaseImageProvider]:
         _PROVIDERS = {
             "mock": MockImageProvider(),
             "pollinations": PollinationsImageProvider(),
+            "aihorde": AiHordeImageProvider(),
             "cloudflare": CloudflareImageProvider(),
             "huggingface": HuggingFaceImageProvider(),
             "gemini": GeminiImageProvider(),
@@ -51,7 +53,7 @@ def get_fallback_chain(require_edit: bool = False, require_describe: bool = Fals
     providers = init_providers()
     settings = get_settings()
 
-    raw_order = settings.IMAGE_PROVIDER_FALLBACK_ORDER or "gemini,cloudflare,pollinations,mock"
+    raw_order = settings.IMAGE_PROVIDER_FALLBACK_ORDER or "gemini,cloudflare,pollinations,aihorde,mock"
     names = [n.strip().lower() for n in raw_order.split(",") if n.strip()]
 
     # Make sure configured primary provider is at the front
@@ -59,6 +61,10 @@ def get_fallback_chain(require_edit: bool = False, require_describe: bool = Fals
     if primary in names:
         names.remove(primary)
     names.insert(0, primary)
+
+    # Ensure zero-key AI Horde provider sits before final mock safety net
+    if "aihorde" not in names:
+        names.append("aihorde")
 
     # Always ensure mock is at the very end as a safety net
     if "mock" in names:
