@@ -1,11 +1,17 @@
 import json
 import logging
+import mimetypes
+from pathlib import Path
 import time
 from typing import AsyncIterator, Optional
 import urllib.parse
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("text/css", ".css")
 
 from backend.config import get_settings, reload_settings
 from backend.models import (
@@ -83,11 +89,11 @@ def _check_and_increment_image_quota(client_id: str) -> int:
 # Security Middlewares
 # ------------------------------------------------------------------------------
 
-# 1. CORS locked strictly to app origins
+# 1. CORS configured for local, LAN, and cloud/tunnel origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$|^https://[a-zA-Z0-9-]+\.(trycloudflare\.com|onrender\.com|vercel\.app|netlify\.app)$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
@@ -557,11 +563,13 @@ async def v1_describe_image(
 # Backward Compatibility Endpoints
 # ------------------------------------------------------------------------------
 
+@app.get("/api/generate-image")
 @app.get("/api/image/generate")
 @app.post("/api/image/generate")
 async def generate_image(
     prompt: str,
     style: str = "photorealistic",
+    model: Optional[str] = None,
     width: int = 1024,
     height: int = 1024,
     seed: Optional[int] = None,
@@ -609,5 +617,48 @@ async def enhance_image_prompt(prompt: str, style: str = "photorealistic"):
         "subject": meta["translated_subject"],
         "enhanced_prompt": meta["final_prompt"],
     }
+
+
+# ------------------------------------------------------------------------------
+# Unified Full-Stack Flutter Web SPA Serving (Single-Port / Cloud Deployment)
+# ------------------------------------------------------------------------------
+
+_WEB_BUILD_DIR = Path(__file__).resolve().parent.parent / "build" / "web"
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def serve_flutter_web_spa(full_path: str):
+    """
+    Serves the compiled Flutter Web app on `/` and client-side SPA routes when
+    `build/web` is present, allowing single-port local & cloud deployment.
+    """
+    if not _WEB_BUILD_DIR.exists():
+        raise HTTPException(status_code=404, detail="Web bundle not built.")
+
+    clean_path = full_path.lstrip("/")
+    if clean_path:
+        target = (_WEB_BUILD_DIR / clean_path).resolve()
+        web_root = _WEB_BUILD_DIR.resolve()
+        if target.is_relative_to(web_root) and target.is_file():
+            guessed_mime, _ = mimetypes.guess_type(str(target))
+            cache_header = (
+                "no-cache, no-store, must-revalidate"
+                if target.name in {"index.html", "flutter_bootstrap.js", "main.dart.js"}
+                else "public, max-age=86400"
+            )
+            return FileResponse(
+                target,
+                media_type=guessed_mime,
+                headers={"Cache-Control": cache_header},
+            )
+
+    index_file = _WEB_BUILD_DIR / "index.html"
+    if index_file.is_file():
+        return FileResponse(
+            index_file,
+            media_type="text/html",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
+    raise HTTPException(status_code=404, detail="Not Found")
 
 

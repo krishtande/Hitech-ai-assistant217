@@ -110,26 +110,81 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
 
-          // 2. Main Page Layout (Floating Pill Sidebar + Responsive Canvas)
+          // 2. Main Page Layout (Responsive Mobile Bottom Bar vs Desktop Sidebar)
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Floating Left Navigation Sidebar Dock
-                  _buildFloatingSidebar(context, selectedIndex),
-                  const SizedBox(width: 20),
+            child: size.width < 680
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(8.0, 8.0, 8.0, 6.0),
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: widget.child ?? _buildDefaultGlassDashboard(context),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildMobileBottomNav(context, selectedIndex),
+                      ],
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Floating Left Navigation Sidebar Dock
+                        _buildFloatingSidebar(context, selectedIndex),
+                        const SizedBox(width: 20),
 
-                  // Website Main Content Canvas
-                  Expanded(
-                    child: widget.child ?? _buildDefaultGlassDashboard(context),
+                        // Website Main Content Canvas
+                        Expanded(
+                          child: widget.child ?? _buildDefaultGlassDashboard(context),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-            ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Compact horizontally scrollable glass pill nav bar for mobile viewports
+  Widget _buildMobileBottomNav(BuildContext context, int selectedIndex) {
+    return ObsidianGlassCard(
+      height: 60,
+      borderRadius: BorderRadius.circular(24),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: _navItems.asMap().entries.map((entry) {
+          final index = entry.key;
+          final item = entry.value;
+          final isSelected = selectedIndex == index;
+          return Tooltip(
+            message: item.label,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => context.go(item.route),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  color: isSelected ? ObsidianThemeTokens.activePillBg : Colors.transparent,
+                  border: isSelected
+                      ? Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1)
+                      : null,
+                ),
+                child: Icon(
+                  item.icon,
+                  size: 20,
+                  color: isSelected
+                      ? ObsidianThemeTokens.textPrimary
+                      : ObsidianThemeTokens.textSecondary,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }

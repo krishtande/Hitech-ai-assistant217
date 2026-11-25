@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 
 class BriefingRepository {
@@ -521,9 +522,11 @@ class BriefingRepository {
     List<MacroMarketItem>? liveMarkets;
     List<EconomicEventItem>? liveEvents;
 
+    final baseBackend = AppBackendConfig.defaultBackendUrl;
+
     // 1. Primary: Try HiTech FastAPI backend proxy (returns market quotes & economic calendar)
     try {
-      final proxyUrl = Uri.parse('http://localhost:8000/v1/market/quotes${forceRefresh ? '?refresh=true' : ''}');
+      final proxyUrl = Uri.parse('$baseBackend/v1/market/quotes${forceRefresh ? '?refresh=true' : ''}');
       final response = await http.get(proxyUrl).timeout(const Duration(seconds: 4));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -548,7 +551,7 @@ class BriefingRepository {
 
     // 1b. Fetch Economic Calendar from Backend
     try {
-      final calUrl = Uri.parse('http://localhost:8000/v1/market/economic-calendar${forceRefresh ? '?refresh=true' : ''}');
+      final calUrl = Uri.parse('$baseBackend/v1/market/economic-calendar${forceRefresh ? '?refresh=true' : ''}');
       final calResp = await http.get(calUrl).timeout(const Duration(seconds: 4));
       if (calResp.statusCode == 200) {
         final data = jsonDecode(calResp.body) as Map<String, dynamic>;

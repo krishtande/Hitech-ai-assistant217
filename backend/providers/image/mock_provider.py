@@ -202,10 +202,10 @@ class MockImageProvider(BaseImageProvider):
             image_bytes=buffer.getvalue(),
             mime_type="image/png",
             seed=active_seed,
-            provider="smart_engine",
-            model="hitech-smart-editor",
+            provider="mock",
+            model="hitech-mock-editor",
             final_prompt=instruction,
-            is_mock=False,
+            is_mock=True,
         )
 
     async def describe(self, image_bytes: bytes) -> Dict[str, Any]:

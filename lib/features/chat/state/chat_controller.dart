@@ -10,6 +10,7 @@ import 'package:hitech/features/chat/state/conversation_list_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/features/screen_help/models/screen_capture_payload.dart';
+import 'package:hitech/features/settings/state/settings_controller.dart';
 
 /// Controls all active-chat operations: send, stream, stop, regenerate, delete.
 class ChatController extends StateNotifier<ChatState> {
@@ -266,6 +267,13 @@ class ChatController extends StateNotifier<ChatState> {
       // Memory service lookup failure is non-fatal
     }
 
+    String? activePersona;
+    try {
+      activePersona = _ref.read(settingsControllerProvider).selectedPersona;
+    } catch (_) {
+      // Settings provider may be omitted in isolated tests
+    }
+
     final assistantId = _uuid.v4();
     final assistantMsg = ChatMessage(
       id: assistantId,
@@ -277,7 +285,7 @@ class ChatController extends StateNotifier<ChatState> {
     );
 
     try {
-      final stream = _ai.streamReply(history);
+      final stream = _ai.streamReply(history, persona: activePersona);
       var accumulated = '';
       var isFirst = true;
 
@@ -307,13 +315,16 @@ class ChatController extends StateNotifier<ChatState> {
           }
         },
         onDone: () async {
+          final finalText = accumulated.trim().isEmpty
+              ? 'No response received. Please try rephrasing or check your connection.'
+              : accumulated;
           final finalMsg = assistantMsg.copyWith(
-            text: accumulated,
+            text: finalText,
             status: MessageStatus.done,
           );
           final currentMsgs = state.messages;
-          final newMsgs = currentMsgs.isEmpty
-              ? [finalMsg]
+          final newMsgs = isFirst
+              ? [...currentMsgs, finalMsg]
               : [
                   ...currentMsgs.sublist(0, currentMsgs.length - 1),
                   finalMsg,
@@ -330,7 +341,15 @@ class ChatController extends StateNotifier<ChatState> {
           }
         },
         onError: (Object err) {
+          final currentMsgs = state.messages;
+          final finalizedMsgs = (!isFirst && currentMsgs.isNotEmpty)
+              ? [
+                  ...currentMsgs.sublist(0, currentMsgs.length - 1),
+                  currentMsgs.last.copyWith(status: MessageStatus.done),
+                ]
+              : currentMsgs;
           state = state.copyWith(
+            messages: finalizedMsgs,
             isStreaming: false,
             isThinking: false,
             error: err is AiProviderException

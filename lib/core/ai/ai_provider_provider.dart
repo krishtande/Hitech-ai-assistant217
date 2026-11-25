@@ -15,7 +15,9 @@ import 'package:hitech/core/ai/mock_ai_provider.dart';
 // ============================================================
 
 import 'package:hitech/core/ai/providers/gemini_ai_provider.dart';
+import 'package:hitech/core/ai/providers/pollinations_text_ai_provider.dart';
 import 'package:hitech/core/ai/proxy_ai_provider.dart';
+import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/models/chat_message.dart';
@@ -25,22 +27,50 @@ const bool kForceMockAi = bool.fromEnvironment('FORCE_MOCK_AI', defaultValue: fa
 const String kEnvGeminiKey = String.fromEnvironment('GEMINI_API_KEY');
 
 /// Resilient fallback provider that routes to real Google Gemini on-device when
-/// an API key is present, and gracefully cascades to the high-accuracy local sovereign
-/// engine if offline or unconfigured.
+/// an API key is present, tries the live zero-key Pollinations LLM engine next,
+/// and gracefully cascades to the offline sovereign engine if disconnected.
 class SmartSovereignFallbackAiProvider implements AiProvider {
   final String geminiApiKey;
   final MockAiProvider mockAi;
+  final PollinationsTextAiProvider _pollinationsAi;
 
   SmartSovereignFallbackAiProvider({
     required this.geminiApiKey,
     required this.mockAi,
-  });
+    PollinationsTextAiProvider? pollinationsAi,
+  }) : _pollinationsAi = pollinationsAi ?? PollinationsTextAiProvider();
+
+  bool _isLocalAppCommand(String text) {
+    final lower = text.trim().toLowerCase();
+    if (lower.contains('=== attached document context ===')) return true;
+    const cmds = [
+      '/help',
+      '/command',
+      '/shortcuts',
+      '/briefing',
+      '/vault',
+      '/workflows',
+      '/memory',
+      '/plan',
+      'plan my day',
+      'aaj ka plan',
+    ];
+    return cmds.any((c) => lower == c || lower.startsWith('$c '));
+  }
 
   @override
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
   }) async* {
+    final lastUserText =
+        history.where((m) => m.role == MessageRole.user).lastOrNull?.text ?? '';
+
+    if (_isLocalAppCommand(lastUserText)) {
+      yield* mockAi.streamReply(history, persona: persona);
+      return;
+    }
+
     final key = geminiApiKey.trim();
     if (key.isNotEmpty) {
       final gemini = GeminiAiProvider(apiKey: key);
@@ -58,6 +88,20 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
         }
       }
     }
+
+    // Try live zero-key LLM before local static knowledge fallback
+    bool yieldedLive = false;
+    try {
+      await for (final chunk
+          in _pollinationsAi.streamReply(history, persona: persona)) {
+        yieldedLive = true;
+        yield chunk;
+      }
+      if (yieldedLive) return;
+    } catch (_) {
+      if (yieldedLive) return;
+    }
+
     yield* mockAi.streamReply(history, persona: persona);
   }
 
@@ -81,7 +125,8 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
   }
 
   final geminiKey = ref.watch(settingsControllerProvider.select((s) => s.geminiApiKey));
-  final backendUrl = ref.watch(settingsControllerProvider.select((s) => s.backendUrl));
+  final rawBackendUrl = ref.watch(settingsControllerProvider.select((s) => s.backendUrl));
+  final backendUrl = AppBackendConfig.resolveEffectiveUrl(rawBackendUrl);
   final aiBrain = ref.watch(settingsControllerProvider.select((s) => s.aiBrain));
 
   final effectiveGeminiKey = geminiKey.isNotEmpty

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/models/chat_message.dart';
 
@@ -27,6 +28,7 @@ class ProxyAiProvider implements AiProvider {
   static const String _kKeyDeviceToken = 'hitech_proxy_device_token';
   static const String _kKeyDeviceId = 'hitech_proxy_device_id';
   static DateTime? _lastBackendOfflineTime;
+  static String? _lastOfflineBaseUrl;
 
   ProxyAiProvider({
     this.baseUrl = 'http://localhost:8000',
@@ -38,22 +40,28 @@ class ProxyAiProvider implements AiProvider {
     http.Client? client,
   }) : _client = client ?? http.Client();
 
-  String get _cleanBaseUrl => baseUrl.trim().replaceAll(RegExp(r'/$'), '');
+  String get _cleanBaseUrl => AppBackendConfig.resolveEffectiveUrl(baseUrl);
 
   // ---------------------------------------------------------------------------
   // Device Token Lifecycle
   // ---------------------------------------------------------------------------
 
-  Future<String> _getOrRegisterToken() async {
+  Future<String> _getOrRegisterToken({bool forceRefresh = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    final cachedToken = prefs.getString(_kKeyDeviceToken);
-    if (cachedToken != null && cachedToken.isNotEmpty) {
-      return cachedToken;
+    if (forceRefresh) {
+      await prefs.remove(_kKeyDeviceToken);
+    } else {
+      final cachedToken = prefs.getString(_kKeyDeviceToken);
+      if (cachedToken != null && cachedToken.isNotEmpty) {
+        return cachedToken;
+      }
     }
 
-    // Fast-fail if backend was recently detected offline within 45 seconds
-    if (_lastBackendOfflineTime != null &&
-        DateTime.now().difference(_lastBackendOfflineTime!) < const Duration(seconds: 45)) {
+    // Fast-fail briefly if same backend was recently unreachable (4 seconds cooldown)
+    if (!forceRefresh &&
+        _lastBackendOfflineTime != null &&
+        _lastOfflineBaseUrl == _cleanBaseUrl &&
+        DateTime.now().difference(_lastBackendOfflineTime!) < const Duration(seconds: 4)) {
       throw const AiProviderException('Operating in sovereign offline mode.');
     }
 
@@ -61,7 +69,7 @@ class ProxyAiProvider implements AiProvider {
     final registerUrl = Uri.parse('$_cleanBaseUrl/v1/auth/register');
 
     final isLocal = _cleanBaseUrl.contains('localhost') || _cleanBaseUrl.contains('127.0.0.1');
-    final timeoutDuration = isLocal ? const Duration(milliseconds: 750) : const Duration(seconds: 5);
+    final timeoutDuration = isLocal ? const Duration(milliseconds: 1500) : const Duration(seconds: 6);
 
     try {
       final response = await _client.post(
@@ -78,19 +86,24 @@ class ProxyAiProvider implements AiProvider {
         await prefs.setString(_kKeyDeviceToken, token);
         await prefs.setString(_kKeyDeviceId, deviceId);
         _lastBackendOfflineTime = null;
+        _lastOfflineBaseUrl = null;
         return token;
       } else {
         _lastBackendOfflineTime = DateTime.now();
+        _lastOfflineBaseUrl = _cleanBaseUrl;
         throw AiProviderException('Device registration failed (HTTP ${response.statusCode})');
       }
     } on http.ClientException catch (e) {
       _lastBackendOfflineTime = DateTime.now();
+      _lastOfflineBaseUrl = _cleanBaseUrl;
       throw AiProviderException('Network connection unavailable. Operating in sovereign offline mode.', cause: e);
     } on TimeoutException catch (e) {
       _lastBackendOfflineTime = DateTime.now();
+      _lastOfflineBaseUrl = _cleanBaseUrl;
       throw AiProviderException('Device registration timed out.', cause: e);
     } catch (e) {
       _lastBackendOfflineTime = DateTime.now();
+      _lastOfflineBaseUrl = _cleanBaseUrl;
       if (e is AiProviderException) rethrow;
       final str = e.toString();
       if (str.contains('Failed to fetch') ||
@@ -178,15 +191,17 @@ class ProxyAiProvider implements AiProvider {
         'memories': memories,
       };
 
-      final request = http.Request('POST', streamUrl)
-        ..headers['Content-Type'] = 'application/json'
-        ..headers['Authorization'] = 'Bearer $token'
-        ..headers['Accept'] = 'text/event-stream'
-        ..body = jsonEncode(payload);
+      http.Request buildRequest(String authToken) {
+        return http.Request('POST', streamUrl)
+          ..headers['Content-Type'] = 'application/json'
+          ..headers['Authorization'] = 'Bearer $authToken'
+          ..headers['Accept'] = 'text/event-stream'
+          ..body = jsonEncode(payload);
+      }
 
       try {
-        final streamedResponse = await _client.send(request).timeout(
-          const Duration(seconds: 25),
+        var streamedResponse = await _client.send(buildRequest(token)).timeout(
+          const Duration(seconds: 45),
         );
 
         if (isCancelled) {
@@ -194,9 +209,20 @@ class ProxyAiProvider implements AiProvider {
           return;
         }
 
+        // Automatically refresh token once if 401 (e.g. backend restarted with new JWT secret)
+        if (streamedResponse.statusCode == 401) {
+          token = await _getOrRegisterToken(forceRefresh: true);
+          if (isCancelled) {
+            await controller.close();
+            return;
+          }
+          streamedResponse = await _client.send(buildRequest(token)).timeout(
+            const Duration(seconds: 45),
+          );
+        }
+
         // Handle HTTP Status Codes with friendly messages
         if (streamedResponse.statusCode == 401) {
-          // Token expired, clear cache and throw
           final prefs = await SharedPreferences.getInstance();
           await prefs.remove(_kKeyDeviceToken);
           throw const AiProviderException('Authentication refreshed. Please retry your message.');

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import 'package:hitech/core/config/app_backend_config.dart';
 
 class ImageStudioGenerateResult {
   final List<Uint8List> images;
@@ -119,16 +120,8 @@ class ImageStudioApiClient {
   final http.Client _client;
 
   ImageStudioApiClient({String? baseUrl, http.Client? client})
-      : baseUrl = _normalizeBaseUrl(baseUrl ?? 'http://localhost:8000'),
+      : baseUrl = AppBackendConfig.resolveEffectiveUrl(baseUrl),
         _client = client ?? http.Client();
-
-  static String _normalizeBaseUrl(String url) {
-    var trimmed = url.trim();
-    if (trimmed.endsWith('/')) {
-      trimmed = trimmed.substring(0, trimmed.length - 1);
-    }
-    return trimmed;
-  }
 
   /// Generate image(s) via backend proxy
   Future<ImageStudioGenerateResult> generate({

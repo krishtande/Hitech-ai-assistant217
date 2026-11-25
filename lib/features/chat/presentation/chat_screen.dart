@@ -1281,27 +1281,26 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                   setState(() => _stagedFiles.clear());
                                   return;
                                 }
-                                if (cmd == '/translate') {
-                                  final body = clean.replaceFirst(RegExp(r'^/translate\s*', caseSensitive: false), '').trim();
-                                  chatCtrl.sendMessage('Translate the following into professional executive Hindi & Hinglish:\n\n$body');
-                                  setState(() => _stagedFiles.clear());
-                                  return;
-                                }
-                                if (cmd == '/rewrite') {
-                                  final body = clean.replaceFirst(RegExp(r'^/rewrite\s*', caseSensitive: false), '').trim();
-                                  chatCtrl.sendMessage('Rewrite the following text with pristine executive polish, clarity, and conciseness:\n\n$body');
-                                  setState(() => _stagedFiles.clear());
-                                  return;
-                                }
-                                if (cmd == '/explain') {
-                                  final body = clean.replaceFirst(RegExp(r'^/explain\s*', caseSensitive: false), '').trim();
-                                  chatCtrl.sendMessage('Explain the following concept with first-principles clarity and practical examples:\n\n$body');
-                                  setState(() => _stagedFiles.clear());
-                                  return;
-                                }
-                                if (cmd == '/brainstorm') {
-                                  final body = clean.replaceFirst(RegExp(r'^/brainstorm\s*', caseSensitive: false), '').trim();
-                                  chatCtrl.sendMessage('Brainstorm 5 high-impact, strategic, and contrarian approaches for:\n\n$body');
+                                const slashPrompts = <String, String>{
+                                  '/translate': 'Translate the following into clear Hindi & Hinglish:\n\n',
+                                  '/rewrite': 'Rewrite the following text with executive polish, clarity, and conciseness:\n\n',
+                                  '/explain': 'Explain the following concept with first-principles clarity and practical examples:\n\n',
+                                  '/brainstorm': 'Brainstorm 5 high-impact, strategic approaches for:\n\n',
+                                };
+                                if (slashPrompts.containsKey(cmd)) {
+                                  final body = clean.replaceFirst(RegExp(r'^/\w+\s*', caseSensitive: false), '').trim();
+                                  if (body.isEmpty) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Please include text after $cmd (e.g. "$cmd Quantum Computing")'),
+                                        behavior: SnackBarBehavior.floating,
+                                        duration: const Duration(seconds: 3),
+                                      ),
+                                    );
+                                    setState(() => _stagedFiles.clear());
+                                    return;
+                                  }
+                                  chatCtrl.sendMessage('${slashPrompts[cmd]}$body');
                                   setState(() => _stagedFiles.clear());
                                   return;
                                 }

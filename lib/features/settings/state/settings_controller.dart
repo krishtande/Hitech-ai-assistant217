@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider_provider.dart';
+import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/desktop/desktop_service.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
@@ -44,7 +45,8 @@ class SettingsController extends StateNotifier<SettingsState> {
   final Ref _ref;
   final ConversationRepository _repo;
 
-  SettingsController(this._ref, this._repo) : super(const SettingsState()) {
+  SettingsController(this._ref, this._repo)
+      : super(SettingsState(backendUrl: AppBackendConfig.defaultBackendUrl)) {
     _load();
   }
 
@@ -65,7 +67,7 @@ class SettingsController extends StateNotifier<SettingsState> {
       final useMemories = prefs.getBool(_kKeyUseMemories) ?? true;
       final dailyCap = prefs.getInt(_kKeyDailyCap) ?? 0;
       final useMockAi = prefs.getBool(_kKeyUseMockAi) ?? false;
-      final backendUrl = prefs.getString(_kKeyBackendUrl) ?? 'http://localhost:8000';
+      final backendUrl = AppBackendConfig.resolveEffectiveUrl(prefs.getString(_kKeyBackendUrl));
       final aiBrain = prefs.getString(_kKeyAiBrain) ?? 'gemini';
       final geminiKey = prefs.getString(_kKeyGeminiApiKey) ?? '';
       final enableDocQa = prefs.getBool(_kKeyEnableDocQa) ?? true;

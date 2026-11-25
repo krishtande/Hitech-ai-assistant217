@@ -973,7 +973,7 @@ def generate_sovereign_response(query: str, persona: Optional[str] = None) -> st
     if any(k in q for k in image_keywords):
         subject, enhanced_prompt = enhance_prompt(raw_query, "photorealistic")
         encoded_prompt = urllib.parse.quote(subject)
-        image_url = f"http://localhost:8000/api/image/generate?prompt={encoded_prompt}&style=photorealistic"
+        image_url = f"/api/image/generate?prompt={encoded_prompt}&style=photorealistic"
         return (
             f"# 🎨 AI Visual Generation: {subject.title()[:50]}\n\n"
             f"Maine aapke sawaal/prompt ke aadhar par high-definition visual generate kiya hai:\n\n"

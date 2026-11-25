@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/chat/presentation/widgets/code_block.dart';
 
@@ -41,7 +42,7 @@ class MessageMarkdown extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Image.network(
-                config.uri.toString(),
+                AppBackendConfig.resolveMediaUrl(config.uri.toString()),
                 fit: BoxFit.contain,
                 loadingBuilder: (context, child, loadingProgress) {
                   if (loadingProgress == null) return child;

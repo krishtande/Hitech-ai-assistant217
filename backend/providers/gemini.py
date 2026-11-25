@@ -1,7 +1,9 @@
 import asyncio
+import json
 import logging
 import random
 from typing import AsyncIterator, List, Optional
+import httpx
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
@@ -9,7 +11,13 @@ from google.genai.errors import APIError
 from backend.config import get_settings
 from backend.models import ChatMessageSchema
 from backend.providers.base import LlmProvider, LlmProviderError, LlmRateLimitError
-from backend.services.sovereign_intelligence import generate_sovereign_response
+from backend.services.economic_calendar import fetch_economic_calendar
+from backend.services.market import fetch_live_market_quotes
+from backend.services.sovereign_intelligence import (
+    _try_extract_datetime,
+    _try_extract_math,
+    generate_sovereign_response,
+)
 
 logger = logging.getLogger("hitech.gemini")
 
@@ -21,7 +29,7 @@ class GeminiProvider(LlmProvider):
     - System instruction composition (Persona hint + memory injections)
     - Full Server-Sent Events (SSE) streaming compatibility
     - Free-tier rate limit (429 / RESOURCE_EXHAUSTED) mitigation with exponential backoff & jitter
-    - Intelligent dynamic sovereign local engine fallback when API key is not configured
+    - Zero-key live AI LLM routing (Pollinations OpenAI-compatible) + live Market/Wiki tools when GEMINI_API_KEY is unset
     """
 
     def __init__(self, api_key: Optional[str] = None, client: Optional[genai.Client] = None):
@@ -29,7 +37,7 @@ class GeminiProvider(LlmProvider):
         sanitized_key = self.settings.get_sanitized_gemini_key()
         self.api_key = api_key or sanitized_key
         if not self.api_key:
-            logger.info("[GeminiProvider] No valid GEMINI_API_KEY detected. Dynamic sovereign engine active.")
+            logger.info("[GeminiProvider] No valid GEMINI_API_KEY detected. Live zero-key AI + sovereign engine active.")
 
         # Initialize the official google-genai client only when valid key is provided
         self.client = client or (genai.Client(api_key=self.api_key) if self.api_key else None)
@@ -39,8 +47,8 @@ class GeminiProvider(LlmProvider):
     ) -> str:
         parts = [
             "You are HiTech, a sovereign executive AI assistant. "
-            "Deliver concise, high-signal, bottom-line-up-front (BLUF) responses. "
-            "Maintain an impeccably professional, refined, and decisive executive tone."
+            "Deliver accurate, truthful, direct, well-structured answers using clean Markdown formatting. "
+            "You speak fluently in English, Hindi, and Hinglish (Hindi written in Roman script) — always match the user's language and tone naturally."
         ]
         if persona:
             parts.append(f"Active Persona Profile: {persona}. Tailor tone and depth to this role.")
@@ -64,6 +72,152 @@ class GeminiProvider(LlmProvider):
     def _get_sovereign_response(self, query: str, persona: Optional[str] = None) -> str:
         return generate_sovereign_response(query, persona)
 
+    async def _try_fast_local_or_live_tool(self, query: str, persona: Optional[str]) -> Optional[str]:
+        """Handles instant deterministic tools, image prompts, and live market feeds before calling an external LLM."""
+        raw = query.strip()
+        q = raw.lower()
+        if not raw:
+            return None
+
+        # 1. Exact pure arithmetic / unit math & live IST date/time
+        math_res = _try_extract_math(raw)
+        if math_res:
+            return math_res
+
+        date_res = _try_extract_datetime(raw)
+        if date_res:
+            return date_res
+
+        # 2. Image generation intent inside chat
+        image_keywords = [
+            "image generate", "photo generate", "generate image", "generate an image",
+            "create image", "make an image", "draw an image", "ki photo", "ki image",
+            "ki tasveer", "ki picture", "image banao", "photo banao", "tasveer banao",
+            "picture banao", "image dikhao", "photo dikhao", "/image", "ai photo"
+        ]
+        if any(k in q for k in image_keywords):
+            return await asyncio.to_thread(generate_sovereign_response, raw, persona)
+
+        # 3. Live market & economic calendar benchmarks
+        market_keywords = [
+            "forex", "fomc", "cpi", "nfp", "economic calendar",
+            "market rate", "bitcoin price", "gold price", "gold rate", "btc price"
+        ]
+        if any(k in q for k in market_keywords) or q.strip() in ["markets", "calendar", "/briefing"]:
+            try:
+                quotes, events = await asyncio.gather(
+                    fetch_live_market_quotes(),
+                    fetch_economic_calendar(),
+                )
+                lines = [
+                    "# 📈 Live Global Markets & Economic Calendar\n",
+                    "| Asset / Benchmark | Symbol | Live Rate | 24h Change |",
+                    "| :--- | :--- | :---: | :---: |",
+                ]
+                for item in quotes[:6]:
+                    arrow = "🟢" if item.get("isPositive", True) else "🔴"
+                    lines.append(
+                        f"| **{item.get('name', '')}** | `{item.get('symbol', '')}` | `{item.get('price', '--')}` | {arrow} `{item.get('changePercent', '0%')}` |"
+                    )
+                if events:
+                    lines.append("\n### 🔴 Upcoming High-Impact Events")
+                    for ev in events[:4]:
+                        lines.append(
+                            f"- **{ev.get('country', 'USD')} · {ev.get('title', '')}** — {ev.get('date', '')} {ev.get('time', '')} (Forecast: `{ev.get('forecast', '--')}`, Prev: `{ev.get('previous', '--')}`)"
+                        )
+                return "\n".join(lines)
+            except Exception as e:
+                logger.warning(f"[GeminiProvider] Live market tool error: {e}")
+
+        # 4. Built-in /plan & identity shortcuts
+        if any(k in q for k in ["plan my day", "plan today", "daily plan", "today plan", "/plan", "aaj ka plan"]):
+            return await asyncio.to_thread(generate_sovereign_response, raw, persona)
+
+        if any(k in q for k in ["tum kaun ho", "who are you", "who made you", "what is hitech", "kya ho tum"]):
+            return await asyncio.to_thread(generate_sovereign_response, raw, persona)
+
+        return None
+
+    async def _stream_pollinations_llm(
+        self,
+        history: List[ChatMessageSchema],
+        persona: Optional[str] = None,
+        memories: Optional[List[str]] = None,
+    ) -> AsyncIterator[str]:
+        """Streams live LLM answers via zero-key Pollinations OpenAI-compatible API."""
+        system_instruction = self._build_system_instruction(persona, memories)
+        recent_history = history[-14:] if len(history) > 14 else history
+
+        messages = [{"role": "system", "content": system_instruction}]
+        for msg in recent_history:
+            if msg.text and msg.text.strip():
+                messages.append({
+                    "role": "user" if msg.role == "user" else "assistant",
+                    "content": msg.text.strip(),
+                })
+
+        endpoint = "https://text.pollinations.ai/openai"
+        yielded_any = False
+
+        # Attempt 1: Streaming SSE
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as http_client:
+                async with http_client.stream(
+                    "POST",
+                    endpoint,
+                    json={"model": "openai-fast", "stream": True, "messages": messages},
+                    headers={"Accept": "text/event-stream"},
+                ) as resp:
+                    if resp.status_code == 200:
+                        async for raw_line in resp.aiter_lines():
+                            line = raw_line.strip()
+                            if not line.startswith("data:"):
+                                continue
+                            data_str = line[5:].strip()
+                            if not data_str or data_str == "[DONE]":
+                                continue
+                            try:
+                                chunk_json = json.loads(data_str)
+                                choices = chunk_json.get("choices") or []
+                                if not choices:
+                                    continue
+                                delta = choices[0].get("delta") or {}
+                                # Yield only user-facing content, never internal reasoning trace
+                                content = delta.get("content")
+                                if content:
+                                    yielded_any = True
+                                    yield content
+                            except Exception:
+                                continue
+                        if yielded_any:
+                            return
+                    else:
+                        logger.warning(f"[PollinationsLLM] Stream returned HTTP {resp.status_code}")
+        except Exception as e:
+            logger.warning(f"[PollinationsLLM] Stream attempt failed: {e}")
+
+        if yielded_any:
+            return
+
+        # Attempt 2: Non-streaming JSON fallback after brief backoff
+        await asyncio.sleep(0.8)
+        async with httpx.AsyncClient(timeout=25.0) as http_client:
+            resp = await http_client.post(
+                endpoint,
+                json={"model": "openai-fast", "stream": False, "messages": messages},
+            )
+            if resp.status_code != 200:
+                raise LlmProviderError(f"Fallback LLM HTTP {resp.status_code}")
+            payload = resp.json()
+            choices = payload.get("choices") or []
+            content = choices[0].get("message", {}).get("content", "") if choices else ""
+            if not content or not content.strip():
+                raise LlmProviderError("Fallback LLM returned empty text")
+            words = content.split(" ")
+            for i, word in enumerate(words):
+                yield word if i == len(words) - 1 else word + " "
+                await asyncio.sleep(0.012)
+
     async def stream_chat(
         self,
         history: List[ChatMessageSchema],
@@ -73,8 +227,30 @@ class GeminiProvider(LlmProvider):
         last_user_msg = next((m.text for m in reversed(history) if m.role == "user"), "")
 
         if not self.client:
-            # Sovereign Executive Fallback when cloud API key is not configured
-            response_text = self._get_sovereign_response(last_user_msg, persona)
+            # 1. Try instant local/live tool first when appropriate
+            tool_reply = await self._try_fast_local_or_live_tool(last_user_msg, persona)
+            if tool_reply:
+                words = tool_reply.split(" ")
+                for i, word in enumerate(words):
+                    yield word if i == len(words) - 1 else word + " "
+                    await asyncio.sleep(0.012)
+                return
+
+            # 2. Try live zero-key LLM engine (handles any coding, Q&A, Hindi/Hinglish/English question)
+            yielded_live = False
+            try:
+                async for chunk in self._stream_pollinations_llm(history, persona, memories):
+                    yielded_live = True
+                    yield chunk
+                if yielded_live:
+                    return
+            except Exception as e:
+                logger.warning(f"[GeminiProvider] Zero-key live LLM fallback triggered local knowledge: {e}")
+                if yielded_live:
+                    return
+
+            # 3. Sovereign Knowledge / Wikipedia / Offline fallback
+            response_text = await asyncio.to_thread(self._get_sovereign_response, last_user_msg, persona)
             words = response_text.split(" ")
             for i, word in enumerate(words):
                 chunk = word if i == len(words) - 1 else word + " "
@@ -142,10 +318,15 @@ class GeminiProvider(LlmProvider):
                         raise LlmRateLimitError("HiTech is resting, try again in a minute")
 
                 logger.error(f"[GeminiProvider] Google API Error ({status_code}): {error_msg}")
-                # Seamlessly fall back to sovereign intelligence if key is rejected
+                try:
+                    async for chunk in self._stream_pollinations_llm(history, persona, memories):
+                        yield chunk
+                    return
+                except Exception:
+                    pass
                 fallback_text = (
                     f"> ⚠️ *Google API reported:* `{error_msg}`. *Operating in sovereign local mode:*\n\n"
-                    + self._get_sovereign_response(last_user_msg, persona)
+                    + await asyncio.to_thread(self._get_sovereign_response, last_user_msg, persona)
                 )
                 for word in fallback_text.split(" "):
                     yield word + " "
@@ -154,7 +335,13 @@ class GeminiProvider(LlmProvider):
 
             except Exception as e:
                 logger.error(f"[GeminiProvider] Unexpected failure during generation: {e}")
-                fallback_text = self._get_sovereign_response(last_user_msg, persona)
+                try:
+                    async for chunk in self._stream_pollinations_llm(history, persona, memories):
+                        yield chunk
+                    return
+                except Exception:
+                    pass
+                fallback_text = await asyncio.to_thread(self._get_sovereign_response, last_user_msg, persona)
                 for word in fallback_text.split(" "):
                     yield word + " "
                     await asyncio.sleep(0.015)
