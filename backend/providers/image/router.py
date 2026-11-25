@@ -36,7 +36,7 @@ def get_provider(name: Optional[str] = None) -> BaseImageProvider:
     """
     providers = init_providers()
     settings = get_settings()
-    provider_name = (name or settings.IMAGE_PROVIDER or "pollinations").lower().strip()
+    provider_name = (name or settings.IMAGE_PROVIDER or "aihorde").lower().strip()
 
     if provider_name in providers:
         return providers[provider_name]
@@ -53,11 +53,11 @@ def get_fallback_chain(require_edit: bool = False, require_describe: bool = Fals
     providers = init_providers()
     settings = get_settings()
 
-    raw_order = settings.IMAGE_PROVIDER_FALLBACK_ORDER or "gemini,cloudflare,pollinations,aihorde,mock"
+    raw_order = settings.IMAGE_PROVIDER_FALLBACK_ORDER or "gemini,cloudflare,aihorde,pollinations,mock"
     names = [n.strip().lower() for n in raw_order.split(",") if n.strip()]
 
     # Make sure configured primary provider is at the front
-    primary = (settings.IMAGE_PROVIDER or "pollinations").lower().strip()
+    primary = (settings.IMAGE_PROVIDER or "aihorde").lower().strip()
     if primary in names:
         names.remove(primary)
     names.insert(0, primary)

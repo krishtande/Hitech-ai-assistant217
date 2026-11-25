@@ -21,8 +21,8 @@ STYLE_PRESETS: Dict[str, str] = {
 }
 
 DEFAULT_NEGATIVE_PROMPT = (
-    "blurry, low quality, distorted, bad anatomy, deformed limbs, extra fingers, "
-    "watermark, text, signature, low resolution, artifacts, mutated, poorly drawn"
+    "blurry, low quality, distorted, bad anatomy, deformed limbs, extra arms, extra legs, "
+    "extra hands, extra fingers, fused fingers, watermark, text, signature, low resolution, artifacts, mutated, poorly drawn"
 )
 
 # Common Hinglish phrases & word transliterations
@@ -62,6 +62,34 @@ HINGLISH_VOCAB = {
     "sundar": "beautiful",
     "bada": "big",
     "chhota": "small",
+    "barish": "rain",
+    "nadi": "river",
+    "samudra": "ocean",
+    "ped": "tree",
+    "phool": "flower",
+    "tara": "star",
+    "raat": "night",
+    "subah": "morning",
+    "shaam": "evening",
+}
+
+# Common chat typos, phonetic shortcuts, and iconic character aliases for fallback rule engine
+TYPO_AND_ALIAS_MAP = {
+    "spide": "Spider-Man in his iconic red and blue webbed superhero costume with sharp white mask eyes",
+    "spidey": "Spider-Man in his iconic red and blue webbed superhero costume with sharp white mask eyes",
+    "spiderman": "Spider-Man in his iconic red and blue webbed superhero costume with sharp white mask eyes",
+    "spider-man": "Spider-Man in his iconic red and blue webbed superhero costume with sharp white mask eyes",
+    "ironman": "Iron Man in sleek red and gold powered armor suit with glowing chest arc reactor",
+    "batman": "Batman in dark knight armored cape and pointed cowl",
+    "superman": "Superman in classic blue superhero suit with red cape and S emblem",
+    "hulk": "The Incredible Hulk, massive green muscular superhero",
+    "thor": "Thor, Norse thunder god holding enchanted Mjolnir hammer",
+    "deadpool": "Deadpool in red and black tactical mercenary suit",
+    "joker": "Joker in purple tailored suit with iconic smile",
+    "hanuman": "Lord Hanuman, radiant Hindu deity holding golden mace",
+    "krishna": "Lord Krishna playing golden bansuri flute",
+    "ganesh": "Lord Ganesha with ornate golden crown",
+    "mahadev": "Lord Shiva meditating in the snowy Himalayas",
 }
 
 # Conversational stripping patterns
@@ -119,17 +147,58 @@ def clean_conversational_prompt(text: str) -> str:
 
 
 def rule_based_translation(text: str) -> str:
-    """Translates Hinglish words to English while maintaining proper nouns and specific subjects."""
+    """Translates Hinglish words and common typos/aliases while preserving proper nouns."""
     cleaned = clean_conversational_prompt(text)
     words = cleaned.split()
     translated_words = []
     for w in words:
-        clean_w = re.sub(r"[^\w]", "", w.lower())
-        if clean_w in HINGLISH_VOCAB:
+        clean_w = re.sub(r"[^\w-]", "", w.lower())
+        if clean_w in TYPO_AND_ALIAS_MAP:
+            translated_words.append(TYPO_AND_ALIAS_MAP[clean_w])
+        elif clean_w in HINGLISH_VOCAB:
             translated_words.append(HINGLISH_VOCAB[clean_w])
         else:
             translated_words.append(w)
     return " ".join(translated_words)
+
+
+def _build_magic_system_prompt(style: str) -> str:
+    """Shared system instruction for LLM-based prompt translation & visual expansion."""
+    return (
+        "You are an expert prompt engineer for Stable Diffusion XL, AbsoluteReality, and FLUX image generators. "
+        "Task:\n"
+        "1. Understand the user's prompt (English, Hindi, or Hinglish) and fix typos/abbreviations/slang "
+        "(for example, 'spide' or 'spidey' -> 'Spider-Man', 'spiderman' -> 'Spider-Man', 'ironman' -> 'Iron Man').\n"
+        "2. Translate Hindi or Hinglish accurately to fluent English while preserving exact named cities, landmarks, "
+        "vehicles, and brands verbatim (e.g., 'Mumbai city', 'Royal Enfield').\n"
+        "3. Expand into a crisp, concrete visual scene description specifying subject features (costume/pose/details), "
+        f"lighting, camera composition, mood, and style '{style}'.\n"
+        "4. Formulate a concise negative_prompt blocking distortion, bad anatomy, extra fingers, and watermarks.\n"
+        "Output ONLY valid JSON with keys:\n"
+        "{\n"
+        '  "detected_language": "english" | "hindi" | "hinglish",\n'
+        '  "translated_subject": "...",\n'
+        '  "final_prompt": "...",\n'
+        '  "negative_prompt": "..."\n'
+        "}\n"
+        "No markdown fences, no commentary."
+    )
+
+
+def _parse_magic_json(text: str) -> Optional[Dict[str, str]]:
+    """Extracts JSON object cleanly even if wrapped in code fences."""
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        cleaned = cleaned[start : end + 1]
+    data = json.loads(cleaned)
+    if isinstance(data, dict) and data.get("final_prompt"):
+        return data
+    return None
 
 
 async def call_gemini_magic_prompt(raw_prompt: str, style: str) -> Optional[Dict[str, str]]:
@@ -140,24 +209,7 @@ async def call_gemini_magic_prompt(raw_prompt: str, style: str) -> Optional[Dict
         return None
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
-
-    system_prompt = (
-        "You are an expert prompt engineer for cutting-edge text-to-image AI generators (FLUX, Imagen 3, Midjourney). "
-        "Task:\n"
-        "1. Understand the user's prompt (which may be in English, Hindi, or Hinglish).\n"
-        "2. If in Hindi or Hinglish, accurately translate the meaning to fluent English while preserving all specific nouns, names, cities, landmarks, vehicles, and brands exactly.\n"
-        "3. Enhance the prompt into an ultra-descriptive, visual description highlighting lighting, composition, texture, and mood, matching requested style: '" + style + "'.\n"
-        "4. DO NOT change specific subjects (e.g. if the user asked for Mumbai city, describe Mumbai city; if Royal Enfield bike, describe Royal Enfield motorcycle; do NOT substitute with cyberpunk or fantasy unless requested).\n"
-        "5. Formulate a tailored negative prompt.\n"
-        "Output ONLY valid JSON with keys:\n"
-        "{\n"
-        '  "detected_language": "english" | "hindi" | "hinglish",\n'
-        '  "translated_subject": "...",\n'
-        '  "final_prompt": "...",\n'
-        '  "negative_prompt": "..."\n'
-        "}\n"
-        "No markdown backticks, no explanations."
-    )
+    system_prompt = _build_magic_system_prompt(style)
 
     body = {
         "contents": [
@@ -174,17 +226,99 @@ async def call_gemini_magic_prompt(raw_prompt: str, style: str) -> Optional[Dict
         async with httpx.AsyncClient(timeout=8.0) as client:
             resp = await client.post(url, json=body)
             if resp.status_code == 200:
-                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                # Remove markdown fences if present
-                if text.startswith("```"):
-                    text = re.sub(r"^```(?:json)?\s*", "", text)
-                    text = re.sub(r"\s*```$", "", text)
-                data = json.loads(text)
-                return data
+                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                parsed = _parse_magic_json(text)
+                if parsed:
+                    return parsed
     except Exception as e:
-        logger.warning(f"Gemini magic prompt generation failed: {e}. Falling back to rule-based engine.")
+        logger.warning(f"Gemini magic prompt generation failed: {e}. Falling back.")
 
     return None
+
+
+async def call_free_llm_magic_prompt(raw_prompt: str, style: str) -> Optional[Dict[str, str]]:
+    """Zero-key OpenAI-compatible prompt engineer fallback via Pollinations text gateway."""
+    url = "https://text.pollinations.ai/openai"
+    body = {
+        "model": "openai-fast",
+        "temperature": 0.35,
+        "max_tokens": 350,
+        "seed": 42,
+        "messages": [
+            {"role": "system", "content": _build_magic_system_prompt(style)},
+            {"role": "user", "content": f"User Input: {raw_prompt}"},
+        ],
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+            resp = await client.post(url, json=body)
+            if resp.status_code == 200:
+                payload = resp.json()
+                text = (
+                    payload.get("choices", [{}])[0]
+                    .get("message", {})
+                    .get("content", "")
+                )
+                if text:
+                    parsed = _parse_magic_json(text)
+                    if parsed:
+                        return parsed
+    except Exception as e:
+        logger.warning(f"Zero-key LLM magic prompt failed: {e}. Falling back to rule engine.")
+
+    return None
+
+
+def _finalize_llm_expansion(
+    llm_result: Dict[str, str],
+    raw_prompt: str,
+    detected_lang: str,
+    style: str,
+    aspect: str,
+    expanded_by: str,
+) -> Dict[str, Any]:
+    """Guarantees subject fidelity and style keywords on LLM-expanded prompts."""
+    norm_style = style.lower().replace(" ", "").replace("_", "").replace("-", "")
+    cleaned_subject = clean_conversational_prompt(raw_prompt)
+    llm_subject = (llm_result.get("translated_subject") or cleaned_subject or raw_prompt).strip()
+
+    # Preserve multi-word explicit English nouns (e.g. "Mumbai city", "Royal Enfield")
+    if (
+        len(cleaned_subject.split()) >= 2
+        and detected_lang == "english"
+        and cleaned_subject.lower() not in llm_subject.lower()
+    ):
+        llm_subject = f"{cleaned_subject} - {llm_subject}"
+
+    final_prompt = (llm_result.get("final_prompt") or llm_subject).strip()
+    if norm_style == "photorealistic" and (
+        "hyperrealistic" not in final_prompt.lower() and "8k" not in final_prompt.lower()
+    ):
+        final_prompt = f"{final_prompt}, hyperrealistic, 8k resolution, sharp focus"
+    elif norm_style in STYLE_PRESETS and style.lower() not in final_prompt.lower():
+        final_prompt = f"{final_prompt}, {STYLE_PRESETS[norm_style]}"
+
+    llm_neg = (llm_result.get("negative_prompt") or "").strip()
+    merged_neg_parts = [p.strip() for p in f"{llm_neg}, {DEFAULT_NEGATIVE_PROMPT}".split(",") if p.strip()]
+    seen_neg = set()
+    final_neg_parts = []
+    for part in merged_neg_parts:
+        low = part.lower()
+        if low not in seen_neg:
+            seen_neg.add(low)
+            final_neg_parts.append(part)
+
+    return {
+        "original_prompt": raw_prompt,
+        "detected_language": llm_result.get("detected_language", detected_lang),
+        "translated_subject": llm_subject,
+        "final_prompt": final_prompt,
+        "negative_prompt": ", ".join(final_neg_parts),
+        "visual_style": style,
+        "aspect": aspect,
+        "expanded_by": expanded_by,
+    }
 
 
 async def expand_magic_prompt(
@@ -199,20 +333,19 @@ async def expand_magic_prompt(
     raw_prompt = prompt.strip()
     detected_lang = detect_language(raw_prompt)
 
-    # 1. Try LLM-based Magic Prompt if enabled
+    # 1. Try LLM-based Magic Prompt if enabled (Gemini first, then zero-key LLM)
     if enable_magic:
         llm_result = await call_gemini_magic_prompt(raw_prompt, style)
         if llm_result and "final_prompt" in llm_result:
-            return {
-                "original_prompt": raw_prompt,
-                "detected_language": llm_result.get("detected_language", detected_lang),
-                "translated_subject": llm_result.get("translated_subject", raw_prompt),
-                "final_prompt": llm_result.get("final_prompt", raw_prompt),
-                "negative_prompt": llm_result.get("negative_prompt", DEFAULT_NEGATIVE_PROMPT),
-                "visual_style": style,
-                "aspect": aspect,
-                "expanded_by": "gemini_llm",
-            }
+            return _finalize_llm_expansion(
+                llm_result, raw_prompt, detected_lang, style, aspect, "gemini_llm"
+            )
+
+        free_result = await call_free_llm_magic_prompt(raw_prompt, style)
+        if free_result and "final_prompt" in free_result:
+            return _finalize_llm_expansion(
+                free_result, raw_prompt, detected_lang, style, aspect, "zero_key_llm"
+            )
 
     # 2. Rule-based translation and visual expansion
     cleaned_subject = clean_conversational_prompt(raw_prompt)
