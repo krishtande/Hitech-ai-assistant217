@@ -2,27 +2,38 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
+import 'package:hitech/features/briefing/presentation/widgets/signal_detail_sheet.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 
 class IntelligenceSignalsSection extends StatelessWidget {
   final List<IntelligenceSignal> signals;
   final String selectedCategory;
   final ValueChanged<String> onSelectCategory;
+  final Set<String> pinnedIds;
+  final ValueChanged<String>? onTogglePin;
+  final ValueChanged<IntelligenceSignal>? onConsultSignal;
 
   const IntelligenceSignalsSection({
     super.key,
     required this.signals,
     required this.selectedCategory,
     required this.onSelectCategory,
+    this.pinnedIds = const {},
+    this.onTogglePin,
+    this.onConsultSignal,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final gold = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
-    final textColor = isDark ? AppColors.ivoryText : AppColors.darkCharcoalText;
+    final appTheme = context.appTheme;
+    final accent = appTheme.primary;
+    final textColor = appTheme.text;
+    final mutedColor = appTheme.mutedText;
+    final chipSelectedText = accent.computeLuminance() > 0.45
+        ? const Color(0xFF0A0A0C)
+        : Colors.white;
 
     final categories = ['All', 'AI & Silicon', 'Macroeconomics', 'M&A Strategy', 'Geopolitics'];
 
@@ -35,7 +46,7 @@ class IntelligenceSignalsSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(Icons.bolt_rounded, color: gold, size: 20.0),
+            Icon(Icons.bolt_rounded, color: accent, size: 20.0),
             const SizedBox(width: AppSpacing.sm),
             Text(
               'High-Signal Intelligence Feeds',
@@ -63,18 +74,14 @@ class IntelligenceSignalsSection extends StatelessWidget {
                     style: GoogleFonts.inter(
                       fontSize: 12.0,
                       fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected
-                          ? (isDark ? AppColors.onyxBackground : Colors.white)
-                          : (isDark ? AppColors.ivoryText : AppColors.darkCharcoalText),
+                      color: isSelected ? chipSelectedText : textColor,
                     ),
                   ),
                   selected: isSelected,
-                  selectedColor: gold,
-                  backgroundColor: isDark ? AppColors.onyxSurfaceElevated : AppColors.pearlSurfaceElevated,
+                  selectedColor: accent,
+                  backgroundColor: appTheme.surfaceHigh,
                   side: BorderSide(
-                    color: isSelected
-                        ? gold
-                        : (isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight),
+                    color: isSelected ? accent : appTheme.border,
                   ),
                   shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillBorderRadius),
                   onSelected: (_) => onSelectCategory(cat),
@@ -93,9 +100,24 @@ class IntelligenceSignalsSection extends StatelessWidget {
           separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
           itemBuilder: (context, index) {
             final sig = filteredSignals[index];
+            final isPinned = pinnedIds.contains(sig.id);
 
             return GlassCard(
               padding: const EdgeInsets.all(AppSpacing.lg),
+              borderColor: isPinned ? accent.withValues(alpha: 0.45) : appTheme.border,
+              onTap: () => SignalDetailSheet.show(
+                context,
+                signal: sig,
+                isPinned: isPinned,
+                onTogglePin: () => onTogglePin?.call(sig.id),
+                onConsultAssistant: () {
+                  if (onConsultSignal != null) {
+                    onConsultSignal!(sig);
+                  } else {
+                    context.go('/chat');
+                  }
+                },
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -103,41 +125,62 @@ class IntelligenceSignalsSection extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
-                            decoration: BoxDecoration(
-                              color: gold.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(6.0),
-                            ),
-                            child: Text(
-                              sig.category.toUpperCase(),
-                              style: GoogleFonts.inter(
-                                fontSize: 10.0,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
-                                color: gold,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6.0),
+                              ),
+                              child: Text(
+                                sig.category.toUpperCase(),
+                                style: GoogleFonts.inter(
+                                  fontSize: 10.0,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                  color: accent,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
+                            const SizedBox(width: AppSpacing.sm),
+                            Flexible(
+                              child: Text(
+                                sig.source,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.0,
+                                  fontWeight: FontWeight.w500,
+                                  color: mutedColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           Text(
-                            sig.source,
+                            '${sig.timeAgo} · ${sig.readDuration}',
                             style: GoogleFonts.inter(
-                              fontSize: 12.0,
-                              fontWeight: FontWeight.w500,
-                              color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                              fontSize: 11.5,
+                              color: mutedColor,
                             ),
                           ),
+                          if (onTogglePin != null)
+                            IconButton(
+                              tooltip: isPinned ? 'Unpin Signal' : 'Pin Signal',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => onTogglePin!(sig.id),
+                              icon: Icon(
+                                isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                                size: 17.0,
+                                color: isPinned ? accent : mutedColor,
+                              ),
+                            ),
                         ],
-                      ),
-                      Text(
-                        '${sig.timeAgo} · ${sig.readDuration}',
-                        style: GoogleFonts.inter(
-                          fontSize: 11.5,
-                          color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
-                        ),
                       ),
                     ],
                   ),
@@ -160,7 +203,7 @@ class IntelligenceSignalsSection extends StatelessWidget {
                     style: GoogleFonts.inter(
                       fontSize: 13.5,
                       height: 1.5,
-                      color: isDark ? AppColors.ivoryText.withValues(alpha: 0.88) : AppColors.darkCharcoalText,
+                      color: textColor.withValues(alpha: 0.88),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -172,32 +215,34 @@ class IntelligenceSignalsSection extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
                         decoration: BoxDecoration(
-                          color: (isDark ? AppColors.onyxSurfaceElevated : AppColors.pearlSurfaceElevated),
+                          color: appTheme.surfaceHigh,
                           borderRadius: AppRadius.pillBorderRadius,
-                          border: Border.all(
-                            color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight,
-                          ),
+                          border: Border.all(color: appTheme.border),
                         ),
                         child: Text(
                           sig.impact,
                           style: GoogleFonts.inter(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
-                            color: gold,
+                            color: accent,
                           ),
                         ),
                       ),
                       TextButton.icon(
                         onPressed: () {
-                          context.go('/chat');
+                          if (onConsultSignal != null) {
+                            onConsultSignal!(sig);
+                          } else {
+                            context.go('/chat');
+                          }
                         },
-                        icon: Icon(Icons.psychology_outlined, size: 16.0, color: gold),
+                        icon: Icon(Icons.psychology_outlined, size: 16.0, color: accent),
                         label: Text(
                           'Analyze Impact in Chat',
                           style: GoogleFonts.inter(
                             fontSize: 12.0,
                             fontWeight: FontWeight.w600,
-                            color: gold,
+                            color: accent,
                           ),
                         ),
                       ),

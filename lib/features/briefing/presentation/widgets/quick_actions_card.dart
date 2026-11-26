@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
@@ -14,9 +14,11 @@ class QuickActionsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final gold = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
-    final textColor = isDark ? AppColors.ivoryText : AppColors.darkCharcoalText;
+    final appTheme = context.appTheme;
+    final gold = appTheme.primary;
+    final textColor = appTheme.text;
+    final mutedColor = appTheme.mutedText;
+    final badgeFg = gold.computeLuminance() > 0.45 ? const Color(0xFF0A0A0C) : Colors.white;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,7 +52,7 @@ class QuickActionsCard extends ConsumerWidget {
             child: Container(
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                gradient: AppColors.subtleGoldSurfaceGradient,
+                gradient: appTheme.subtleSurfaceGradient,
                 borderRadius: AppRadius.mdBorderRadius,
                 border: Border.all(
                   color: gold.withValues(alpha: 0.5),
@@ -93,7 +95,7 @@ class QuickActionsCard extends ConsumerWidget {
                           'Calibrate peak focus windows, meeting milestones & priority deep work blocks',
                           style: GoogleFonts.inter(
                             fontSize: 11.5,
-                            color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                            color: mutedColor,
                           ),
                         ),
                       ],
@@ -114,11 +116,11 @@ class QuickActionsCard extends ConsumerWidget {
                           style: GoogleFonts.inter(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: Colors.black,
+                            color: badgeFg,
                           ),
                         ),
                         const SizedBox(width: 4.0),
-                        const Icon(Icons.arrow_forward_rounded, color: Colors.black, size: 14.0),
+                        Icon(Icons.arrow_forward_rounded, color: badgeFg, size: 14.0),
                       ],
                     ),
                   ),
@@ -172,7 +174,7 @@ class QuickActionsCard extends ConsumerWidget {
                       ),
                       Icon(
                         Icons.chevron_right_rounded,
-                        color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                        color: mutedColor,
                         size: 20.0,
                       ),
                     ],

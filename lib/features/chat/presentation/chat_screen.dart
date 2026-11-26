@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
 import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/chat/presentation/chat_error_card.dart';
+import 'package:hitech/features/chat/state/briefing_chat_context.dart';
 import 'package:hitech/features/chat/presentation/widgets/chat_empty_state.dart';
 import 'package:hitech/features/chat/presentation/widgets/gemini_sparkle.dart';
 import 'package:hitech/features/chat/presentation/widgets/input_bar.dart';
@@ -1146,6 +1148,91 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                 ),
                               );
                             }),
+                            Consumer(builder: (ctx, cRef, _) {
+                              final briefingCtx = cRef.watch(activeBriefingContextProvider);
+                              if (briefingCtx == null) return const SizedBox.shrink();
+                              final appTheme = ctx.appTheme;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8.0),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+                                  decoration: BoxDecoration(
+                                    color: appTheme.primary.withValues(alpha: 0.10),
+                                    borderRadius: BorderRadius.circular(14.0),
+                                    border: Border.all(
+                                      color: appTheme.primary.withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(Icons.dashboard_customize_rounded,
+                                              size: 16.0, color: appTheme.primary),
+                                          const SizedBox(width: 8.0),
+                                          Expanded(
+                                            child: Text(
+                                              briefingCtx.focusedSignalHeadline != null
+                                                  ? 'Signal Context: ${briefingCtx.focusedSignalHeadline}'
+                                                  : 'Briefing Context Attached (${briefingCtx.pendingTasksCount} pending tasks · ${briefingCtx.activeSignals.length} signals)',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.inter(
+                                                fontSize: 12.0,
+                                                fontWeight: FontWeight.w700,
+                                                color: appTheme.text,
+                                              ),
+                                            ),
+                                          ),
+                                          InkWell(
+                                            onTap: () => cRef
+                                                .read(activeBriefingContextProvider.notifier)
+                                                .state = null,
+                                            child: Icon(Icons.close_rounded,
+                                                size: 16.0, color: appTheme.mutedText),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8.0),
+                                      Wrap(
+                                        spacing: 8.0,
+                                        runSpacing: 6.0,
+                                        children: [
+                                          ActionChip(
+                                            label: Text(
+                                              briefingCtx.focusedSignalHeadline != null
+                                                  ? 'Analyze this signal'
+                                                  : 'Prioritize my tasks & signals',
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: appTheme.primary,
+                                              ),
+                                            ),
+                                            backgroundColor: appTheme.surfaceHigh,
+                                            side: BorderSide(
+                                              color: appTheme.primary.withValues(alpha: 0.35),
+                                            ),
+                                            onPressed: chatState.isBusy
+                                                ? null
+                                                : () {
+                                                    final question = briefingCtx.focusedSignalHeadline != null
+                                                        ? 'Analyze this signal and recommend strategic actions.'
+                                                        : 'Review my executive briefing, pending tasks, and high-impact signals, and tell me what I should prioritize first.';
+                                                    final full = briefingCtx.toAugmentedPrompt(question);
+                                                    cRef.read(activeBriefingContextProvider.notifier).state = null;
+                                                    chatCtrl.sendMessage(full);
+                                                  },
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
                             InputBar(
                               isBusy: chatState.isBusy,
                               isStreaming: chatState.isStreaming,
@@ -1451,7 +1538,14 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                   final fileText = _stagedFiles.isNotEmpty
                                       ? ' [Attached: ${_stagedFiles.join(", ")}]'
                                       : '';
-                                  chatCtrl.sendMessage('$text$fileText');
+                                  final briefingCtx = ref.read(activeBriefingContextProvider);
+                                  if (briefingCtx != null) {
+                                    final augmented = briefingCtx.toAugmentedPrompt('$text$fileText');
+                                    ref.read(activeBriefingContextProvider.notifier).state = null;
+                                    chatCtrl.sendMessage(augmented);
+                                  } else {
+                                    chatCtrl.sendMessage('$text$fileText');
+                                  }
                                 }
                                 setState(() => _stagedFiles.clear());
                               },

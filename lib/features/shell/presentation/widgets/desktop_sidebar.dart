@@ -10,6 +10,8 @@ import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/shared/widgets/luxury_text_field.dart';
 import 'package:hitech/shared/widgets/wordmark.dart';
 
+import 'package:hitech/features/briefing/presentation/widgets/notifications_panel.dart';
+import 'package:hitech/features/briefing/state/notifications_controller.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
 import 'package:hitech/features/chat/state/conversation_list_controller.dart';
 import 'package:hitech/features/vault/state/vault_controller.dart';
@@ -350,11 +352,11 @@ class DesktopSidebar extends ConsumerWidget {
                   padding: const EdgeInsets.only(bottom: 12.0),
                   child: Column(
                     children: [
-                      // Notification Bell with Amber Indicator Dot
+                      // Notification Bell with Live Unread Badge
                       Tooltip(
-                        message: 'Notifications & Intelligence',
+                        message: 'Notifications & Alerts',
                         child: InkWell(
-                          onTap: () => context.go('/briefing'),
+                          onTap: () => NotificationsPanel.show(context),
                           borderRadius: BorderRadius.circular(14.0),
                           child: Container(
                             width: 44.0,
@@ -366,59 +368,33 @@ class DesktopSidebar extends ConsumerWidget {
                             child: Stack(
                               alignment: Alignment.center,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.notifications_none_rounded,
-                                  color: Color(0xFF94A3B8),
+                                  color: ref.watch(unreadNotificationsCountProvider) > 0
+                                      ? goldColor
+                                      : const Color(0xFF94A3B8),
                                   size: 21.0,
                                 ),
-                                Positioned(
-                                  top: 10.0,
-                                  right: 12.0,
-                                  child: Container(
-                                    width: 7.0,
-                                    height: 7.0,
-                                    decoration: const BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: Color(0xFFF97316), // Orange alert dot
+                                if (ref.watch(unreadNotificationsCountProvider) > 0)
+                                  Positioned(
+                                    top: 10.0,
+                                    right: 12.0,
+                                    child: Container(
+                                      width: 7.0,
+                                      height: 7.0,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: goldColor,
+                                      ),
                                     ),
                                   ),
-                                ),
                               ],
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 6.0),
-                      // Settings Gear Icon
-                      Tooltip(
-                        message: 'Settings & Themes',
-                        child: InkWell(
-                          onTap: () => context.go('/settings'),
-                          borderRadius: BorderRadius.circular(14.0),
-                          child: Container(
-                            width: 44.0,
-                            height: 44.0,
-                            decoration: BoxDecoration(
-                              color: currentRoute.startsWith('/settings')
-                                  ? Colors.white.withValues(alpha: 0.08)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14.0),
-                              border: currentRoute.startsWith('/settings')
-                                  ? Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1.0)
-                                  : null,
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.settings_outlined,
-                                color: Color(0xFF94A3B8),
-                                size: 20.0,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                       const SizedBox(height: 8.0),
-                      // Expand chevron toggle
+                      // Expand chevron toggle (single Settings stays in top icon rail)
                       Tooltip(
                         message: 'Expand Sidebar (Ctrl+B)',
                         child: InkWell(

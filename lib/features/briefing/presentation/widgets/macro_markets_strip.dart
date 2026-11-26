@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 
@@ -77,9 +77,11 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final gold = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
-    final textColor = isDark ? AppColors.ivoryText : AppColors.darkCharcoalText;
+    final appTheme = context.appTheme;
+    final gold = appTheme.primary;
+    final textColor = appTheme.text;
+    final mutedColor = appTheme.mutedText;
+    final isDark = appTheme.isDark;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,23 +281,23 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
                             ),
                             child: Text(
                               category,
-                              style: GoogleFonts.inter(
-                                fontSize: 9.0,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.4,
-                                color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                                style: GoogleFonts.inter(
+                                  fontSize: 9.0,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.4,
+                                  color: mutedColor,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 6.0),
-                          Expanded(
-                            child: Text(
-                              item.note,
-                              style: GoogleFonts.inter(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w400,
-                                color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
-                              ),
+                            const SizedBox(width: 6.0),
+                            Expanded(
+                              child: Text(
+                                item.note,
+                                style: GoogleFonts.inter(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w400,
+                                  color: mutedColor,
+                                ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),

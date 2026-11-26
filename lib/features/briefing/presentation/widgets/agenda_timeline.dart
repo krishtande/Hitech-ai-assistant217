@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 
@@ -18,9 +18,11 @@ class AgendaTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final gold = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
-    final textColor = isDark ? AppColors.ivoryText : AppColors.darkCharcoalText;
+    final appTheme = context.appTheme;
+    final gold = appTheme.primary;
+    final textColor = appTheme.text;
+    final mutedColor = appTheme.mutedText;
+    final checkFg = gold.computeLuminance() > 0.45 ? const Color(0xFF0A0A0C) : Colors.white;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,7 +45,7 @@ class AgendaTimeline extends StatelessWidget {
               style: GoogleFonts.inter(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
-                color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                color: mutedColor,
               ),
             ),
           ],
@@ -61,13 +63,13 @@ class AgendaTimeline extends StatelessWidget {
             Color priorityColor;
             switch (item.priority) {
               case 'Critical':
-                priorityColor = const Color(0xFFE11D48); // Rose red
+                priorityColor = appTheme.error;
                 break;
               case 'Strategic':
                 priorityColor = gold;
                 break;
               default:
-                priorityColor = const Color(0xFF64748B); // Slate
+                priorityColor = mutedColor;
             }
 
             return GlassCard(
@@ -85,7 +87,7 @@ class AgendaTimeline extends StatelessWidget {
                           value: item.isCompleted,
                           onChanged: (_) => onToggleItem(item.id),
                           activeColor: gold,
-                          checkColor: const Color(0xFF0A0A0C),
+                          checkColor: checkFg,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(4.0),
                           ),
@@ -101,11 +103,9 @@ class AgendaTimeline extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
                         decoration: BoxDecoration(
-                          color: (isDark ? AppColors.onyxSurfaceElevated : AppColors.pearlSurfaceElevated),
+                          color: appTheme.surfaceHigh,
                           borderRadius: AppRadius.smBorderRadius,
-                          border: Border.all(
-                            color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight,
-                          ),
+                          border: Border.all(color: appTheme.border),
                         ),
                         child: Text(
                           item.time,
@@ -128,9 +128,7 @@ class AgendaTimeline extends StatelessWidget {
                               style: GoogleFonts.inter(
                                 fontSize: 14.0,
                                 fontWeight: FontWeight.w600,
-                                color: item.isCompleted
-                                    ? (isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText)
-                                    : textColor,
+                                color: item.isCompleted ? mutedColor : textColor,
                                 decoration: item.isCompleted ? TextDecoration.lineThrough : null,
                               ),
                             ),
@@ -140,7 +138,7 @@ class AgendaTimeline extends StatelessWidget {
                                 Icon(
                                   Icons.location_on_outlined,
                                   size: 13.0,
-                                  color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                                  color: mutedColor,
                                 ),
                                 const SizedBox(width: 4.0),
                                 Expanded(
@@ -148,7 +146,7 @@ class AgendaTimeline extends StatelessWidget {
                                     item.location,
                                     style: GoogleFonts.inter(
                                       fontSize: 12.0,
-                                      color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                                      color: mutedColor,
                                     ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -203,7 +201,7 @@ class AgendaTimeline extends StatelessWidget {
                               style: GoogleFonts.inter(
                                 fontSize: 12.0,
                                 fontStyle: FontStyle.italic,
-                                color: isDark ? AppColors.ivoryText.withValues(alpha: 0.85) : AppColors.darkCharcoalText,
+                                color: textColor.withValues(alpha: 0.85),
                               ),
                             ),
                           ),

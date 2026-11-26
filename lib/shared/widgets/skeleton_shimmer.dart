@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 
 /// Reusable animated shimmer skeleton loader for asynchronous queries and lazy loading
 class SkeletonBox extends StatefulWidget {
@@ -40,15 +40,11 @@ class _SkeletonBoxState extends State<SkeletonBox>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final appTheme = context.appTheme;
     final isReducedMotion = MediaQuery.of(context).disableAnimations;
 
-    final baseColor = isDark
-        ? AppColors.onyxSurfaceElevated
-        : AppColors.pearlSurfaceElevated;
-    final highlightColor = isDark
-        ? AppColors.champagneGold.withValues(alpha: 0.12)
-        : AppColors.champagneGoldDeep.withValues(alpha: 0.10);
+    final baseColor = appTheme.surfaceHigh;
+    final highlightColor = appTheme.primary.withValues(alpha: appTheme.isDark ? 0.16 : 0.12);
 
     if (isReducedMotion) {
       return Container(

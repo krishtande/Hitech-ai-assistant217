@@ -3,25 +3,29 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/gold_button.dart';
 
 class ExecutiveSummaryCard extends StatelessWidget {
   final String summary;
   final List<String> takeaways;
+  final VoidCallback? onConsultChat;
 
   const ExecutiveSummaryCard({
     super.key,
     required this.summary,
     required this.takeaways,
+    this.onConsultChat,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final gold = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
-    final textColor = isDark ? AppColors.ivoryText : AppColors.darkCharcoalText;
+    final appTheme = context.appTheme;
+    final gold = appTheme.primary;
+    final textColor = appTheme.text;
+    final mutedColor = appTheme.mutedText;
+    final badgeFg = gold.computeLuminance() > 0.45 ? const Color(0xFF0A0A0C) : Colors.white;
 
     return GlassCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
@@ -35,13 +39,18 @@ class ExecutiveSummaryCard extends StatelessWidget {
                 width: 38.0,
                 height: 38.0,
                 decoration: BoxDecoration(
-                  gradient: AppColors.goldGradient,
+                  gradient: appTheme.brandGradient,
                   borderRadius: AppRadius.smBorderRadius,
-                  boxShadow: AppShadows.goldAura(opacity: 0.25, blur: 12.0),
+                  boxShadow: [
+                    BoxShadow(
+                      color: gold.withValues(alpha: 0.25),
+                      blurRadius: 12.0,
+                    ),
+                  ],
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.auto_awesome_rounded,
-                  color: Color(0xFF0A0A0C),
+                  color: badgeFg,
                   size: 20.0,
                 ),
               ),
@@ -81,7 +90,7 @@ class ExecutiveSummaryCard extends StatelessWidget {
               fontSize: 14.5,
               height: 1.6,
               fontWeight: FontWeight.w400,
-              color: isDark ? AppColors.ivoryText.withValues(alpha: 0.92) : AppColors.darkCharcoalText,
+              color: textColor.withValues(alpha: 0.92),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -107,7 +116,7 @@ class ExecutiveSummaryCard extends StatelessWidget {
               fontSize: 11.0,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.1,
-              color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+              color: mutedColor,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -151,9 +160,7 @@ class ExecutiveSummaryCard extends StatelessWidget {
               GoldButton(
                 text: 'Deep Dive in Chat',
                 icon: Icons.chat_bubble_outline_rounded,
-                onPressed: () {
-                  context.go('/chat');
-                },
+                onPressed: onConsultChat ?? () => context.go('/chat'),
               ),
               OutlinedButton.icon(
                 onPressed: () {
@@ -163,7 +170,7 @@ class ExecutiveSummaryCard extends StatelessWidget {
                     SnackBar(
                       content: Row(
                         children: [
-                          const Icon(Icons.check_circle_outline, color: AppColors.champagneGold, size: 18),
+                          Icon(Icons.check_circle_outline, color: gold, size: 18),
                           const SizedBox(width: AppSpacing.sm),
                           Text(
                             'Executive synthesis copied to clipboard',
@@ -173,10 +180,10 @@ class ExecutiveSummaryCard extends StatelessWidget {
                       ),
                       behavior: SnackBarBehavior.floating,
                       duration: const Duration(seconds: 2),
-                      backgroundColor: const Color(0xFF191822),
+                      backgroundColor: appTheme.surfaceHigh,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: AppColors.champagneGold.withValues(alpha: 0.3)),
+                        side: BorderSide(color: gold.withValues(alpha: 0.3)),
                       ),
                     ),
                   );
@@ -188,9 +195,7 @@ class ExecutiveSummaryCard extends StatelessWidget {
                 ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: textColor,
-                  side: BorderSide(
-                    color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight,
-                  ),
+                  side: BorderSide(color: appTheme.border),
                   shape: const RoundedRectangleBorder(
                     borderRadius: AppRadius.pillBorderRadius,
                   ),

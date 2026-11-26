@@ -1,6 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
+import 'package:hitech/features/briefing/presentation/widgets/notifications_panel.dart';
+import 'package:hitech/features/briefing/state/notifications_controller.dart';
 
 /// Design tokens inspired by the Obsidian Glassmorphism reference
 class ObsidianThemeTokens {
@@ -27,7 +31,7 @@ class NavItemInfo {
   });
 }
 
-class AppShell extends StatefulWidget {
+class AppShell extends ConsumerStatefulWidget {
   final GoRouterState? state;
   final Widget? child;
 
@@ -38,10 +42,10 @@ class AppShell extends StatefulWidget {
   });
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> {
   final List<NavItemInfo> _navItems = const [
     NavItemInfo(label: 'Dashboard', route: '/briefing', icon: Icons.grid_view_rounded),
     NavItemInfo(label: 'AI Chat', route: '/chat', icon: Icons.chat_bubble_outline_rounded),
@@ -64,14 +68,19 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
+    final appTheme = context.appTheme;
     final currentPath = widget.state?.uri.path ?? '/briefing';
     final selectedIndex = _getSelectedIndex(currentPath);
+    final unreadCount = ref.watch(unreadNotificationsCountProvider);
+
+    final orbPrimary = appTheme.orbColors.isNotEmpty ? appTheme.orbColors.first : appTheme.primary;
+    final orbSecondary = appTheme.orbColors.length > 1 ? appTheme.orbColors[1] : appTheme.secondary;
 
     return Scaffold(
-      backgroundColor: ObsidianThemeTokens.background,
+      backgroundColor: appTheme.bg,
       body: Stack(
         children: [
-          // 1. Warm Ambient Radial Glow (Orange / Amber background lights from reference)
+          // 1. Dynamic Theme Ambient Radial Glow
           Positioned(
             top: size.height * 0.08,
             left: size.width * 0.32,
@@ -82,8 +91,8 @@ class _AppShellState extends State<AppShell> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    ObsidianThemeTokens.accentOrange.withValues(alpha: 0.18),
-                    ObsidianThemeTokens.accentAmber.withValues(alpha: 0.05),
+                    orbPrimary.withValues(alpha: appTheme.isDark ? 0.18 : 0.12),
+                    orbSecondary.withValues(alpha: 0.05),
                     Colors.transparent,
                   ],
                   stops: const [0.0, 0.5, 1.0],
@@ -101,7 +110,7 @@ class _AppShellState extends State<AppShell> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    ObsidianThemeTokens.accentAmber.withValues(alpha: 0.12),
+                    orbSecondary.withValues(alpha: appTheme.isDark ? 0.14 : 0.08),
                     Colors.transparent,
                   ],
                   stops: const [0.0, 0.75],
@@ -121,7 +130,7 @@ class _AppShellState extends State<AppShell> {
                           child: widget.child ?? _buildDefaultGlassDashboard(context),
                         ),
                         const SizedBox(height: 8),
-                        _buildMobileBottomNav(context, selectedIndex),
+                        _buildMobileBottomNav(context, selectedIndex, appTheme),
                       ],
                     ),
                   )
@@ -131,7 +140,7 @@ class _AppShellState extends State<AppShell> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // Floating Left Navigation Sidebar Dock
-                        _buildFloatingSidebar(context, selectedIndex),
+                        _buildFloatingSidebar(context, selectedIndex, unreadCount, appTheme),
                         const SizedBox(width: 20),
 
                         // Website Main Content Canvas
@@ -148,7 +157,11 @@ class _AppShellState extends State<AppShell> {
   }
 
   /// Compact horizontally scrollable glass pill nav bar for mobile viewports
-  Widget _buildMobileBottomNav(BuildContext context, int selectedIndex) {
+  Widget _buildMobileBottomNav(
+    BuildContext context,
+    int selectedIndex,
+    AppThemeExtension appTheme,
+  ) {
     return ObsidianGlassCard(
       height: 60,
       borderRadius: BorderRadius.circular(24),
@@ -169,17 +182,20 @@ class _AppShellState extends State<AppShell> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  color: isSelected ? ObsidianThemeTokens.activePillBg : Colors.transparent,
+                  color: isSelected
+                      ? appTheme.primary.withValues(alpha: 0.16)
+                      : Colors.transparent,
                   border: isSelected
-                      ? Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1)
+                      ? Border.all(
+                          color: appTheme.primary.withValues(alpha: 0.45),
+                          width: 1,
+                        )
                       : null,
                 ),
                 child: Icon(
                   item.icon,
                   size: 20,
-                  color: isSelected
-                      ? ObsidianThemeTokens.textPrimary
-                      : ObsidianThemeTokens.textSecondary,
+                  color: isSelected ? appTheme.primary : appTheme.mutedText,
                 ),
               ),
             ),
@@ -189,8 +205,13 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  /// Floating Pill Sidebar matching the reference design
-  Widget _buildFloatingSidebar(BuildContext context, int selectedIndex) {
+  /// Floating Pill Sidebar adapted to active theme without duplicate settings icon
+  Widget _buildFloatingSidebar(
+    BuildContext context,
+    int selectedIndex,
+    int unreadCount,
+    AppThemeExtension appTheme,
+  ) {
     return ObsidianGlassCard(
       width: 76,
       borderRadius: BorderRadius.circular(28),
@@ -203,21 +224,21 @@ class _AppShellState extends State<AppShell> {
             height: 46,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.06),
+              color: appTheme.primary.withValues(alpha: 0.12),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.12),
+                color: appTheme.primary.withValues(alpha: 0.35),
                 width: 1,
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.auto_awesome_mosaic_rounded,
-              color: ObsidianThemeTokens.textPrimary,
+              color: appTheme.primary,
               size: 22,
             ),
           ),
           const SizedBox(height: 28),
 
-          // Navigation Pill Icons
+          // Navigation Pill Icons (single Settings item included here)
           Expanded(
             child: ListView.separated(
               itemCount: _navItems.length,
@@ -240,11 +261,11 @@ class _AppShellState extends State<AppShell> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
                         color: isSelected
-                            ? ObsidianThemeTokens.activePillBg
+                            ? appTheme.primary.withValues(alpha: 0.18)
                             : Colors.transparent,
                         border: isSelected
                             ? Border.all(
-                                color: Colors.white.withValues(alpha: 0.22),
+                                color: appTheme.primary.withValues(alpha: 0.45),
                                 width: 1,
                               )
                             : Border.all(color: Colors.transparent),
@@ -252,9 +273,7 @@ class _AppShellState extends State<AppShell> {
                       child: Icon(
                         item.icon,
                         size: 22,
-                        color: isSelected
-                            ? ObsidianThemeTokens.textPrimary
-                            : ObsidianThemeTokens.textSecondary,
+                        color: isSelected ? appTheme.primary : appTheme.mutedText,
                       ),
                     ),
                   ),
@@ -263,47 +282,50 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
 
-          // Bottom Notification Pill with Glow Badge
-          Stack(
-            children: [
-              IconButton(
-                onPressed: () {},
-                icon: const Icon(
-                  Icons.notifications_none_rounded,
-                  color: ObsidianThemeTokens.textSecondary,
-                  size: 22,
-                ),
-              ),
-              Positioned(
-                right: 10,
-                top: 8,
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: ObsidianThemeTokens.accentOrange,
-                    boxShadow: [
-                      BoxShadow(
-                        color: ObsidianThemeTokens.accentOrange,
-                        blurRadius: 6,
-                        spreadRadius: 1,
-                      )
-                    ],
+          // Notification Bell with Live Unread Badge (opens NotificationsPanel)
+          Tooltip(
+            message: unreadCount > 0
+                ? 'Notifications ($unreadCount unread)'
+                : 'Notifications',
+            child: Stack(
+              children: [
+                IconButton(
+                  onPressed: () => NotificationsPanel.show(context),
+                  icon: Icon(
+                    Icons.notifications_none_rounded,
+                    color: unreadCount > 0 ? appTheme.primary : appTheme.mutedText,
+                    size: 22,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-
-          // Settings Button
-          IconButton(
-            onPressed: () => context.go('/settings'),
-            icon: const Icon(
-              Icons.settings_outlined,
-              color: ObsidianThemeTokens.textSecondary,
-              size: 22,
+                if (unreadCount > 0)
+                  Positioned(
+                    right: 8,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        color: appTheme.primary,
+                        boxShadow: [
+                          BoxShadow(
+                            color: appTheme.primary.withValues(alpha: 0.6),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        unreadCount > 9 ? '9+' : '$unreadCount',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          color: appTheme.primary.computeLuminance() > 0.45
+                              ? Colors.black
+                              : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -889,6 +911,7 @@ class ObsidianGlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appTheme = context.appTheme;
     return ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter(
@@ -898,15 +921,15 @@ class ObsidianGlassCard extends StatelessWidget {
           height: height,
           padding: padding,
           decoration: BoxDecoration(
-            color: ObsidianThemeTokens.glassSurface,
+            color: appTheme.glassFill,
             borderRadius: borderRadius,
             border: Border.all(
-              color: ObsidianThemeTokens.glassBorder,
+              color: appTheme.border,
               width: 1,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
+                color: Colors.black.withValues(alpha: appTheme.isDark ? 0.35 : 0.08),
                 blurRadius: 30,
                 offset: const Offset(0, 10),
               ),

@@ -1,8 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/features/briefing/data/briefing_repository.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
+import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
+import 'package:hitech/features/briefing/services/briefing_speech_service.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
+
+const String _kTasksPrefsKey = 'hitech_executive_tasks_v1';
+const String _kPinnedSignalsPrefsKey = 'hitech_pinned_signals_v1';
+const String _kWidgetConfigsPrefsKey = 'hitech_briefing_widgets_v1';
 
 final briefingRepositoryProvider = Provider<BriefingRepository>((ref) {
   return BriefingRepository();
@@ -16,10 +24,153 @@ final briefingControllerProvider =
 
 class BriefingController extends StateNotifier<BriefingState> {
   final BriefingRepository _repo;
+  final BriefingSpeechEngine _speechEngine;
   Timer? _refreshTimer;
+  bool _hasMutatedTasks = false;
+  bool _hasMutatedPins = false;
+  bool _hasMutatedWidgets = false;
 
-  BriefingController(this._repo) : super(const BriefingState()) {
+  static List<ExecutiveTask> _defaultTasks() {
+    final now = DateTime.now();
+    return [
+      ExecutiveTask(
+        id: 'task-1',
+        title: 'Approve Q4 Sovereign Compute Budget Allocation',
+        priority: 'High',
+        dueTime: '10:00 AM',
+        isCompleted: false,
+        createdAt: now,
+      ),
+      ExecutiveTask(
+        id: 'task-2',
+        title: 'Review Private Equity Unit Economics Brief',
+        priority: 'High',
+        dueTime: '11:45 AM',
+        isCompleted: false,
+        createdAt: now,
+      ),
+      ExecutiveTask(
+        id: 'task-3',
+        title: 'Audit Cyber Resilience Renewal & Key Rotation',
+        priority: 'Medium',
+        dueTime: '02:30 PM',
+        isCompleted: false,
+        createdAt: now,
+      ),
+      ExecutiveTask(
+        id: 'task-4',
+        title: 'Evaluate 2nm Datacenter Vendor Benchmarks',
+        priority: 'Medium',
+        dueTime: '04:45 PM',
+        isCompleted: false,
+        createdAt: now,
+      ),
+      ExecutiveTask(
+        id: 'task-5',
+        title: 'Sign Liquidity Reserve Verification Memo',
+        priority: 'Low',
+        dueTime: '06:00 PM',
+        isCompleted: true,
+        createdAt: now,
+      ),
+    ];
+  }
+
+  BriefingController(
+    this._repo, {
+    BriefingSpeechEngine? speechEngine,
+  })  : _speechEngine = speechEngine ?? BriefingSpeechEngine(),
+        super(
+          BriefingState(
+            tasks: _defaultTasks(),
+            widgetConfigs: BriefingWidgetConfig.defaultLayout(),
+          ),
+        ) {
     loadBriefing();
+    _loadPersistedPreferences();
+  }
+
+  Future<void> _loadPersistedPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // 1. Load saved tasks
+      if (!_hasMutatedTasks) {
+        final rawTasks = prefs.getString(_kTasksPrefsKey);
+        if (rawTasks != null && rawTasks.isNotEmpty) {
+          final parsed = (jsonDecode(rawTasks) as List<dynamic>)
+              .map((e) => ExecutiveTask.fromJson(e as Map<String, dynamic>))
+              .toList();
+          if (!_hasMutatedTasks && mounted) {
+            state = state.copyWith(tasks: parsed);
+          }
+        }
+      }
+
+      // 2. Load pinned signals
+      if (!_hasMutatedPins) {
+        final savedPins = prefs.getStringList(_kPinnedSignalsPrefsKey);
+        if (savedPins != null && !_hasMutatedPins && mounted) {
+          state = state.copyWith(pinnedSignalIds: savedPins.toSet());
+        }
+      }
+
+      // 3. Load smart widget layout (preserving newly introduced widgets too)
+      if (!_hasMutatedWidgets) {
+        final rawWidgets = prefs.getString(_kWidgetConfigsPrefsKey);
+        if (rawWidgets != null && rawWidgets.isNotEmpty) {
+          final decoded = (jsonDecode(rawWidgets) as List<dynamic>)
+              .map((e) => BriefingWidgetConfig.fromJson(e as Map<String, dynamic>))
+              .toList();
+          if (decoded.isNotEmpty && !_hasMutatedWidgets && mounted) {
+            final defaults = BriefingWidgetConfig.defaultLayout();
+            final merged = <BriefingWidgetConfig>[];
+            final seenIds = <BriefingWidgetId>{};
+            for (final w in decoded) {
+              if (!seenIds.contains(w.id)) {
+                merged.add(w);
+                seenIds.add(w.id);
+              }
+            }
+            for (final def in defaults) {
+              if (!seenIds.contains(def.id)) {
+                merged.add(def);
+              }
+            }
+            state = state.copyWith(widgetConfigs: merged);
+          }
+        }
+      }
+    } catch (_) {
+      // Non-fatal fallback to seeded defaults
+    }
+  }
+
+  Future<void> _persistTasks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _kTasksPrefsKey,
+        jsonEncode(state.tasks.map((t) => t.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _persistPinnedSignals() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_kPinnedSignalsPrefsKey, state.pinnedSignalIds.toList());
+    } catch (_) {}
+  }
+
+  Future<void> _persistWidgetConfigs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _kWidgetConfigsPrefsKey,
+        jsonEncode(state.widgetConfigs.map((w) => w.toJson()).toList()),
+      );
+    } catch (_) {}
   }
 
   void loadBriefing() {
@@ -43,7 +194,7 @@ class BriefingController extends StateNotifier<BriefingState> {
 
   void _startPeriodicRefresh() {
     _refreshTimer?.cancel();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _refreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       refreshBriefing();
     });
   }
@@ -51,20 +202,31 @@ class BriefingController extends StateNotifier<BriefingState> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _speechEngine.stop();
     super.dispose();
   }
 
-  Future<void> refreshBriefing() async {
-    state = state.copyWith(status: BriefingStatus.refreshing);
+  Future<void> refreshBriefing({bool userInitiated = false}) async {
+    state = state.copyWith(
+      status: BriefingStatus.refreshing,
+      isManualRefreshing: userInitiated,
+    );
     try {
+      if (userInitiated) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
       final digest = await _repo.fetchLiveBriefing(forceRefresh: true);
+      if (!mounted) return;
       state = state.copyWith(
         status: BriefingStatus.ready,
+        isManualRefreshing: false,
         digest: digest,
       );
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(
-        status: BriefingStatus.error,
+        status: state.digest != null ? BriefingStatus.ready : BriefingStatus.error,
+        isManualRefreshing: false,
         errorMessage: 'Unable to refresh briefing: $e',
       );
     }
@@ -96,11 +258,205 @@ class BriefingController extends StateNotifier<BriefingState> {
     );
   }
 
-  void toggleAudioPlayer() {
-    state = state.copyWith(isAudioPlaying: !state.isAudioPlaying);
+  // ---------------------------------------------------------------------------
+  // Daily AI Briefing Voice Synthesis
+  // ---------------------------------------------------------------------------
+
+  String buildMorningSpeechText({String vaultSummary = 'Private Vault is encrypted and secure'}) {
+    final digest = state.digest;
+    final topSignal = (digest?.signals.isNotEmpty ?? false)
+        ? digest!.signals.first.headline
+        : 'All intelligence channels monitored';
+    final topTask = state.tasks.where((t) => !t.isCompleted).firstOrNull?.title;
+    return '${digest?.greeting ?? "Good morning, Executive"}. '
+        'Today is ${digest?.dateString ?? "your briefing day"}. '
+        'You have ${state.pendingTasksCount} pending tasks'
+        '${topTask != null ? ", led by $topTask" : ""}. '
+        'There are ${digest?.signals.length ?? 0} live signals; top priority is $topSignal. '
+        '$vaultSummary. '
+        '${digest?.executiveSummary ?? ""}';
   }
+
+  void toggleAudioPlayer([String? customSpeechText]) {
+    final nextPlaying = !state.isAudioPlaying;
+    state = state.copyWith(isAudioPlaying: nextPlaying);
+
+    if (nextPlaying) {
+      final script = (customSpeechText != null && customSpeechText.trim().isNotEmpty)
+          ? customSpeechText
+          : buildMorningSpeechText();
+      _speechEngine.speak(
+        script,
+        rate: state.audioRate,
+        onEnd: () {
+          if (mounted && state.isAudioPlaying) {
+            state = state.copyWith(isAudioPlaying: false);
+          }
+        },
+      );
+    } else {
+      _speechEngine.stop();
+    }
+  }
+
+  void cycleAudioSpeed() {
+    final speeds = [0.9, 1.0, 1.25, 1.5];
+    final idx = speeds.indexOf(state.audioRate);
+    final next = speeds[(idx + 1) % speeds.length];
+    final wasPlaying = state.isAudioPlaying;
+    state = state.copyWith(audioRate: next);
+    if (wasPlaying) {
+      _speechEngine.stop();
+      _speechEngine.speak(
+        buildMorningSpeechText(),
+        rate: next,
+        onEnd: () {
+          if (mounted && state.isAudioPlaying) {
+            state = state.copyWith(isAudioPlaying: false);
+          }
+        },
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Signals Interactive Filtering, Search & Pinning
+  // ---------------------------------------------------------------------------
 
   void selectCategory(String category) {
     state = state.copyWith(selectedCategory: category);
+  }
+
+  void selectImpact(String impact) {
+    state = state.copyWith(selectedImpact: impact);
+  }
+
+  void setSignalSearchQuery(String query) {
+    state = state.copyWith(signalSearchQuery: query);
+  }
+
+  void toggleShowPinnedOnly() {
+    state = state.copyWith(showPinnedOnly: !state.showPinnedOnly);
+  }
+
+  Future<void> togglePinSignal(String signalId) async {
+    _hasMutatedPins = true;
+    final next = Set<String>.from(state.pinnedSignalIds);
+    if (next.contains(signalId)) {
+      next.remove(signalId);
+    } else {
+      next.add(signalId);
+    }
+    state = state.copyWith(pinnedSignalIds: next);
+    await _persistPinnedSignals();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pending Tasks CRUD (Persisted via SharedPreferences)
+  // ---------------------------------------------------------------------------
+
+  Future<void> addTask(
+    String title, {
+    String priority = 'High',
+    String dueTime = 'Today',
+  }) async {
+    final clean = title.trim();
+    if (clean.isEmpty) return;
+    _hasMutatedTasks = true;
+    final newTask = ExecutiveTask(
+      id: 'task-${DateTime.now().microsecondsSinceEpoch}',
+      title: clean,
+      priority: priority,
+      dueTime: dueTime.trim().isEmpty ? 'Today' : dueTime.trim(),
+      isCompleted: false,
+      createdAt: DateTime.now(),
+    );
+    state = state.copyWith(tasks: [newTask, ...state.tasks]);
+    await _persistTasks();
+  }
+
+  Future<void> toggleTask(String id) async {
+    _hasMutatedTasks = true;
+    state = state.copyWith(
+      tasks: state.tasks
+          .map((t) => t.id == id ? t.copyWith(isCompleted: !t.isCompleted) : t)
+          .toList(),
+    );
+    await _persistTasks();
+  }
+
+  Future<void> deleteTask(String id) async {
+    _hasMutatedTasks = true;
+    state = state.copyWith(
+      tasks: state.tasks.where((t) => t.id != id).toList(),
+    );
+    await _persistTasks();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Smart Widgets: Reorder & Hide/Show (Persisted via SharedPreferences)
+  // ---------------------------------------------------------------------------
+
+  Future<void> reorderWidgets(
+    int oldIndex,
+    int newIndex, {
+    bool indexAlreadyAdjusted = false,
+  }) async {
+    _hasMutatedWidgets = true;
+    final list = List<BriefingWidgetConfig>.from(state.widgetConfigs);
+    var targetIndex = newIndex;
+    if (!indexAlreadyAdjusted && oldIndex < targetIndex) {
+      targetIndex -= 1;
+    }
+    if (oldIndex < 0 ||
+        oldIndex >= list.length ||
+        targetIndex < 0 ||
+        targetIndex >= list.length) {
+      return;
+    }
+    final moved = list.removeAt(oldIndex);
+    list.insert(targetIndex, moved);
+    state = state.copyWith(widgetConfigs: list);
+    await _persistWidgetConfigs();
+  }
+
+  /// Reorder among currently visible widgets while keeping hidden positions intact.
+  Future<void> reorderVisibleWidgets(
+    int oldVisibleIndex,
+    int newVisibleIndex, {
+    bool indexAlreadyAdjusted = false,
+  }) async {
+    final visible = state.widgetConfigs.where((w) => w.isVisible).toList();
+    var targetVisibleIdx = newVisibleIndex;
+    if (!indexAlreadyAdjusted && oldVisibleIndex < targetVisibleIdx) {
+      targetVisibleIdx -= 1;
+    }
+    if (oldVisibleIndex < 0 ||
+        oldVisibleIndex >= visible.length ||
+        targetVisibleIdx < 0 ||
+        targetVisibleIdx >= visible.length) {
+      return;
+    }
+    final movedItem = visible[oldVisibleIndex];
+    final anchorItem = visible[targetVisibleIdx];
+    final fullOld = state.widgetConfigs.indexWhere((w) => w.id == movedItem.id);
+    final fullNew = state.widgetConfigs.indexWhere((w) => w.id == anchorItem.id);
+    await reorderWidgets(fullOld, fullNew, indexAlreadyAdjusted: true);
+  }
+
+  Future<void> toggleWidgetVisibility(BriefingWidgetId id) async {
+    _hasMutatedWidgets = true;
+    state = state.copyWith(
+      widgetConfigs: state.widgetConfigs
+          .map((w) => w.id == id ? w.copyWith(isVisible: !w.isVisible) : w)
+          .toList(),
+    );
+    await _persistWidgetConfigs();
+  }
+
+  Future<void> resetWidgetsLayout() async {
+    _hasMutatedWidgets = true;
+    state = state.copyWith(widgetConfigs: BriefingWidgetConfig.defaultLayout());
+    await _persistWidgetConfigs();
   }
 }

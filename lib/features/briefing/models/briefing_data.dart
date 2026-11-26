@@ -63,6 +63,10 @@ class IntelligenceSignal {
   final String summary;
   final String source;
   final String impact; // 'High Impact' | 'Monitored' | 'Tailwind'
+  final String impactLevel; // 'High' | 'Medium' | 'Low'
+  final double impactScore;
+  final int confidencePercent;
+  final List<double> trendPoints;
   final String timeAgo;
   final String readDuration;
 
@@ -73,6 +77,10 @@ class IntelligenceSignal {
     required this.summary,
     required this.source,
     required this.impact,
+    this.impactLevel = 'High',
+    this.impactScore = 8.9,
+    this.confidencePercent = 94,
+    this.trendPoints = const [0.3, 0.5, 0.4, 0.7, 0.6, 0.9, 0.8],
     required this.timeAgo,
     required this.readDuration,
   });

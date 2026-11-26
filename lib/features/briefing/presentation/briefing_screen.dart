@@ -4,59 +4,106 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
+import 'package:hitech/features/briefing/models/briefing_data.dart';
+import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
 import 'package:hitech/features/briefing/presentation/widgets/agenda_timeline.dart';
+import 'package:hitech/features/briefing/presentation/widgets/briefing_loading_skeleton.dart';
+import 'package:hitech/features/briefing/presentation/widgets/daily_ai_briefing_card.dart';
 import 'package:hitech/features/briefing/presentation/widgets/executive_summary_card.dart';
 import 'package:hitech/features/briefing/presentation/widgets/intelligence_signals_section.dart';
 import 'package:hitech/features/briefing/presentation/widgets/macro_markets_strip.dart';
+import 'package:hitech/features/briefing/presentation/widgets/market_pulse_bento_card.dart';
+import 'package:hitech/features/briefing/presentation/widgets/notifications_panel.dart';
+import 'package:hitech/features/briefing/presentation/widgets/pending_tasks_sheet.dart';
+import 'package:hitech/features/briefing/presentation/widgets/priority_signals_bento_card.dart';
 import 'package:hitech/features/briefing/presentation/widgets/quick_actions_card.dart';
+import 'package:hitech/features/briefing/presentation/widgets/smart_widgets_sheet.dart';
 import 'package:hitech/features/briefing/state/briefing_controller.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
+import 'package:hitech/features/briefing/state/notifications_controller.dart';
 import 'package:hitech/features/chat/presentation/widgets/quick_ask_dialog.dart';
+import 'package:hitech/features/chat/state/briefing_chat_context.dart';
+import 'package:hitech/features/chat/state/chat_controller.dart';
+import 'package:hitech/features/vault/state/vault_controller.dart';
 import 'package:hitech/shared/widgets/floating_stats_capsule.dart';
 import 'package:hitech/shared/widgets/geometric_clover_logo.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/gold_button.dart';
-import 'package:hitech/shared/widgets/spline_chart_widget.dart';
 import 'package:hitech/shared/widgets/wave_sparkline.dart';
 
-/// Flagship Executive Intelligence Bento Dashboard
-/// Designed with dark frosted glassmorphism, ambient backlights, and continuous curvature.
+/// Flagship Executive Intelligence Bento Dashboard.
+/// Adapts dynamically to the active user theme, supports drag-reorderable & toggleable
+/// smart widgets, voice morning digest, interactive signals & tasks, and pull-to-refresh.
 class BriefingScreen extends ConsumerWidget {
   const BriefingScreen({super.key});
 
+  ({bool isUnlocked, int count}) _safeVaultSnapshot(WidgetRef ref, {bool watch = true}) {
+    try {
+      final vs = watch
+          ? ref.watch(vaultControllerProvider)
+          : ref.read(vaultControllerProvider);
+      return (isUnlocked: vs.isUnlocked, count: vs.conversations.length);
+    } catch (_) {
+      return (isUnlocked: false, count: 0);
+    }
+  }
+
+  void _consultAssistant(
+    BuildContext context,
+    WidgetRef ref,
+    BriefingState state, {
+    IntelligenceSignal? focusedSignal,
+  }) {
+    final digest = state.digest;
+    final vault = _safeVaultSnapshot(ref, watch: false);
+    final pendingTasks = state.tasks.where((t) => !t.isCompleted).toList();
+    final marketHighlight = digest != null && digest.markets.isNotEmpty
+        ? digest.markets
+            .take(4)
+            .map((m) => '${m.symbol}: ${m.price} (${m.changePercent})')
+            .join(', ')
+        : 'Macro markets active';
+
+    final ctx = BriefingChatContext(
+      headline: focusedSignal?.headline ?? 'Executive Daily Briefing Synthesis',
+      executiveSummary: digest?.executiveSummary ?? '',
+      pendingTasksCount: pendingTasks.length,
+      topPendingTasks: pendingTasks.take(5).map((t) => '${t.title} [${t.priority}]').toList(),
+      activeSignals: (digest?.signals ?? [])
+          .take(5)
+          .map((s) => '${s.headline} (${s.impactLevel} Impact)')
+          .toList(),
+      pinnedSignals: (digest?.signals ?? [])
+          .where((s) => state.pinnedSignalIds.contains(s.id))
+          .map((s) => s.headline)
+          .toList(),
+      marketSnapshot: marketHighlight,
+      vaultStatus: vault.isUnlocked
+          ? 'Unlocked (${vault.count} confidential items)'
+          : 'Encrypted & Locked (${vault.count} confidential items)',
+      focusedSignalHeadline: focusedSignal?.headline,
+      focusedSignalSummary: focusedSignal?.summary,
+      attachedAt: DateTime.now(),
+    );
+
+    ref.read(activeBriefingContextProvider.notifier).state = ctx;
+    try {
+      ref.read(chatControllerProvider.notifier).newChat();
+    } catch (_) {}
+    context.go('/chat');
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final appTheme = context.appTheme;
     final state = ref.watch(briefingControllerProvider);
     final notifier = ref.read(briefingControllerProvider.notifier);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final gold = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
+    final unreadCount = ref.watch(unreadNotificationsCountProvider);
 
-    if (state.status == BriefingStatus.loading && state.digest == null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 36.0,
-              height: 36.0,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                valueColor: AlwaysStoppedAnimation<Color>(gold),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Synthesizing Executive Intelligence...',
-              style: GoogleFonts.inter(
-                fontSize: 16.0,
-                fontWeight: FontWeight.w500,
-                color: isDark ? AppColors.ivoryText : AppColors.darkCharcoalText,
-              ),
-            ),
-          ],
-        ),
-      );
+    if ((state.status == BriefingStatus.loading && state.digest == null) ||
+        state.isManualRefreshing) {
+      return const BriefingLoadingSkeleton();
     }
 
     if (state.status == BriefingStatus.error && state.digest == null) {
@@ -68,30 +115,27 @@ class BriefingScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline_rounded, color: Color(0xFFF43F5E), size: 36.0),
+                Icon(Icons.error_outline_rounded, color: appTheme.error, size: 36.0),
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   'Synthesis Disrupted',
                   style: GoogleFonts.inter(
                     fontSize: 18.0,
                     fontWeight: FontWeight.w700,
-                    color: isDark ? AppColors.ivoryText : AppColors.darkCharcoalText,
+                    color: appTheme.text,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   state.errorMessage ?? 'Unable to connect to intelligence engine.',
-                  style: GoogleFonts.inter(
-                    fontSize: 13.0,
-                    color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
-                  ),
+                  style: GoogleFonts.inter(fontSize: 13.0, color: appTheme.mutedText),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 GoldButton(
                   text: 'Retry Synthesis',
                   icon: Icons.refresh_rounded,
-                  onPressed: () => notifier.refreshBriefing(),
+                  onPressed: () => notifier.refreshBriefing(userInitiated: true),
                 ),
               ],
             ),
@@ -101,103 +145,264 @@ class BriefingScreen extends ConsumerWidget {
     }
 
     final digest = state.digest!;
+    final visibleWidgets = state.widgetConfigs.where((w) => w.isVisible).toList();
+    final isCompactScreen = MediaQuery.of(context).size.width < 680;
+    final horizontalPad = isCompactScreen ? 14.0 : 28.0;
 
-    return RefreshIndicator(
-      onRefresh: () => notifier.refreshBriefing(),
-      color: gold,
-      backgroundColor: isDark ? AppColors.onyxSurfaceElevated : AppColors.pearlSurfaceElevated,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(28.0, 20.0, 28.0, 48.0),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1380.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top Header: Title & Quick Action Pills
-                _buildTopHeader(context, ref, isDark),
-                const SizedBox(height: 24.0),
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(
+        dragDevices: {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.trackpad,
+        },
+      ),
+      child: RefreshIndicator(
+        onRefresh: () => notifier.refreshBriefing(userInitiated: true),
+        color: appTheme.primary,
+        backgroundColor: appTheme.surfaceHigh,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(horizontalPad, 20.0, horizontalPad, 48.0),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1380.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildTopHeader(context, ref, state, notifier, unreadCount, appTheme),
+                  const SizedBox(height: 22.0),
 
-                // Flagship Bento Grid
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isWide = constraints.maxWidth >= 960.0;
-                    if (isWide) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Left Hero Card (takes 62% width)
-                          Expanded(
-                            flex: 62,
-                            child: _buildBentoHeroCard(context, digest.dateString),
-                          ),
-                          const SizedBox(width: 20.0),
-                          // Right Bento Cards (takes 38% width)
-                          Expanded(
-                            flex: 38,
-                            child: Column(
-                              children: [
-                                _buildMarketPulseCard(isDark),
-                                const SizedBox(height: 20.0),
-                                _buildSovereignVaultCard(isDark),
-                              ],
+                  if (visibleWidgets.isEmpty)
+                    _buildAllHiddenCard(context, notifier, appTheme)
+                  else
+                    ReorderableListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      buildDefaultDragHandles: false,
+                      itemCount: visibleWidgets.length,
+                      onReorderItem: (oldIndex, newIndex) => notifier.reorderVisibleWidgets(
+                        oldIndex,
+                        newIndex,
+                        indexAlreadyAdjusted: true,
+                      ),
+                      proxyDecorator: (child, index, animation) => Material(
+                        color: Colors.transparent,
+                        elevation: 6.0,
+                        child: child,
+                      ),
+                      itemBuilder: (context, idx) {
+                        final cfg = visibleWidgets[idx];
+                        return Container(
+                          key: ValueKey('smart-widget-${cfg.id.name}'),
+                          margin: const EdgeInsets.only(bottom: 14.0),
+                          child: _wrapSmartWidgetCard(
+                            context: context,
+                            index: idx,
+                            config: cfg,
+                            appTheme: appTheme,
+                            onHide: () => notifier.toggleWidgetVisibility(cfg.id),
+                            child: _buildWidgetBody(
+                              context,
+                              ref,
+                              cfg.id,
+                              digest,
+                              state,
+                              notifier,
+                              appTheme,
                             ),
                           ),
-                        ],
-                      );
-                    } else {
-                      // Stacked layout for tablet/mobile
-                      return Column(
-                        children: [
-                          _buildBentoHeroCard(context, digest.dateString),
-                          const SizedBox(height: 20.0),
-                          _buildMarketPulseCard(isDark),
-                          const SizedBox(height: 20.0),
-                          _buildSovereignVaultCard(isDark),
-                        ],
-                      );
-                    }
-                  },
-                ),
-                const SizedBox(height: 24.0),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-                // Bottom Spanning Bento Card: Priority Intelligence & Signals
-                _buildPrioritySignalsBentoCard(context, ref, digest.signals, isDark),
-                const SizedBox(height: 32.0),
+  Widget _buildTopHeader(
+    BuildContext context,
+    WidgetRef ref,
+    BriefingState state,
+    BriefingController notifier,
+    int unreadCount,
+    AppThemeExtension appTheme,
+  ) {
+    final compact = MediaQuery.of(context).size.width < 680;
+    final badgeFg = appTheme.primary.computeLuminance() > 0.45
+        ? const Color(0xFF0A0A0C)
+        : Colors.white;
 
-                // AI Executive Synthesis Card
-                ExecutiveSummaryCard(
-                  summary: digest.executiveSummary,
-                  takeaways: digest.keyTakeaways,
-                ),
-                const SizedBox(height: 28.0),
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Executive Briefing',
+          style: GoogleFonts.inter(
+            fontSize: compact ? 22.0 : 26.0,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.6,
+            color: appTheme.text,
+          ),
+        ),
+        const SizedBox(height: 2.0),
+        Text(
+          'Autonomous Intelligence & Macro Synthesis',
+          style: GoogleFonts.inter(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w400,
+            color: appTheme.mutedText,
+          ),
+        ),
+      ],
+    );
 
-                // Macro Markets Strip
-                MacroMarketsStrip(
-                  markets: digest.markets,
-                  onRefresh: () => notifier.refreshBriefing(),
-                  isRefreshing: state.status == BriefingStatus.refreshing,
-                ),
-                const SizedBox(height: 28.0),
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _headerIconButton(
+          appTheme: appTheme,
+          icon: Icons.search_rounded,
+          tooltip: 'Quick Ask AI (Ctrl+Space)',
+          onTap: () => QuickAskDialog.show(context),
+        ),
+        const SizedBox(width: 8.0),
+        _headerIconButton(
+          appTheme: appTheme,
+          icon: Icons.dashboard_customize_outlined,
+          tooltip: 'Customize Smart Widgets',
+          onTap: () => SmartWidgetsSheet.show(context),
+        ),
+        const SizedBox(width: 8.0),
+        _headerIconButton(
+          appTheme: appTheme,
+          icon: Icons.refresh_rounded,
+          tooltip: 'Refresh Live Intelligence',
+          isSpinning: state.status == BriefingStatus.refreshing,
+          onTap: () => notifier.refreshBriefing(userInitiated: true),
+        ),
+        const SizedBox(width: 8.0),
+        _headerIconButton(
+          appTheme: appTheme,
+          icon: Icons.notifications_none_rounded,
+          tooltip: unreadCount > 0
+              ? 'Intelligence Alerts ($unreadCount unread)'
+              : 'Intelligence Alerts',
+          badgeCount: unreadCount,
+          onTap: () => NotificationsPanel.show(context),
+        ),
+        const SizedBox(width: 10.0),
+        Container(
+          width: 38.0,
+          height: 38.0,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: appTheme.brandGradient,
+            border: Border.all(
+              color: appTheme.border,
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: appTheme.primary.withValues(alpha: 0.35),
+                blurRadius: 10.0,
+              ),
+            ],
+          ),
+          child: Center(
+            child: Icon(Icons.shield_outlined, color: badgeFg, size: 19.0),
+          ),
+        ),
+      ],
+    );
 
-                // Strategic Agenda Timeline
-                AgendaTimeline(
-                  agenda: digest.agenda,
-                  onToggleItem: (id) => notifier.toggleAgendaItem(id),
-                ),
-                const SizedBox(height: 28.0),
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          titleBlock,
+          const SizedBox(height: 12.0),
+          actions,
+        ],
+      );
+    }
 
-                // Full Intelligence Signals Filter Section
-                IntelligenceSignalsSection(
-                  signals: digest.signals,
-                  selectedCategory: state.selectedCategory,
-                  onSelectCategory: (cat) => notifier.selectCategory(cat),
-                ),
-                const SizedBox(height: 28.0),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(child: titleBlock),
+        actions,
+      ],
+    );
+  }
 
-                // Recommended Strategic Actions
-                QuickActionsCard(actions: digest.recommendedActions),
+  Widget _headerIconButton({
+    required AppThemeExtension appTheme,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    int badgeCount = 0,
+    bool isSpinning = false,
+  }) {
+    final badgeFg = appTheme.primary.computeLuminance() > 0.45
+        ? const Color(0xFF0A0A0C)
+        : Colors.white;
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14.0),
+          child: Container(
+            width: 38.0,
+            height: 38.0,
+            decoration: BoxDecoration(
+              color: appTheme.surfaceHigh.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(14.0),
+              border: Border.all(color: appTheme.border, width: 1.0),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                if (isSpinning)
+                  SizedBox(
+                    width: 16.0,
+                    height: 16.0,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.0,
+                      valueColor: AlwaysStoppedAnimation<Color>(appTheme.primary),
+                    ),
+                  )
+                else
+                  Icon(icon, color: appTheme.mutedText, size: 19.0),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: 5.0,
+                    right: 5.0,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.0),
+                        decoration: BoxDecoration(
+                          color: appTheme.primary,
+                          borderRadius: BorderRadius.circular(9.0),
+                        ),
+                        child: Text(
+                          badgeCount > 9 ? '9+' : '$badgeCount',
+                          style: GoogleFonts.inter(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                            color: badgeFg,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -206,145 +411,248 @@ class BriefingScreen extends ConsumerWidget {
     );
   }
 
-  // Top Screen Header: "Executive Briefing" + Action Pills
-  Widget _buildTopHeader(BuildContext context, WidgetRef ref, bool isDark) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _wrapSmartWidgetCard({
+    required BuildContext context,
+    required int index,
+    required BriefingWidgetConfig config,
+    required AppThemeExtension appTheme,
+    required VoidCallback onHide,
+    required Widget child,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Executive Briefing',
-              style: GoogleFonts.inter(
-                fontSize: 26.0,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.6,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 2.0),
-            Text(
-              'Autonomous Intelligence & Macro Synthesis',
-              style: GoogleFonts.inter(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w400,
-                color: const Color(0xFF94A3B8),
-              ),
-            ),
-          ],
-        ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Search Quick Ask Button
-            _headerIconButton(
-              icon: Icons.search_rounded,
-              tooltip: 'Quick Ask AI (Ctrl+Space)',
-              onTap: () => QuickAskDialog.show(context),
-            ),
-            const SizedBox(width: 10.0),
-            // Notification Bell with Amber Dot
-            _headerIconButton(
-              icon: Icons.notifications_none_rounded,
-              tooltip: 'Live Signals & Alerts',
-              hasBadge: true,
-              onTap: () => context.go('/chat'),
-            ),
-            const SizedBox(width: 14.0),
-            // User Avatar / Sovereign Emblem
-            Container(
-              width: 38.0,
-              height: 38.0,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFE26D34), Color(0xFFF97316)],
-                ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFFF97316).withValues(alpha: 0.35),
-                    blurRadius: 10.0,
+        Padding(
+          padding: const EdgeInsets.only(left: 4.0, right: 4.0, bottom: 6.0),
+          child: Row(
+            children: [
+              ReorderableDragStartListener(
+                index: index,
+                child: Tooltip(
+                  message: 'Drag to reorder widget',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+                      child: Icon(
+                        Icons.drag_indicator_rounded,
+                        size: 16.0,
+                        color: appTheme.mutedText.withValues(alpha: 0.8),
+                      ),
+                    ),
                   ),
-                ],
+                ),
               ),
-              child: const Center(
-                child: Icon(Icons.shield_outlined, color: Colors.white, size: 20.0),
+              const SizedBox(width: 4.0),
+              Text(
+                config.title.toUpperCase(),
+                style: GoogleFonts.inter(
+                  fontSize: 10.0,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.9,
+                  color: appTheme.mutedText.withValues(alpha: 0.75),
+                ),
               ),
-            ),
-          ],
+              const Spacer(),
+              Tooltip(
+                message: 'Hide ${config.title}',
+                child: InkWell(
+                  onTap: onHide,
+                  borderRadius: BorderRadius.circular(8.0),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+                    child: Icon(
+                      Icons.visibility_off_outlined,
+                      size: 15.0,
+                      color: appTheme.mutedText.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
+        child,
       ],
     );
   }
 
-  Widget _headerIconButton({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onTap,
-    bool hasBadge = false,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14.0),
-        child: Container(
-          width: 38.0,
-          height: 38.0,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1B1A22).withValues(alpha: 0.8),
-            borderRadius: BorderRadius.circular(14.0),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
-              width: 1.0,
+  Widget _buildWidgetBody(
+    BuildContext context,
+    WidgetRef ref,
+    BriefingWidgetId id,
+    BriefingDigest digest,
+    BriefingState state,
+    BriefingController notifier,
+    AppThemeExtension appTheme,
+  ) {
+    final vault = _safeVaultSnapshot(ref);
+
+    switch (id) {
+      case BriefingWidgetId.commandOverview:
+        return _buildBentoHeroCard(context, ref, digest, state, vault.isUnlocked, appTheme);
+
+      case BriefingWidgetId.dailyAiBriefing:
+        final vaultSummary = vault.isUnlocked
+            ? 'Your encrypted Vault is unlocked with ${vault.count} confidential items.'
+            : 'Your Private Vault is locked with ${vault.count} encrypted conversations.';
+        return DailyAiBriefingCard(
+          digest: digest,
+          tasks: state.tasks,
+          pinnedSignalsCount: state.pinnedSignalIds.length,
+          isVaultUnlocked: vault.isUnlocked,
+          vaultConversationsCount: vault.count,
+          isPlaying: state.isAudioPlaying,
+          playbackRate: state.audioRate,
+          onTogglePlay: () => notifier.toggleAudioPlayer(
+            notifier.buildMorningSpeechText(vaultSummary: vaultSummary),
+          ),
+          onCycleSpeed: () => notifier.cycleAudioSpeed(),
+          onTapTasks: () => PendingTasksSheet.show(context),
+          onTapSignals: () => notifier.toggleShowPinnedOnly(),
+          onTapVault: () => context.go('/vault'),
+        );
+
+      case BriefingWidgetId.marketPulse:
+        return MarketPulseBentoCard(markets: digest.markets);
+
+      case BriefingWidgetId.sovereignVault:
+        return _buildSovereignVaultCard(
+          context,
+          vault.isUnlocked,
+          vault.count,
+          appTheme,
+        );
+
+      case BriefingWidgetId.prioritySignals:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PrioritySignalsBentoCard(
+              signals: state.filteredSignals,
+              pinnedIds: state.pinnedSignalIds,
+              selectedImpact: state.selectedImpact,
+              searchQuery: state.signalSearchQuery,
+              showPinnedOnly: state.showPinnedOnly,
+              onSelectImpact: notifier.selectImpact,
+              onSearchChanged: notifier.setSignalSearchQuery,
+              onToggleShowPinned: notifier.toggleShowPinnedOnly,
+              onTogglePin: notifier.togglePinSignal,
+              onConsultSignal: (sig) =>
+                  _consultAssistant(context, ref, state, focusedSignal: sig),
             ),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(icon, color: const Color(0xFF94A3B8), size: 19.0),
-              if (hasBadge)
-                Positioned(
-                  top: 9.0,
-                  right: 9.0,
-                  child: Container(
-                    width: 6.0,
-                    height: 6.0,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF97316),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+            const SizedBox(height: 20.0),
+            IntelligenceSignalsSection(
+              signals: digest.signals,
+              selectedCategory: state.selectedCategory,
+              onSelectCategory: notifier.selectCategory,
+              pinnedIds: state.pinnedSignalIds,
+              onTogglePin: notifier.togglePinSignal,
+              onConsultSignal: (sig) =>
+                  _consultAssistant(context, ref, state, focusedSignal: sig),
+            ),
+          ],
+        );
+
+      case BriefingWidgetId.executiveSynthesis:
+        return ExecutiveSummaryCard(
+          summary: digest.executiveSummary,
+          takeaways: digest.keyTakeaways,
+          onConsultChat: () => _consultAssistant(context, ref, state),
+        );
+
+      case BriefingWidgetId.macroMarkets:
+        return MacroMarketsStrip(
+          markets: digest.markets,
+          onRefresh: () => notifier.refreshBriefing(userInitiated: true),
+          isRefreshing: state.status == BriefingStatus.refreshing,
+        );
+
+      case BriefingWidgetId.strategicAgenda:
+        return AgendaTimeline(
+          agenda: digest.agenda,
+          onToggleItem: notifier.toggleAgendaItem,
+        );
+
+      case BriefingWidgetId.recommendedActions:
+        return QuickActionsCard(actions: digest.recommendedActions);
+    }
+  }
+
+  Widget _buildAllHiddenCard(
+    BuildContext context,
+    BriefingController notifier,
+    AppThemeExtension appTheme,
+  ) {
+    return GlassCard(
+      padding: const EdgeInsets.all(28.0),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.widgets_outlined, size: 36.0, color: appTheme.primary),
+            const SizedBox(height: 12.0),
+            Text(
+              'All Smart Widgets are hidden',
+              style: GoogleFonts.inter(
+                fontSize: 16.0,
+                fontWeight: FontWeight.w700,
+                color: appTheme.text,
+              ),
+            ),
+            const SizedBox(height: 6.0),
+            Text(
+              'Open Customize Widgets or restore default dashboard layout.',
+              style: GoogleFonts.inter(fontSize: 13.0, color: appTheme.mutedText),
+            ),
+            const SizedBox(height: 16.0),
+            Wrap(
+              spacing: 12.0,
+              children: [
+                GoldButton(
+                  text: 'Restore Default Layout',
+                  icon: Icons.restart_alt_rounded,
+                  onPressed: () => notifier.resetWidgetsLayout(),
                 ),
-            ],
-          ),
+                OutlinedButton(
+                  onPressed: () => SmartWidgetsSheet.show(context),
+                  child: const Text('Customize Widgets'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 
-  // Hero Bento Card: Deep frosted glass + warm ambient glow + floating stats capsule
-  Widget _buildBentoHeroCard(BuildContext context, String dateString) {
+  // Hero Bento Card: Theme-adapted frosted glass + Consult Assistant w/ context + clickable Tasks metric
+  Widget _buildBentoHeroCard(
+    BuildContext context,
+    WidgetRef ref,
+    BriefingDigest digest,
+    BriefingState state,
+    bool vaultUnlocked,
+    AppThemeExtension appTheme,
+  ) {
+    final compact = MediaQuery.of(context).size.width < 680;
+    final ctaFg = appTheme.primary.computeLuminance() > 0.45
+        ? const Color(0xFF0A0A0C)
+        : Colors.white;
+    final orbPrimary = appTheme.orbColors.isNotEmpty ? appTheme.orbColors.first : appTheme.primary;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(28.0),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20.0, sigmaY: 20.0),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF16171E).withValues(alpha: 0.75),
+            color: appTheme.glassFill,
             borderRadius: BorderRadius.circular(28.0),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.09),
-              width: 1.0,
-            ),
+            border: Border.all(color: appTheme.border, width: 1.0),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.40),
+                color: Colors.black.withValues(alpha: appTheme.isDark ? 0.40 : 0.08),
                 blurRadius: 30.0,
                 offset: const Offset(0, 12),
               ),
@@ -352,7 +660,6 @@ class BriefingScreen extends ConsumerWidget {
           ),
           child: Stack(
             children: [
-              // Subtle Warm Amber Ambient Glow in the background (Signature from reference image)
               Positioned(
                 top: -30.0,
                 right: 40.0,
@@ -363,8 +670,8 @@ class BriefingScreen extends ConsumerWidget {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        const Color(0xFFE26D34).withValues(alpha: 0.22),
-                        const Color(0xFFF97316).withValues(alpha: 0.08),
+                        orbPrimary.withValues(alpha: 0.24),
+                        appTheme.secondary.withValues(alpha: 0.08),
                         Colors.transparent,
                       ],
                       stops: const [0.0, 0.45, 1.0],
@@ -372,124 +679,149 @@ class BriefingScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-
-              // Content Layout
               Padding(
-                padding: const EdgeInsets.all(32.0),
+                padding: EdgeInsets.all(compact ? 22.0 : 32.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Top Pill: Sovereign Intelligence
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 5.0),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
+                        color: appTheme.surfaceHigh.withValues(alpha: 0.75),
                         borderRadius: BorderRadius.circular(20.0),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          width: 1.0,
-                        ),
+                        border: Border.all(color: appTheme.border, width: 1.0),
                       ),
                       child: Text(
-                        'SOVEREIGN INTELLIGENCE • $dateString',
+                        'SOVEREIGN INTELLIGENCE • ${digest.dateString}',
                         style: GoogleFonts.inter(
                           fontSize: 11.0,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.8,
-                          color: Colors.white.withValues(alpha: 0.85),
+                          color: appTheme.primary,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 22.0),
+                    const SizedBox(height: 20.0),
 
-                    // Big Bold Headline
                     Text(
                       'Command Your\nIntelligence',
                       style: GoogleFonts.inter(
-                        fontSize: 38.0,
+                        fontSize: compact ? 28.0 : 38.0,
                         fontWeight: FontWeight.w800,
                         height: 1.15,
                         letterSpacing: -1.0,
-                        color: Colors.white,
+                        color: appTheme.text,
                       ),
                     ),
-                    const SizedBox(height: 14.0),
+                    const SizedBox(height: 12.0),
 
-                    // Description text
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420.0),
+                      constraints: const BoxConstraints(maxWidth: 460.0),
                       child: Text(
                         'Real-time autonomous intelligence synthesizing macro markets, private biometric vault, and executive agenda.',
                         style: GoogleFonts.inter(
                           fontSize: 14.0,
                           height: 1.5,
-                          fontWeight: FontWeight.w400,
-                          color: Colors.white.withValues(alpha: 0.65),
+                          color: appTheme.mutedText,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 24.0),
+                    const SizedBox(height: 22.0),
 
-                    // Crisp Solid White Pill CTA Button
-                    MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        onTap: () => context.go('/chat'),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 13.0),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(999.0),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.white.withValues(alpha: 0.20),
-                                blurRadius: 16.0,
-                                offset: const Offset(0, 4),
+                    Wrap(
+                      spacing: 12.0,
+                      runSpacing: 10.0,
+                      children: [
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            onTap: () => _consultAssistant(context, ref, state),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 13.0),
+                              decoration: BoxDecoration(
+                                gradient: appTheme.brandGradient,
+                                borderRadius: BorderRadius.circular(999.0),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: appTheme.primary.withValues(alpha: 0.30),
+                                    blurRadius: 16.0,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          child: Text(
-                            'Consult Assistant',
-                            style: GoogleFonts.inter(
-                              fontSize: 14.0,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
-                              color: const Color(0xFF0F0E13),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.auto_awesome_rounded, size: 16.0, color: ctaFg),
+                                  const SizedBox(width: 8.0),
+                                  Text(
+                                    'Consult Assistant',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 14.0,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.2,
+                                      color: ctaFg,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                        OutlinedButton.icon(
+                          onPressed: () => PendingTasksSheet.show(context),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: appTheme.text,
+                            side: BorderSide(color: appTheme.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999.0),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 13.0),
+                          ),
+                          icon: Icon(Icons.checklist_rounded, size: 17.0, color: appTheme.primary),
+                          label: Text(
+                            'Tasks (${state.pendingTasksCount})',
+                            style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 13.0),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 36.0),
+                    const SizedBox(height: 28.0),
 
-                    // Signature Floating Stats Capsule Bar
+                    // Interactive Floating Stats Capsule Bar
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: FloatingStatsCapsule(
-                        metrics: const [
+                        metrics: [
                           CapsuleMetric(
                             value: '99.8%',
                             label: 'System Pulse',
-                            dotColor: Color(0xFF06B6D4), // Cyan
+                            dotColor: appTheme.secondary,
                           ),
                           CapsuleMetric(
-                            value: '18 Live',
+                            value: '${digest.signals.length} Live',
                             label: 'Signals',
-                            dotColor: Color(0xFFEC4899), // Pink
+                            dotColor: appTheme.primary,
+                            onTap: () => NotificationsPanel.show(context),
+                            tooltip: 'Open Intelligence Alerts',
                           ),
                           CapsuleMetric(
-                            value: '\$58.4k',
-                            label: 'Vault Value',
-                            dotColor: Color(0xFF10B981), // Emerald
+                            value: vaultUnlocked ? 'Unlocked' : 'Secured',
+                            label: 'Vault Status',
+                            dotColor: appTheme.success,
+                            onTap: () => context.go('/vault'),
+                            tooltip: 'Open Private Vault',
                           ),
                           CapsuleMetric(
-                            value: '6',
+                            value: '${state.pendingTasksCount}',
                             label: 'Pending Tasks',
-                            dotColor: Color(0xFFF97316), // Orange
+                            dotColor: appTheme.warning,
+                            onTap: () => PendingTasksSheet.show(context),
+                            tooltip: 'Manage Pending Tasks',
                           ),
                         ],
-                        tooltip: 'Open Terminal',
-                        onActionTap: () => context.go('/chat'),
+                        tooltip: 'Consult Assistant with Briefing Context',
+                        onActionTap: () => _consultAssistant(context, ref, state),
                       ),
                     ),
                   ],
@@ -502,477 +834,99 @@ class BriefingScreen extends ConsumerWidget {
     );
   }
 
-  // Bento Card 1: Real-time Market Pulse (Spline Dual-Curve Chart)
-  Widget _buildMarketPulseCard(bool isDark) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28.0),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18.0, sigmaY: 18.0),
-        child: Container(
-          height: 220.0,
-          padding: const EdgeInsets.all(22.0),
-          decoration: BoxDecoration(
-            color: const Color(0xFF16171E).withValues(alpha: 0.75),
-            borderRadius: BorderRadius.circular(28.0),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.30),
-                blurRadius: 20.0,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'Market Pulse right now',
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6.0),
-                        const Icon(
-                          Icons.lightbulb_outline_rounded,
-                          color: Color(0xFFFBBF24),
-                          size: 15.0,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8.0),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12.0),
-                    ),
-                    child: Text(
-                      'Live 104.2',
-                      style: GoogleFonts.inter(
-                        fontSize: 11.0,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF10B981),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12.0),
-              const Expanded(
-                child: SplineChartWidget(
-                  height: 140.0,
-                  primaryColor: Color(0xFFFBBF24),
-                  secondaryColor: Color(0xFF94A3B8),
-                  peakValue: '59',
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Bento Card 2: Sovereign Vault & Financial Velocity
-  Widget _buildSovereignVaultCard(bool isDark) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28.0),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18.0, sigmaY: 18.0),
-        child: Container(
-          height: 190.0,
-          padding: const EdgeInsets.all(22.0),
-          decoration: BoxDecoration(
-            color: const Color(0xFF16171E).withValues(alpha: 0.75),
-            borderRadius: BorderRadius.circular(28.0),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.30),
-                blurRadius: 20.0,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              // Left Column: Stats & Sparkline
-              Expanded(
-                flex: 6,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Sovereign Vault',
-                      style: GoogleFonts.inter(
-                        fontSize: 13.0,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF94A3B8),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        const WaveSparkline(
-                          width: 58.0,
-                          height: 20.0,
-                          color: Color(0xFF10B981),
-                          strokeWidth: 2.0,
-                        ),
-                        const SizedBox(width: 8.0),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(10.0),
-                          ),
-                          child: Text(
-                            '▲ 6.4%',
-                            style: GoogleFonts.inter(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFF10B981),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          '\$ ',
-                          style: GoogleFonts.inter(
-                            fontSize: 17.0,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF10B981),
-                          ),
-                        ),
-                        Text(
-                          '58,420',
-                          style: GoogleFonts.inter(
-                            fontSize: 27.0,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.6,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Encrypted Asset Valuation',
-                      style: GoogleFonts.inter(
-                        fontSize: 11.0,
-                        fontWeight: FontWeight.w400,
-                        color: const Color(0xFF94A3B8),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Right Column: High-tech Geometric Emblem Anchor
-              Expanded(
-                flex: 4,
-                child: Center(
-                  child: Container(
-                    width: 82.0,
-                    height: 82.0,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(22.0),
-                      color: const Color(0xFF111218),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.10),
-                        width: 1.0,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                          blurRadius: 18.0,
-                        ),
-                      ],
-                    ),
-                    child: const Center(
-                      child: GeometricCloverLogo(size: 38.0, color: Color(0xFF10B981)),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Bento Bottom Spanning Card: Priority Signals List
-  Widget _buildPrioritySignalsBentoCard(
+  Widget _buildSovereignVaultCard(
     BuildContext context,
-    WidgetRef ref,
-    List<dynamic> signals,
-    bool isDark,
+    bool isUnlocked,
+    int storedCount,
+    AppThemeExtension appTheme,
   ) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28.0),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18.0, sigmaY: 18.0),
-        child: Container(
-          padding: const EdgeInsets.all(26.0),
-          decoration: BoxDecoration(
-            color: const Color(0xFF16171E).withValues(alpha: 0.75),
-            borderRadius: BorderRadius.circular(28.0),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.30),
-                blurRadius: 20.0,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header Row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Strategic Intelligence Signals & Priority Feed',
-                    style: GoogleFonts.inter(
-                      fontSize: 16.0,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
+    return GlassCard(
+      onTap: () => context.go('/vault'),
+      padding: const EdgeInsets.all(22.0),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 6,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Sovereign Vault',
+                  style: GoogleFonts.inter(
+                    fontSize: 13.0,
+                    fontWeight: FontWeight.w600,
+                    color: appTheme.mutedText,
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 6.0),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1F202A),
-                      borderRadius: BorderRadius.circular(16.0),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        width: 1.0,
+                ),
+                const SizedBox(height: 10.0),
+                Row(
+                  children: [
+                    WaveSparkline(
+                      width: 58.0,
+                      height: 20.0,
+                      color: appTheme.success,
+                      strokeWidth: 2.0,
+                    ),
+                    const SizedBox(width: 8.0),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 2.0),
+                      decoration: BoxDecoration(
+                        color: appTheme.success.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10.0),
+                      ),
+                      child: Text(
+                        isUnlocked ? 'UNLOCKED' : 'AES-256 LOCKED',
+                        style: GoogleFonts.inter(
+                          fontSize: 10.0,
+                          fontWeight: FontWeight.w700,
+                          color: appTheme.success,
+                        ),
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'High Impact',
-                          style: GoogleFonts.inter(
-                            fontSize: 12.0,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 4.0),
-                        const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 16.0),
-                      ],
-                    ),
+                  ],
+                ),
+                const SizedBox(height: 12.0),
+                Text(
+                  '$storedCount Protected Threads',
+                  style: GoogleFonts.inter(
+                    fontSize: 22.0,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                    color: appTheme.text,
                   ),
-                ],
-              ),
-              const SizedBox(height: 18.0),
-
-              // Signal Rows (Styling matches bottom list in reference UI)
-              _signalRowItem(
-                title: 'Federal Reserve Monetary Policy & Global Liquidity',
-                category: 'Macroeconomics',
-                confidence: '98% Confidence',
-                impact: '9.4 Impact',
-                icon: Icons.account_balance_rounded,
-                iconColor: const Color(0xFF06B6D4),
-                sparkColor: const Color(0xFF06B6D4),
-                sparkPoints: const [0.3, 0.5, 0.4, 0.7, 0.6, 0.9, 0.8],
-                onTap: () => context.go('/chat'),
-              ),
-              const SizedBox(height: 10.0),
-              _signalRowItem(
-                title: 'Sovereign Biometric Vault Isolation & Key Rotation',
-                category: 'Cyber Defense',
-                confidence: 'Zero-Knowledge',
-                impact: 'Critical Verified',
-                icon: Icons.security_rounded,
-                iconColor: const Color(0xFF10B981),
-                sparkColor: const Color(0xFF10B981),
-                sparkPoints: const [0.6, 0.65, 0.7, 0.72, 0.8, 0.85, 0.9],
-                onTap: () => context.go('/vault'),
-              ),
-              const SizedBox(height: 10.0),
-              _signalRowItem(
-                title: 'Cross-Border FX Arbitrage & Institutional Flow Alert',
-                category: 'Currencies',
-                confidence: '94% Confidence',
-                impact: '8.8 Rating',
-                icon: Icons.currency_exchange_rounded,
-                iconColor: const Color(0xFFFBBF24),
-                sparkColor: const Color(0xFFFBBF24),
-                sparkPoints: const [0.4, 0.3, 0.6, 0.5, 0.8, 0.7, 0.85],
-                onTap: () => context.go('/forex-calendar'),
-              ),
-            ],
+                ),
+                const SizedBox(height: 4.0),
+                Text(
+                  'Zero-knowledge biometric & PIN isolation',
+                  style: GoogleFonts.inter(fontSize: 11.5, color: appTheme.mutedText),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _signalRowItem({
-    required String title,
-    required String category,
-    required String confidence,
-    required String impact,
-    required IconData icon,
-    required Color iconColor,
-    required Color sparkColor,
-    required List<double> sparkPoints,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18.0),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1E1F29).withValues(alpha: 0.60),
-          borderRadius: BorderRadius.circular(18.0),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.05),
-            width: 1.0,
-          ),
-        ),
-        child: Row(
-          children: [
-            // Icon Pill
-            Container(
-              width: 44.0,
-              height: 44.0,
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14.0),
-                border: Border.all(
-                  color: iconColor.withValues(alpha: 0.30),
-                  width: 1.0,
+          Expanded(
+            flex: 4,
+            child: Center(
+              child: Container(
+                width: 80.0,
+                height: 80.0,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22.0),
+                  color: appTheme.surfaceHigh,
+                  border: Border.all(color: appTheme.border, width: 1.0),
+                  boxShadow: [
+                    BoxShadow(
+                      color: appTheme.success.withValues(alpha: 0.15),
+                      blurRadius: 18.0,
+                    ),
+                  ],
+                ),
+                child: Center(
+                  child: GeometricCloverLogo(size: 38.0, color: appTheme.success),
                 ),
               ),
-              child: Icon(icon, color: iconColor, size: 20.0),
             ),
-            const SizedBox(width: 14.0),
-
-            // Title & Category Subtitle
-            Expanded(
-              flex: 5,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 3.0),
-                  Text(
-                    category,
-                    style: GoogleFonts.inter(
-                      fontSize: 11.0,
-                      fontWeight: FontWeight.w400,
-                      color: const Color(0xFF94A3B8),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Impact Pill
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12.0),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6.0,
-                    height: 6.0,
-                    decoration: BoxDecoration(
-                      color: sparkColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6.0),
-                  Text(
-                    impact,
-                    style: GoogleFonts.inter(
-                      fontSize: 11.0,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white.withValues(alpha: 0.85),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16.0),
-
-            // Confidence / Time
-            Text(
-              confidence,
-              style: GoogleFonts.inter(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: const Color(0xFF94A3B8),
-              ),
-            ),
-            const SizedBox(width: 20.0),
-
-            // Mini Sparkline
-            WaveSparkline(
-              width: 54.0,
-              height: 18.0,
-              color: sparkColor,
-              strokeWidth: 1.8,
-              customPoints: sparkPoints,
-            ),
-            const SizedBox(width: 14.0),
-
-            // Options Action Menu Icon
-            Icon(
-              Icons.more_horiz_rounded,
-              color: Colors.white.withValues(alpha: 0.40),
-              size: 20.0,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
