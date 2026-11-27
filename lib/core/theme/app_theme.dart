@@ -37,6 +37,42 @@ class AppTheme {
     final baseTextTheme = textThemeOverride ?? GoogleFonts.interTextTheme(
       isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
     );
+    String? devanagariFamily;
+    if (GoogleFonts.config.allowRuntimeFetching) {
+      try {
+        devanagariFamily = GoogleFonts.notoSansDevanagari().fontFamily;
+      } catch (_) {}
+    }
+    final devanagariFallback = <String>[
+      if (devanagariFamily != null) devanagariFamily,
+      'Noto Sans Devanagari',
+      'Nirmala UI',
+      'Mangal',
+    ];
+
+    TextStyle? withFallback(TextStyle? s) {
+      if (s == null) return null;
+      final existing = s.fontFamilyFallback ?? const <String>[];
+      return s.copyWith(fontFamilyFallback: [...existing, ...devanagariFallback]);
+    }
+
+    final resolvedTextTheme = baseTextTheme.copyWith(
+      displayLarge: withFallback(baseTextTheme.displayLarge),
+      displayMedium: withFallback(baseTextTheme.displayMedium),
+      displaySmall: withFallback(baseTextTheme.displaySmall),
+      headlineLarge: withFallback(baseTextTheme.headlineLarge),
+      headlineMedium: withFallback(baseTextTheme.headlineMedium),
+      headlineSmall: withFallback(baseTextTheme.headlineSmall),
+      titleLarge: withFallback(baseTextTheme.titleLarge),
+      titleMedium: withFallback(baseTextTheme.titleMedium),
+      titleSmall: withFallback(baseTextTheme.titleSmall),
+      bodyLarge: withFallback(baseTextTheme.bodyLarge),
+      bodyMedium: withFallback(baseTextTheme.bodyMedium),
+      bodySmall: withFallback(baseTextTheme.bodySmall),
+      labelLarge: withFallback(baseTextTheme.labelLarge),
+      labelMedium: withFallback(baseTextTheme.labelMedium),
+      labelSmall: withFallback(baseTextTheme.labelSmall),
+    );
 
     return ThemeData(
       useMaterial3: true,
@@ -54,7 +90,7 @@ class AppTheme {
         onSurface: palette.text,
       ),
       extensions: [extension],
-      textTheme: baseTextTheme.apply(
+      textTheme: resolvedTextTheme.apply(
         bodyColor: palette.text,
         displayColor: palette.text,
       ),

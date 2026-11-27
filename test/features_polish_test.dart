@@ -35,6 +35,16 @@ void main() {
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('speech_to_text_windows'),
+        (_) async => false,
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugin.csdcorp.com/speech_to_text'),
+        (_) async => false,
+      );
       db = AppDatabase(NativeDatabase.memory());
       convRepo = ConversationRepository(db);
       cryptoService = VaultCryptoService();
@@ -72,18 +82,28 @@ void main() {
       // Open the dialog
       await tester.tap(find.text('Open Voice'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 200));
 
       // Verify header and transcript title
       expect(find.text('HiTech Voice Consultation'), findsOneWidget);
       expect(find.text('TRANSCRIPT'), findsOneWidget);
       expect(find.text('Voice: Sentinel (Executive)'), findsOneWidget);
+      expect(find.byKey(const Key('voice_unsupported_banner')), findsOneWidget);
 
-      // Fast-forward animation so transcript finishes typing
-      await tester.pump(const Duration(seconds: 4));
+      // Enter transcript or use command input and tap Send to Chat
+      await tester.enterText(
+        find.byKey(const Key('voice_transcript_input')),
+        'Synthesize liquidity reserves for tomorrow briefing',
+      );
+      await tester.pump();
 
       // Tap Send to Chat
-      await tester.tap(find.text('Send to Chat'));
+      final sendBtn = find.text('Send to Chat');
+      await tester.ensureVisible(sendBtn);
+      await tester.pump();
+      await tester.tap(sendBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 

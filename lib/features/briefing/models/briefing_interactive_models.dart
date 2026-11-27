@@ -122,6 +122,7 @@ class BriefingNotificationItem {
 enum BriefingWidgetId {
   commandOverview,
   dailyAiBriefing,
+  todaysMeetings,
   marketPulse,
   sovereignVault,
   prioritySignals,
@@ -192,6 +193,12 @@ class BriefingWidgetConfig {
           id: BriefingWidgetId.dailyAiBriefing,
           title: 'Daily AI Briefing & Voice Player',
           subtitle: 'Morning synthesis across Tasks, Signals & Vault with TTS playback',
+          isVisible: true,
+        ),
+        BriefingWidgetConfig(
+          id: BriefingWidgetId.todaysMeetings,
+          title: 'Aaj Ki Meetings (Calendar)',
+          subtitle: "Today's device calendar events & in-app tasks/reminders schedule",
           isVisible: true,
         ),
         BriefingWidgetConfig(

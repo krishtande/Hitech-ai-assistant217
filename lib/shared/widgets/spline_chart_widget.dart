@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 
 /// Interactive dual-curve spline chart with dynamic Y-axis bounds,
-/// chronological X-axis labels, and a 2-series legend.
-class SplineChartWidget extends StatelessWidget {
+/// chronological X-axis labels, 2-series legend, and 60fps draw-in animation.
+class SplineChartWidget extends StatefulWidget {
   final double height;
   final Color primaryColor;
   final Color secondaryColor;
@@ -33,6 +34,16 @@ class SplineChartWidget extends StatelessWidget {
     this.showLegend = true,
   });
 
+  @override
+  State<SplineChartWidget> createState() => _SplineChartWidgetState();
+}
+
+class _SplineChartWidgetState extends State<SplineChartWidget>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _drawCtrl;
+  late Animation<double> _drawCurve;
+  bool _hasStarted = false;
+
   static const List<double> _defaultPrimary = [
     96.2,
     98.4,
@@ -52,6 +63,48 @@ class SplineChartWidget extends StatelessWidget {
     101.2,
     100.4,
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _drawCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    _drawCurve = CurvedAnimation(parent: _drawCtrl, curve: Curves.easeOutCubic);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasStarted) {
+      _hasStarted = true;
+      if (MotionHelper.isReduced(context)) {
+        _drawCtrl.value = 1.0;
+      } else {
+        _drawCtrl.forward();
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SplineChartWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.primarySeries != widget.primarySeries ||
+        oldWidget.secondarySeries != widget.secondarySeries) {
+      if (MotionHelper.isReduced(context)) {
+        _drawCtrl.value = 1.0;
+      } else {
+        _drawCtrl.forward(from: 0.0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _drawCtrl.dispose();
+    super.dispose();
+  }
 
   String _formatAxisNumber(double v) {
     final abs = v.abs();
@@ -74,14 +127,14 @@ class SplineChartWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appTheme = context.appTheme;
-    final pSeries = (primarySeries != null && primarySeries!.length >= 2)
-        ? primarySeries!
+    final reduced = MotionHelper.isReduced(context);
+    final pSeries = (widget.primarySeries != null && widget.primarySeries!.length >= 2)
+        ? widget.primarySeries!
         : _defaultPrimary;
-    final sSeries = (secondarySeries != null && secondarySeries!.length >= 2)
-        ? secondarySeries!
+    final sSeries = (widget.secondarySeries != null && widget.secondarySeries!.length >= 2)
+        ? widget.secondarySeries!
         : _defaultSecondary;
 
-    // Compute dynamic Y-axis range with comfortable padding
     double rawMin = pSeries.first;
     double rawMax = pSeries.first;
     int peakIndex = 0;
@@ -107,7 +160,7 @@ class SplineChartWidget extends StatelessWidget {
     final maxY = rawMax + (safeSpan * 0.18);
     final totalRange = math.max(0.001, maxY - minY);
 
-    final effectiveYLabels = yLabels ??
+    final effectiveYLabels = widget.yLabels ??
         [
           _formatAxisNumber(maxY),
           _formatAxisNumber(minY + totalRange * 0.66),
@@ -115,7 +168,7 @@ class SplineChartWidget extends StatelessWidget {
           _formatAxisNumber(minY),
         ];
 
-    final effectivePeakText = peakValue ?? _formatPeakNumber(peakMax);
+    final effectivePeakText = widget.peakValue ?? _formatPeakNumber(peakMax);
 
     List<Offset> toNormalized(List<double> values) {
       final count = values.length;
@@ -133,23 +186,22 @@ class SplineChartWidget extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showLegend) ...[
+        if (widget.showLegend) ...[
           Row(
             children: [
-              _legendChip(primaryLabel, primaryColor, appTheme.mutedText),
+              _legendChip(widget.primaryLabel, widget.primaryColor, appTheme.mutedText),
               const SizedBox(width: 14.0),
-              _legendChip(secondaryLabel, secondaryColor, appTheme.mutedText),
+              _legendChip(widget.secondaryLabel, widget.secondaryColor, appTheme.mutedText),
             ],
           ),
           const SizedBox(height: 8.0),
         ],
 
-        // Chart Area
+        // Chart Area wrapped in RepaintBoundary for isolated 60fps painting
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Dynamic Y-Axis Labels
               Padding(
                 padding: const EdgeInsets.only(right: 10.0, bottom: 4.0),
                 child: Column(
@@ -161,26 +213,34 @@ class SplineChartWidget extends StatelessWidget {
                 ),
               ),
 
-              // Canvas with Dual Splines + Dynamic Peak Marker
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return CustomPaint(
-                      size: Size(constraints.maxWidth, constraints.maxHeight),
-                      painter: _SplineChartPainter(
-                        primaryColor: primaryColor,
-                        secondaryColor: secondaryColor,
-                        curve1: curve1,
-                        curve2: curve2,
-                        peakPoint: peakPoint,
-                        peakValue: effectivePeakText,
-                        gridColor: appTheme.border.withValues(alpha: 0.45),
-                        pillBg: appTheme.surfaceHigh,
-                        pillBorder: appTheme.border,
-                        pillTextColor: appTheme.text,
-                      ),
-                    );
-                  },
+                child: RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: _drawCurve,
+                    builder: (context, _) {
+                      final progress = reduced ? 1.0 : _drawCurve.value;
+                      return LayoutBuilder(
+                        builder: (context, constraints) {
+                          return CustomPaint(
+                            size: Size(constraints.maxWidth, constraints.maxHeight),
+                            painter: _SplineChartPainter(
+                              primaryColor: widget.primaryColor,
+                              secondaryColor: widget.secondaryColor,
+                              curve1: curve1,
+                              curve2: curve2,
+                              peakPoint: peakPoint,
+                              peakValue: effectivePeakText,
+                              gridColor: appTheme.border.withValues(alpha: 0.45),
+                              pillBg: appTheme.surfaceHigh,
+                              pillBorder: appTheme.border,
+                              pillTextColor: appTheme.text,
+                              drawProgress: progress,
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
@@ -189,12 +249,11 @@ class SplineChartWidget extends StatelessWidget {
 
         const SizedBox(height: 6.0),
 
-        // Chronological X-Axis Labels (no spurious "0" prefix)
         Padding(
           padding: const EdgeInsets.only(left: 34.0),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: xLabels
+            children: widget.xLabels
                 .map((lbl) => _axisText(lbl, appTheme.mutedText))
                 .toList(),
           ),
@@ -262,6 +321,7 @@ class _SplineChartPainter extends CustomPainter {
   final Color pillBg;
   final Color pillBorder;
   final Color pillTextColor;
+  final double drawProgress;
 
   _SplineChartPainter({
     required this.primaryColor,
@@ -274,14 +334,15 @@ class _SplineChartPainter extends CustomPainter {
     required this.pillBg,
     required this.pillBorder,
     required this.pillTextColor,
+    this.drawProgress = 1.0,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
+    final p = drawProgress.clamp(0.0, 1.0);
 
-    // Horizontal reference grid lines
     final gridPaint = Paint()
       ..color = gridColor
       ..strokeWidth = 1.0;
@@ -291,7 +352,6 @@ class _SplineChartPainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(w, y), gridPaint);
     }
 
-    // Secondary Benchmark Curve
     _drawSmoothSpline(
       canvas: canvas,
       size: size,
@@ -299,9 +359,9 @@ class _SplineChartPainter extends CustomPainter {
       color: secondaryColor,
       strokeWidth: 2.0,
       glowAlpha: 0.18,
+      progress: p,
     );
 
-    // Primary Curve + Soft Gradient Area Under Curve
     _drawSmoothSpline(
       canvas: canvas,
       size: size,
@@ -310,17 +370,19 @@ class _SplineChartPainter extends CustomPainter {
       strokeWidth: 2.6,
       glowAlpha: 0.42,
       fillArea: true,
+      progress: p,
     );
 
-    // Dynamic Peak Coordinate
+    if (p < 0.72) return;
+    final markerAlpha = ((p - 0.72) / 0.28).clamp(0.0, 1.0);
+
     final double peakX = (w * peakPoint.dx)
         .clamp(24.0, math.max(24.0, w - 24.0))
         .toDouble();
     final double peakY = (h * (1.0 - peakPoint.dy.clamp(0.18, 0.94))).toDouble();
 
-    // Vertical dashed dropped guideline
     final dashPaint = Paint()
-      ..color = primaryColor.withValues(alpha: 0.45)
+      ..color = primaryColor.withValues(alpha: 0.45 * markerAlpha)
       ..strokeWidth = 1.2;
 
     double startY = peakY;
@@ -333,31 +395,29 @@ class _SplineChartPainter extends CustomPainter {
       startY += 8.0;
     }
 
-    // Glowing Dot on peak
     final dotAuraPaint = Paint()
-      ..color = primaryColor.withValues(alpha: 0.35)
+      ..color = primaryColor.withValues(alpha: 0.35 * markerAlpha)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-    canvas.drawCircle(Offset(peakX, peakY), 8.0, dotAuraPaint);
+    canvas.drawCircle(Offset(peakX, peakY), 8.0 * markerAlpha, dotAuraPaint);
 
     final dotPaint = Paint()
-      ..color = primaryColor
+      ..color = primaryColor.withValues(alpha: markerAlpha)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(Offset(peakX, peakY), 4.0, dotPaint);
 
     final dotBorderPaint = Paint()
-      ..color = pillBg
+      ..color = pillBg.withValues(alpha: markerAlpha)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
     canvas.drawCircle(Offset(peakX, peakY), 4.0, dotBorderPaint);
 
-    // Floating Pill Tooltip above/near peak without clipping top edge
     final double pillCenterY = peakY > 30.0 ? peakY - 18.0 : peakY + 20.0;
     final textSpan = TextSpan(
       text: peakValue,
       style: GoogleFonts.inter(
         fontSize: 10.5,
         fontWeight: FontWeight.w700,
-        color: pillTextColor,
+        color: pillTextColor.withValues(alpha: markerAlpha),
       ),
     );
     final textPainter = TextPainter(
@@ -378,13 +438,13 @@ class _SplineChartPainter extends CustomPainter {
     canvas.drawRRect(
       pillRect,
       Paint()
-        ..color = pillBg
+        ..color = pillBg.withValues(alpha: markerAlpha)
         ..style = PaintingStyle.fill,
     );
     canvas.drawRRect(
       pillRect,
       Paint()
-        ..color = pillBorder
+        ..color = pillBorder.withValues(alpha: markerAlpha)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );
@@ -406,26 +466,40 @@ class _SplineChartPainter extends CustomPainter {
     required double strokeWidth,
     required double glowAlpha,
     bool fillArea = false,
+    double progress = 1.0,
   }) {
-    if (points.length < 2) return;
+    if (points.length < 2 || progress <= 0.0) return;
     final w = size.width;
     final h = size.height;
 
-    final path = Path();
+    final fullPath = Path();
     final realPoints = points
         .map((p) => Offset(p.dx * w, h * (1.0 - p.dy.clamp(0.05, 0.95))))
         .toList();
 
-    path.moveTo(realPoints.first.dx, realPoints.first.dy);
+    fullPath.moveTo(realPoints.first.dx, realPoints.first.dy);
     for (int i = 0; i < realPoints.length - 1; i++) {
       final p0 = realPoints[i];
       final p1 = realPoints[i + 1];
       final ctrlX = (p0.dx + p1.dx) / 2;
-      path.cubicTo(ctrlX, p0.dy, ctrlX, p1.dy, p1.dx, p1.dy);
+      fullPath.cubicTo(ctrlX, p0.dy, ctrlX, p1.dy, p1.dx, p1.dy);
+    }
+
+    // Extract partial spline path for smooth draw-in effect
+    final Path drawnPath;
+    if (progress >= 0.999) {
+      drawnPath = fullPath;
+    } else {
+      drawnPath = Path();
+      for (final metric in fullPath.computeMetrics()) {
+        drawnPath.addPath(metric.extractPath(0.0, metric.length * progress), Offset.zero);
+      }
     }
 
     if (fillArea) {
-      final areaPath = Path.from(path)
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, w * progress, h));
+      final areaPath = Path.from(fullPath)
         ..lineTo(realPoints.last.dx, h)
         ..lineTo(realPoints.first.dx, h)
         ..close();
@@ -439,6 +513,7 @@ class _SplineChartPainter extends CustomPainter {
           ],
         ).createShader(Rect.fromLTWH(0, 0, w, h));
       canvas.drawPath(areaPath, areaPaint);
+      canvas.restore();
     }
 
     final glowPaint = Paint()
@@ -446,7 +521,7 @@ class _SplineChartPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth * 2.5
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0);
-    canvas.drawPath(path, glowPaint);
+    canvas.drawPath(drawnPath, glowPaint);
 
     final strokePaint = Paint()
       ..color = color
@@ -454,7 +529,7 @@ class _SplineChartPainter extends CustomPainter {
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(path, strokePaint);
+    canvas.drawPath(drawnPath, strokePaint);
   }
 
   @override
@@ -464,5 +539,6 @@ class _SplineChartPainter extends CustomPainter {
       oldDelegate.peakValue != peakValue ||
       oldDelegate.curve1 != curve1 ||
       oldDelegate.curve2 != curve2 ||
-      oldDelegate.pillBg != pillBg;
+      oldDelegate.pillBg != pillBg ||
+      oldDelegate.drawProgress != drawProgress;
 }

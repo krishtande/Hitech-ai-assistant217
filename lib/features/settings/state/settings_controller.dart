@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider_provider.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
+import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/desktop/desktop_service.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
@@ -25,6 +26,11 @@ class SettingsController extends StateNotifier<SettingsState> {
   static const String _kKeyPersona = 'hitech_settings_persona';
   static const String _kKeySimulateError = 'hitech_settings_simulate_error';
   static const String _kKeyAutoLock = 'hitech_settings_auto_lock';
+  static const String _kKeyAutoLockSeconds = 'hitech_settings_auto_lock_seconds';
+  static const String _kKeyBiometricUnlock = 'hitech_settings_biometric_unlock';
+  static const String _kKeyAppLockEnabled = 'hitech_settings_app_lock_enabled';
+  static const String _kKeyOnboardingSeen = 'hitech_onboarding_seen_v1';
+  static const String _kKeyReduceMotion = 'hitech_reduce_motion_v1';
   static const String _kKeyCloseToTray = 'hitech_settings_close_to_tray';
   static const String _kKeyLaunchAtStartup = 'hitech_settings_launch_at_startup';
   static const String _kKeyHotkey = 'hitech_settings_hotkey';
@@ -46,20 +52,29 @@ class SettingsController extends StateNotifier<SettingsState> {
   final ConversationRepository _repo;
 
   SettingsController(this._ref, this._repo)
-      : super(SettingsState(backendUrl: AppBackendConfig.defaultBackendUrl)) {
+      : super(SettingsState(
+          language: 'auto',
+          backendUrl: AppBackendConfig.defaultBackendUrl,
+        )) {
     _load();
   }
 
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final language = prefs.getString(_kKeyLanguage) ?? 'en';
+      final language = prefs.getString(_kKeyLanguage) ?? 'auto';
       final accent = prefs.getDouble(_kKeyAccent) ?? 1.0;
       final voice = prefs.getString(_kKeyVoice) ?? 'Aura';
       final speechRate = prefs.getDouble(_kKeySpeechRate) ?? 1.0;
       final persona = prefs.getString(_kKeyPersona) ?? 'Executive Advisor';
       final simulateError = prefs.getBool(_kKeySimulateError) ?? false;
-      final autoLock = prefs.getInt(_kKeyAutoLock) ?? 2;
+      final legacyAutoLockMin = prefs.getInt(_kKeyAutoLock) ?? 1;
+      final autoLockSec = prefs.getInt(_kKeyAutoLockSeconds) ?? (legacyAutoLockMin * 60);
+      final autoLockMin = autoLockSec == 0 ? 0 : (autoLockSec / 60).ceil();
+      final biometricUnlock = prefs.getBool(_kKeyBiometricUnlock) ?? true;
+      final appLockEnabled = prefs.getBool(_kKeyAppLockEnabled) ?? false;
+      final hasSeenOnboarding = prefs.getBool(_kKeyOnboardingSeen) ?? false;
+      final reduceMotion = prefs.getBool(_kKeyReduceMotion) ?? false;
       final closeToTray = prefs.getBool(_kKeyCloseToTray) ?? false;
       final launchStartup = prefs.getBool(_kKeyLaunchAtStartup) ?? false;
       final hotkey = prefs.getString(_kKeyHotkey) ?? 'Control + Space';
@@ -91,9 +106,14 @@ class SettingsController extends StateNotifier<SettingsState> {
         mockAi.forceError = simulateError;
       } catch (_) {}
 
-      // Sync vault auto lock
+      // Sync vault auto lock, biometrics & reduce motion
       try {
-        _ref.read(vaultControllerProvider.notifier).setAutoLockMinutes(autoLock);
+        final vaultNotifier = _ref.read(vaultControllerProvider.notifier);
+        vaultNotifier.setAutoLockSeconds(autoLockSec);
+        vaultNotifier.setBiometricsEnabled(biometricUnlock);
+      } catch (_) {}
+      try {
+        _ref.read(reduceMotionProvider.notifier).state = reduceMotion;
       } catch (_) {}
 
       state = state.copyWith(
@@ -103,7 +123,13 @@ class SettingsController extends StateNotifier<SettingsState> {
         speechRate: speechRate,
         selectedPersona: persona,
         simulateAiError: simulateError,
-        autoLockMinutes: autoLock,
+        autoLockMinutes: autoLockMin,
+        autoLockSeconds: autoLockSec,
+        biometricUnlockEnabled: biometricUnlock,
+        appLockEnabled: appLockEnabled,
+        hasSeenOnboarding: hasSeenOnboarding,
+        reduceMotion: reduceMotion,
+        isLoaded: true,
         closeToTray: closeToTray,
         launchAtStartup: launchStartup,
         quickAskHotkey: hotkey,
@@ -120,7 +146,11 @@ class SettingsController extends StateNotifier<SettingsState> {
         enableUniversalCapture: enableUniversalCapture,
         enableScreenAwareHelp: enableScreenAwareHelp,
       );
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(isLoaded: true);
+      }
+    }
   }
 
   Future<void> setLanguage(String lang) async {
@@ -176,13 +206,83 @@ class SettingsController extends StateNotifier<SettingsState> {
   }
 
   Future<void> setAutoLockMinutes(int minutes) async {
-    state = state.copyWith(autoLockMinutes: minutes);
+    final seconds = minutes <= 0 ? 0 : minutes * 60;
+    state = state.copyWith(
+      autoLockMinutes: minutes,
+      autoLockSeconds: seconds,
+    );
     try {
-      _ref.read(vaultControllerProvider.notifier).setAutoLockMinutes(minutes);
+      _ref.read(vaultControllerProvider.notifier).setAutoLockSeconds(seconds);
     } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_kKeyAutoLock, minutes);
+      await prefs.setInt(_kKeyAutoLockSeconds, seconds);
+    } catch (_) {}
+  }
+
+  /// Sets unified Vault & App auto-lock timeout in seconds:
+  /// `0` = Immediately, `30` = 30 sec, `60` = 1 min, `300` = 5 min.
+  Future<void> setAutoLockSeconds(int seconds) async {
+    final safeSeconds = seconds < 0 ? 0 : seconds;
+    final minutes = safeSeconds == 0 ? 0 : (safeSeconds / 60).ceil();
+    state = state.copyWith(
+      autoLockSeconds: safeSeconds,
+      autoLockMinutes: minutes,
+    );
+    try {
+      _ref.read(vaultControllerProvider.notifier).setAutoLockSeconds(safeSeconds);
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kKeyAutoLockSeconds, safeSeconds);
+      await prefs.setInt(_kKeyAutoLock, minutes);
+    } catch (_) {}
+  }
+
+  Future<void> toggleBiometricUnlock(bool value) async {
+    state = state.copyWith(biometricUnlockEnabled: value);
+    try {
+      _ref.read(vaultControllerProvider.notifier).setBiometricsEnabled(value);
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyBiometricUnlock, value);
+    } catch (_) {}
+  }
+
+  Future<void> toggleAppLockEnabled(bool value) async {
+    state = state.copyWith(appLockEnabled: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyAppLockEnabled, value);
+    } catch (_) {}
+  }
+
+  Future<void> completeOnboarding() async {
+    state = state.copyWith(hasSeenOnboarding: true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyOnboardingSeen, true);
+    } catch (_) {}
+  }
+
+  Future<void> resetOnboarding() async {
+    state = state.copyWith(hasSeenOnboarding: false);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyOnboardingSeen, false);
+    } catch (_) {}
+  }
+
+  Future<void> toggleReduceMotion(bool value) async {
+    state = state.copyWith(reduceMotion: value);
+    try {
+      _ref.read(reduceMotionProvider.notifier).state = value;
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyReduceMotion, value);
     } catch (_) {}
   }
 

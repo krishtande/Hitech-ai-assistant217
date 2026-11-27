@@ -18,6 +18,7 @@ import 'package:hitech/core/ai/providers/gemini_ai_provider.dart';
 import 'package:hitech/core/ai/providers/pollinations_text_ai_provider.dart';
 import 'package:hitech/core/ai/proxy_ai_provider.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
+import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/models/chat_message.dart';
@@ -33,16 +34,17 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
   final String geminiApiKey;
   final MockAiProvider mockAi;
   final PollinationsTextAiProvider _pollinationsAi;
+  final String Function()? languageCodeProvider;
 
   SmartSovereignFallbackAiProvider({
     required this.geminiApiKey,
     required this.mockAi,
     PollinationsTextAiProvider? pollinationsAi,
+    this.languageCodeProvider,
   }) : _pollinationsAi = pollinationsAi ?? PollinationsTextAiProvider();
 
   bool _isLocalAppCommand(String text) {
     final lower = text.trim().toLowerCase();
-    if (lower.contains('=== attached document context ===')) return true;
     const cmds = [
       '/help',
       '/command',
@@ -71,12 +73,25 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
       return;
     }
 
+    final settingLang = languageCodeProvider?.call() ?? 'auto';
+    final hasLangRule = persona != null && persona.contains('LANGUAGE RULE:');
+    final langInstruction = hasLangRule
+        ? ''
+        : LanguageService.buildLanguageInstruction(
+            settingCode: settingLang,
+            latestUserInput: lastUserText,
+          );
+    final basePersona = (persona != null && persona.isNotEmpty) ? persona : 'Executive Advisor';
+    final effectivePersona =
+        langInstruction.isEmpty ? basePersona : '$basePersona\n$langInstruction';
+
     final key = geminiApiKey.trim();
     if (key.isNotEmpty) {
       final gemini = GeminiAiProvider(apiKey: key);
       bool anyChunk = false;
       try {
-        await for (final chunk in gemini.streamReply(history, persona: persona)) {
+        await for (final chunk
+            in gemini.streamReply(history, persona: effectivePersona)) {
           anyChunk = true;
           yield chunk;
         }
@@ -93,7 +108,7 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
     bool yieldedLive = false;
     try {
       await for (final chunk
-          in _pollinationsAi.streamReply(history, persona: persona)) {
+          in _pollinationsAi.streamReply(history, persona: effectivePersona)) {
         yieldedLive = true;
         yield chunk;
       }
@@ -133,15 +148,16 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
       ? geminiKey
       : kEnvGeminiKey;
 
-  // Instant direct route to Google Gemini if key is configured and brain is gemini
-  if (effectiveGeminiKey.isNotEmpty && (aiBrain == 'gemini' || aiBrain.isEmpty)) {
-    return GeminiAiProvider(apiKey: effectiveGeminiKey);
-  }
-
   final fallback = SmartSovereignFallbackAiProvider(
     geminiApiKey: effectiveGeminiKey,
     mockAi: mockAi,
+    languageCodeProvider: () => ref.read(settingsControllerProvider).language,
   );
+
+  // Use resilient SmartSovereignFallback (Gemini -> Pollinations -> BM25/Local) directly when Gemini key is set
+  if (effectiveGeminiKey.isNotEmpty && (aiBrain == 'gemini' || aiBrain.isEmpty)) {
+    return fallback;
+  }
 
   return ProxyAiProvider(
     baseUrl: backendUrl,
@@ -156,5 +172,8 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
 /// Dedicated provider for the MockAiProvider for testing and error diagnostics.
 final mockAiProvider = Provider<MockAiProvider>((ref) {
   final memoryService = ref.watch(memoryServiceProvider);
-  return MockAiProvider(memoryService: memoryService);
+  return MockAiProvider(
+    memoryService: memoryService,
+    languageCodeProvider: () => ref.read(settingsControllerProvider).language,
+  );
 });

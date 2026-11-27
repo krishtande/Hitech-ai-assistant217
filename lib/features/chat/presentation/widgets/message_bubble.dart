@@ -13,6 +13,7 @@ import 'package:hitech/features/chat/presentation/widgets/thinking_indicator.dar
 import 'package:hitech/features/chat/state/chat_controller.dart';
 import 'package:hitech/features/documents/presentation/widgets/citation_excerpt_sheet.dart';
 import 'package:hitech/features/shell/presentation/widgets/shortcuts_cheat_sheet_dialog.dart';
+import 'package:hitech/features/voice/services/voice_service.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 
@@ -340,6 +341,18 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                             padding: const EdgeInsets.only(top: AppSpacing.xs),
                             child: _ActionsRow(
                               isUser: false,
+                              isSpeaking: ref.watch(
+                                voiceServiceProvider.select((s) => s.isSpeaking),
+                              ),
+                              onSpeakToggle: () {
+                                final voiceCtrl = ref.read(voiceServiceProvider.notifier);
+                                final speaking = ref.read(voiceServiceProvider).isSpeaking;
+                                if (speaking) {
+                                  voiceCtrl.stopSpeaking();
+                                } else {
+                                  voiceCtrl.speak(widget.message.text);
+                                }
+                              },
                               onCopy: widget.onCopy,
                               onRegenerate: widget.onRegenerate,
                               onDelete: widget.onDelete,
@@ -767,12 +780,16 @@ class _HAvatar extends StatelessWidget {
 
 class _ActionsRow extends StatelessWidget {
   final bool isUser;
+  final bool isSpeaking;
+  final VoidCallback? onSpeakToggle;
   final VoidCallback? onCopy;
   final VoidCallback? onRegenerate;
   final VoidCallback? onDelete;
 
   const _ActionsRow({
     required this.isUser,
+    this.isSpeaking = false,
+    this.onSpeakToggle,
     this.onCopy,
     this.onRegenerate,
     this.onDelete,
@@ -787,6 +804,13 @@ class _ActionsRow extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (!isUser && onSpeakToggle != null)
+          _ActionIcon(
+            icon: isSpeaking ? Icons.stop_circle_rounded : Icons.volume_up_outlined,
+            tooltip: isSpeaking ? 'Stop Speaking' : 'Read Aloud',
+            color: isSpeaking ? Colors.redAccent : iconColor,
+            onTap: onSpeakToggle,
+          ),
         _ActionIcon(
           icon: Icons.copy_rounded,
           tooltip: 'Copy',

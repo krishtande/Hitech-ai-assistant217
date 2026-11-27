@@ -11,7 +11,7 @@ enum AiProviderType {
       case AiProviderType.mock:
         return 'Mock Engine (Offline)';
       case AiProviderType.gemini:
-        return 'Google Gemini (1.5 Pro / Flash)';
+        return 'Google Gemini (2.5 / 2.0 Flash)';
       case AiProviderType.claude:
         return 'Anthropic Claude (3.5 Sonnet)';
       case AiProviderType.openai:
@@ -26,7 +26,7 @@ enum AiProviderType {
       case AiProviderType.mock:
         return 'mock-executive-v1';
       case AiProviderType.gemini:
-        return 'gemini-1.5-pro';
+        return 'gemini-2.5-flash';
       case AiProviderType.claude:
         return 'claude-3-5-sonnet-20241022';
       case AiProviderType.openai:

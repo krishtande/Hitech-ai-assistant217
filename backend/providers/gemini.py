@@ -267,16 +267,25 @@ class GeminiProvider(LlmProvider):
             max_output_tokens=self.settings.MAX_OUTPUT_TOKENS,
         )
 
-        # Retry parameters for handling free-tier 429 quota exhaustion
+        candidate_models = []
+        if self.settings.CHAT_MODEL and "1.5" not in self.settings.CHAT_MODEL:
+            candidate_models.append(self.settings.CHAT_MODEL)
+        for m in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"):
+            if m not in candidate_models:
+                candidate_models.append(m)
+
+        # Retry parameters for handling free-tier 429 quota exhaustion & retired model fallback
         max_retries = 3
         base_delay = 1.5
+        model_idx = 0
 
         for attempt in range(max_retries):
+            active_model = candidate_models[min(model_idx, len(candidate_models) - 1)]
             try:
                 # Wrap synchronous generator execution in an async executor
-                def _call_stream():
+                def _call_stream(selected_model=active_model):
                     return self.client.models.generate_content_stream(
-                        model=self.settings.CHAT_MODEL,
+                        model=selected_model,
                         contents=contents,
                         config=config,
                     )
@@ -316,6 +325,12 @@ class GeminiProvider(LlmProvider):
                         continue
                     else:
                         raise LlmRateLimitError("HiTech is resting, try again in a minute")
+
+                # Check for retired/missing model on v1beta -> switch to next fallback model
+                if status_code == 404 or "not found" in error_msg.lower() or "not supported" in error_msg.lower():
+                    if model_idx + 1 < len(candidate_models):
+                        model_idx += 1
+                        continue
 
                 logger.error(f"[GeminiProvider] Google API Error ({status_code}): {error_msg}")
                 try:

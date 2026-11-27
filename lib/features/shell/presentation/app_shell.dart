@@ -2,6 +2,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hitech/core/constants/motion_helper.dart';
+import 'package:hitech/core/network/offline_banner.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/presentation/widgets/notifications_panel.dart';
 import 'package:hitech/features/briefing/state/notifications_controller.dart';
@@ -49,6 +51,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   final List<NavItemInfo> _navItems = const [
     NavItemInfo(label: 'Dashboard', route: '/briefing', icon: Icons.grid_view_rounded),
     NavItemInfo(label: 'AI Chat', route: '/chat', icon: Icons.chat_bubble_outline_rounded),
+    NavItemInfo(label: 'Documents', route: '/documents', icon: Icons.folder_copy_outlined),
     NavItemInfo(label: 'Forex Calendar', route: '/forex-calendar', icon: Icons.show_chart_rounded),
     NavItemInfo(label: 'Vault', route: '/vault', icon: Icons.account_balance_wallet_outlined),
     NavItemInfo(label: 'Image Studio', route: '/image-studio', icon: Icons.auto_awesome_rounded),
@@ -72,6 +75,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final currentPath = widget.state?.uri.path ?? '/briefing';
     final selectedIndex = _getSelectedIndex(currentPath);
     final unreadCount = ref.watch(unreadNotificationsCountProvider);
+    final reduced = MotionHelper.isReduced(context, ref);
 
     final orbPrimary = appTheme.orbColors.isNotEmpty ? appTheme.orbColors.first : appTheme.primary;
     final orbSecondary = appTheme.orbColors.length > 1 ? appTheme.orbColors[1] : appTheme.secondary;
@@ -80,44 +84,50 @@ class _AppShellState extends ConsumerState<AppShell> {
       backgroundColor: appTheme.bg,
       body: Stack(
         children: [
-          // 1. Dynamic Theme Ambient Radial Glow
-          Positioned(
-            top: size.height * 0.08,
-            left: size.width * 0.32,
-            child: Container(
-              width: 580,
-              height: 580,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    orbPrimary.withValues(alpha: appTheme.isDark ? 0.18 : 0.12),
-                    orbSecondary.withValues(alpha: 0.05),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.5, 1.0],
+          // 1. Dynamic Theme Ambient Radial Glow (disabled on Reduce Motion for low-end savings)
+          if (!reduced) ...[
+            Positioned(
+              top: size.height * 0.08,
+              left: size.width * 0.32,
+              child: RepaintBoundary(
+                child: Container(
+                  width: 580,
+                  height: 580,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        orbPrimary.withValues(alpha: appTheme.isDark ? 0.18 : 0.12),
+                        orbSecondary.withValues(alpha: 0.05),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.5, 1.0],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            bottom: -60,
-            right: size.width * 0.08,
-            child: Container(
-              width: 420,
-              height: 420,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    orbSecondary.withValues(alpha: appTheme.isDark ? 0.14 : 0.08),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.75],
+            Positioned(
+              bottom: -60,
+              right: size.width * 0.08,
+              child: RepaintBoundary(
+                child: Container(
+                  width: 420,
+                  height: 420,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        orbSecondary.withValues(alpha: appTheme.isDark ? 0.14 : 0.08),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.75],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
 
           // 2. Main Page Layout (Responsive Mobile Bottom Bar vs Desktop Sidebar)
           SafeArea(
@@ -126,6 +136,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     padding: const EdgeInsets.fromLTRB(8.0, 8.0, 8.0, 6.0),
                     child: Column(
                       children: [
+                        const OfflineStatusBanner(),
                         Expanded(
                           child: widget.child ?? _buildDefaultGlassDashboard(context),
                         ),
@@ -145,7 +156,14 @@ class _AppShellState extends ConsumerState<AppShell> {
 
                         // Website Main Content Canvas
                         Expanded(
-                          child: widget.child ?? _buildDefaultGlassDashboard(context),
+                          child: Column(
+                            children: [
+                              const OfflineStatusBanner(),
+                              Expanded(
+                                child: widget.child ?? _buildDefaultGlassDashboard(context),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -166,9 +184,11 @@ class _AppShellState extends ConsumerState<AppShell> {
       height: 60,
       borderRadius: BorderRadius.circular(24),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: _navItems.asMap().entries.map((entry) {
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: _navItems.asMap().entries.map((entry) {
           final index = entry.key;
           final item = entry.value;
           final isSelected = selectedIndex == index;
@@ -201,6 +221,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
           );
         }).toList(),
+        ),
       ),
     );
   }

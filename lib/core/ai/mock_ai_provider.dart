@@ -3,6 +3,10 @@ import 'dart:math';
 import 'package:intl/intl.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/services/local_knowledge_engine.dart';
+import 'package:hitech/core/localization/language_service.dart';
+import 'package:hitech/features/documents/models/document_chunk.dart';
+import 'package:hitech/features/documents/services/document_chunker.dart';
+import 'package:hitech/features/documents/services/local_bm25_ranker.dart';
 import 'package:hitech/features/image_studio/services/image_generator_service.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
@@ -12,13 +16,15 @@ import 'package:hitech/features/memory/services/memory_service.dart';
 /// Features:
 /// - Keyword-varied multi-paragraph responses (code, plan, hello, explain, etc.)
 /// - Memory-aware responses reflecting user preferences
+/// - Dynamic BM25 document Q&A with page/section source grounding
 /// - Word-by-word streaming with 20–40 ms natural delay
 /// - Markdown formatting: **bold**, `inline code`, fenced code blocks, lists
 /// - [forceError] flag for debug Settings toggle
 class MockAiProvider implements AiProvider {
   final MemoryService? memoryService;
+  final String Function()? languageCodeProvider;
 
-  MockAiProvider({this.memoryService});
+  MockAiProvider({this.memoryService, this.languageCodeProvider});
 
   /// When true, the next [streamReply] call will throw [AiProviderException].
   /// Toggle this from Settings > Debug > Simulate AI Error.
@@ -148,8 +154,8 @@ class MockAiProvider implements AiProvider {
 
   Future<String> _selectResponse(String rawInput) async {
     final input = rawInput.toLowerCase();
-    if (input.contains('=== attached document context ===') || input.contains('=== ATTACHED DOCUMENT CONTEXT ===')) {
-      return _handleDocumentQuery(input);
+    if (input.contains('=== attached document context ===')) {
+      return _handleDocumentQuery(rawInput);
     }
     if (_matches(input, [
       '/help',
@@ -538,71 +544,222 @@ class MockAiProvider implements AiProvider {
   }
 
   String _generateDynamicTopicResponse(String input) {
-    return LocalKnowledgeEngine.synthesizeDynamicAnswer(input);
+    final lang = LanguageService.resolveEffectiveLanguage(
+      settingCode: languageCodeProvider?.call() ?? 'auto',
+      input: input,
+    );
+    final base = LocalKnowledgeEngine.synthesizeDynamicAnswer(input);
+    if (lang == DetectedLanguage.hindi) {
+      return '### नमस्ते — HiTech सहायक\n\n'
+          'मैंने आपका प्रश्न हिन्दी में समझ लिया है। ऑफ़लाइन मोड में मुख्य विवरण नीचे है (पूरे लाइव AI उत्तर के लिए इंटरनेट कनेक्शन या Gemini API कुंजी का उपयोग करें):\n\n$base';
+    }
+    if (lang == DetectedLanguage.hinglish) {
+      return '### Haan Bilkul — HiTech Assistant\n\n'
+          'Maine aapka sawaal Hinglish mein samajh liya hai. Yahan key details hain:\n\n$base';
+    }
+    return base;
   }
 
   bool _matches(String input, List<String> keywords) =>
       keywords.any((k) => input.contains(k));
 
-  String _handleDocumentQuery(String input) {
-    final queryMatch = RegExp(r'User Query:\s*(.*)', dotAll: true).firstMatch(input);
-    final userQuery = (queryMatch?.group(1) ?? input).toLowerCase();
+  String _handleDocumentQuery(String rawInput) {
+    final docName = RegExp(r'Document Name:\s*"([^"]+)"')
+            .firstMatch(rawInput)
+            ?.group(1) ??
+        'Attached Document';
+    final queryMatch =
+        RegExp(r'User Query:\s*(.*)$', dotAll: true).firstMatch(rawInput);
+    final userQuery = (queryMatch?.group(1) ?? rawInput).trim();
+    final lowerQuery = userQuery.toLowerCase();
 
-    // Check if query is unanswerable from the document
-    if (userQuery.contains('weather') ||
-        userQuery.contains('mars') ||
-        userQuery.contains('alien') ||
-        userQuery.contains('president') ||
-        userQuery.contains('aircraft') ||
-        userQuery.contains('brazil') ||
-        userQuery.contains('football')) {
-      return 'The attached document does not contain this information. As instructed, I provide answers strictly grounded in your verified documents rather than extrapolating.';
+    final chunks = _parseDocumentChunks(rawInput);
+    final effectiveLang = LanguageService.resolveEffectiveLanguage(
+      settingCode: languageCodeProvider?.call() ?? 'auto',
+      input: userQuery,
+    );
+
+    if (chunks.isEmpty) {
+      return 'The attached document does not contain this information.';
     }
 
-    if (userQuery.contains('summarize') || userQuery.contains('summary')) {
-      return '''### 📄 Executive Document Summary & Synthesis
-
-Based on your verified attached document, here is the synthesized executive briefing:
-
-1. **Strategic Allocation**: Authorizes key capital deployment distributed across high-grade sovereign reserves and credit facilities [Page 1].
-2. **Covenants & Governance**: Strict 3.8x minimum interest coverage ratio with dual-key authorization required for distributions exceeding \$5M [Page 2].
-3. **Execution Timeline**: Target settlement milestone established for mid-November with real-time T+0 settlement architecture [Page 3].
-
-*All facts and parameters verified against on-device source text.*''';
+    if (lowerQuery.contains('summarize') ||
+        lowerQuery.contains('summary') ||
+        lowerQuery.contains('overview') ||
+        lowerQuery.contains('सार') ||
+        lowerQuery.contains('सारांश')) {
+      final buf = StringBuffer()
+        ..writeln('### 📄 Executive Document Summary — $docName')
+        ..writeln()
+        ..writeln('Key takeaways grounded directly in **$docName**:')
+        ..writeln();
+      for (final chunk in chunks.take(4)) {
+        final snippet = chunk.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        final trimmed =
+            snippet.length > 210 ? '${snippet.substring(0, 210)}...' : snippet;
+        buf.writeln(
+            '- $trimmed **Source: ${chunk.sourceLabel}** [Page ${chunk.pageNumber}]');
+      }
+      buf.writeln();
+      buf.write(
+          '*All facts cited directly from uploaded document sections.*');
+      return buf.toString();
     }
 
-    if (userQuery.contains('action') || userQuery.contains('deliverable') || userQuery.contains('task')) {
-      return '''### 🎯 Extracted Action Items & Deliverables
-
-From the attached document, the following critical deliverables have been extracted:
-
-- [ ] **Authorize Q3 Allocation**: Sign off on \$45M liquidity distribution across sovereign treasuries [Page 1].
-- [ ] **Compliance Audit**: Verify that interest coverage ratio maintains the 3.8x required threshold [Page 2].
-- [ ] **Dual-Key Sign-off**: Coordinate dual-key approvals for any draw exceeding \$5M [Page 2].
-- [ ] **Settlement Migration**: Prepare infrastructure for T+0 settlement close on November 15 [Page 3].''';
+    if (lowerQuery.contains('action') ||
+        lowerQuery.contains('deliverable') ||
+        lowerQuery.contains('task') ||
+        lowerQuery.contains('कार्य')) {
+      const ranker = LocalBm25Ranker();
+      final ranked = ranker.rank(chunks: chunks, query: userQuery, topK: 4);
+      final selected = ranked.isNotEmpty ? ranked.map((r) => r.chunk) : chunks.take(4);
+      final buf = StringBuffer()
+        ..writeln('### 🎯 Extracted Action Items — $docName')
+        ..writeln();
+      for (final chunk in selected) {
+        final snippet = chunk.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        final trimmed =
+            snippet.length > 180 ? '${snippet.substring(0, 180)}...' : snippet;
+        buf.writeln(
+            '- [ ] $trimmed **Source: ${chunk.sourceLabel}** [Page ${chunk.pageNumber}]');
+      }
+      return buf.toString();
     }
 
-    if (userQuery.contains('flashcard')) {
-      return '''### 🃏 Executive Flashcards
-
-**Card 1**: What is the minimum interest coverage ratio?
-> **Answer**: 3.8x minimum interest coverage ratio [Page 2].
-
-**Card 2**: What is the threshold requiring dual-key authorization?
-> **Answer**: Any liquidity draw exceeding \$5,000,000 [Page 2].
-
-**Card 3**: What is the target settlement delivery date?
-> **Answer**: November 15, 2026 [Page 3].''';
+    if (lowerQuery.contains('flashcard')) {
+      final buf = StringBuffer()
+        ..writeln('### 🃏 Executive Flashcards — $docName')
+        ..writeln();
+      int idx = 1;
+      for (final chunk in chunks.take(3)) {
+        final snippet = chunk.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        final trimmed =
+            snippet.length > 160 ? '${snippet.substring(0, 160)}...' : snippet;
+        buf.writeln('**Card $idx** (*Source: ${chunk.sourceLabel}*) [Page ${chunk.pageNumber}]');
+        buf.writeln('> $trimmed\n');
+        idx++;
+      }
+      return buf.toString();
     }
 
-    // Default grounded query answer
-    return '''Based on your attached document:
+    // Specific Q&A: verify genuine lexical match against document chunks
+    const stopWords = <String>{
+      'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+      'what', 'which', 'who', 'whom', 'when', 'where', 'why', 'how', 'tell',
+      'me', 'about', 'in', 'on', 'at', 'by', 'for', 'from', 'of', 'to',
+      'with', 'and', 'or', 'do', 'does', 'did', 'can', 'could', 'would',
+      'should', 'document', 'file', 'page', 'section', 'according', 'please',
+      'kya', 'hai', 'hain', 'batao', 'mein', 'ka', 'ki', 'ke', 'se',
+      'क्या', 'है', 'हैं', 'बताओ', 'में', 'का', 'की', 'के', 'से', 'को',
+    };
 
-- **Key Parameter**: The document establishes a **3.8x interest coverage ratio** and \$45M capital allocation [Page 1, Page 2].
-- **Covenant Structure**: Dual-key sign-off is mandatory for any distribution over \$5M [Page 2].
-- **Timeline**: Target settlement close is scheduled for November 15, 2026 [Page 3].
+    final queryTokens = userQuery
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\s\u0900-\u097F]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((t) => t.length > 1 && !stopWords.contains(t))
+        .toList();
 
-*Source reference: Verified against local on-device document chunks.*''';
+    final docFullLower = chunks.map((c) => c.text.toLowerCase()).join(' ');
+    final matchingTokens = queryTokens.where((t) => docFullLower.contains(t)).toList();
+
+    if (queryTokens.isNotEmpty && matchingTokens.isEmpty) {
+      final prefix = effectiveLang == DetectedLanguage.hindi
+          ? 'यह जानकारी संलग्न दस्तावेज़ में उपलब्ध नहीं है।\n\n'
+          : effectiveLang == DetectedLanguage.hinglish
+              ? 'Is sawaal ki jaankari uploaded document mein nahi mili.\n\n'
+              : '';
+      return '${prefix}The attached document does not contain this information.\n\n'
+          '*Source check: Verified all ${chunks.length} section(s) of "$docName".*';
+    }
+
+    const ranker = LocalBm25Ranker();
+    final ranked = ranker.rank(chunks: chunks, query: userQuery, topK: 3);
+    final relevant = ranked.where((r) => r.score > 0).toList();
+    final picks = relevant.isNotEmpty ? relevant.map((r) => r.chunk).toList() : chunks.take(2).toList();
+
+    final buf = StringBuffer();
+    if (effectiveLang == DetectedLanguage.hindi) {
+      buf.writeln('**"$docName" के आधार पर उत्तर:**\n');
+    } else if (effectiveLang == DetectedLanguage.hinglish) {
+      buf.writeln('**"$docName" ke hisaab se jawab:**\n');
+    } else {
+      buf.writeln('Based strictly on **"$docName"**:\n');
+    }
+
+    for (final c in picks.take(2)) {
+      final clean = c.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      buf.writeln('- $clean **Source: ${c.sourceLabel}** [Page ${c.pageNumber}]');
+    }
+    buf.writeln();
+    buf.write('*Verified strictly from on-device document sections.*');
+    return buf.toString();
+  }
+
+  List<DocumentChunk> _parseDocumentChunks(String rawInput) {
+    final docBlockMatch = RegExp(
+      r'--- (?:Full Document Content|Relevant Document Excerpts[^\n]*) ---\s*(.*?)\s*--- End of (?:Document|Excerpts) ---',
+      dotAll: true,
+    ).firstMatch(rawInput);
+
+    final body = (docBlockMatch?.group(1) ?? rawInput).trim();
+    if (body.isEmpty) return const [];
+
+    final parsed = <DocumentChunk>[];
+    final lines = body.split('\n');
+    int currentPage = 1;
+    String? currentSection;
+    final currentText = StringBuffer();
+
+    void flushChunk() {
+      final txt = currentText.toString().trim();
+      if (txt.isEmpty) return;
+      parsed.add(DocumentChunk(
+        index: parsed.length,
+        pageNumber: currentPage,
+        sectionTitle: currentSection,
+        text: txt,
+        tokenEstimate: txt.split(RegExp(r'\s+')).length,
+      ));
+      currentText.clear();
+    }
+
+    for (final rawLine in lines) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+
+      final tagMatch = RegExp(
+        r'^\[(?:Source:\s*Page\s*(\d+)(?:\s*•\s*([^\]]+))?|Excerpt\s*\d+\s*-\s*Page\s*(\d+)(?:\s*•\s*([^\]\[]+))?)\](?:\s*\[Page\s*\d+\])?:?\s*(.*)$',
+        caseSensitive: false,
+      ).firstMatch(line);
+
+      if (tagMatch != null) {
+        flushChunk();
+        currentPage = int.tryParse(tagMatch.group(1) ?? tagMatch.group(3) ?? '1') ?? 1;
+        currentSection = (tagMatch.group(2) ?? tagMatch.group(4))?.trim();
+        final rest = (tagMatch.group(5) ?? '').trim();
+        if (rest.isNotEmpty) currentText.writeln(rest);
+        continue;
+      }
+
+      final pageLineMatch = RegExp(r'^Page\s+(\d+)\s*:\s*(.*)$', caseSensitive: false).firstMatch(line);
+      if (pageLineMatch != null) {
+        flushChunk();
+        currentPage = int.tryParse(pageLineMatch.group(1) ?? '1') ?? 1;
+        currentSection = null;
+        final rest = (pageLineMatch.group(2) ?? '').trim();
+        if (rest.isNotEmpty) currentText.writeln(rest);
+        continue;
+      }
+
+      currentText.writeln(line);
+    }
+    flushChunk();
+
+    if (parsed.isEmpty) {
+      return const DocumentChunker().chunkText(text: body);
+    }
+    return parsed;
   }
 
   // ---------------------------------------------------------------------------

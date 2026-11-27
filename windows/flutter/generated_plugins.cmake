@@ -5,15 +5,18 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   desktop_drop
   flutter_secure_storage_windows
+  flutter_tts
   hotkey_manager_windows
   local_auth_windows
   screen_retriever
+  speech_to_text_windows
   sqlite3_flutter_libs
   tray_manager
   window_manager
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
+  flutter_local_notifications_windows
   jni
 )
 

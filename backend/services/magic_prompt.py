@@ -202,13 +202,13 @@ def _parse_magic_json(text: str) -> Optional[Dict[str, str]]:
 
 
 async def call_gemini_magic_prompt(raw_prompt: str, style: str) -> Optional[Dict[str, str]]:
-    """Uses Gemini 1.5 Flash to faithfully translate, expand, and format the prompt."""
+    """Uses Gemini 2.5 Flash to faithfully translate, expand, and format the prompt."""
     settings = get_settings()
     api_key = settings.get_sanitized_gemini_key()
     if not api_key:
         return None
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
     system_prompt = _build_magic_system_prompt(style)
 
     body = {

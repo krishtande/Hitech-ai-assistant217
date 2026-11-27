@@ -50,6 +50,12 @@ const List<NavItemData> kNavItems = [
     activeIcon: Icons.show_chart_rounded,
   ),
   NavItemData(
+    label: 'Documents',
+    route: '/documents',
+    icon: Icons.folder_copy_outlined,
+    activeIcon: Icons.folder_copy_rounded,
+  ),
+  NavItemData(
     label: 'Vault',
     route: '/vault',
     icon: Icons.account_balance_wallet_outlined,

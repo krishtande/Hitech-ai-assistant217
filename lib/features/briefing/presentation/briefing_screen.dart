@@ -8,6 +8,7 @@ import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
 import 'package:hitech/features/briefing/presentation/widgets/agenda_timeline.dart';
+import 'package:hitech/features/briefing/presentation/widgets/briefing_export_sheet.dart';
 import 'package:hitech/features/briefing/presentation/widgets/briefing_loading_skeleton.dart';
 import 'package:hitech/features/briefing/presentation/widgets/daily_ai_briefing_card.dart';
 import 'package:hitech/features/briefing/presentation/widgets/executive_summary_card.dart';
@@ -19,8 +20,10 @@ import 'package:hitech/features/briefing/presentation/widgets/pending_tasks_shee
 import 'package:hitech/features/briefing/presentation/widgets/priority_signals_bento_card.dart';
 import 'package:hitech/features/briefing/presentation/widgets/quick_actions_card.dart';
 import 'package:hitech/features/briefing/presentation/widgets/smart_widgets_sheet.dart';
+import 'package:hitech/features/briefing/presentation/widgets/todays_meetings_card.dart';
 import 'package:hitech/features/briefing/state/briefing_controller.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
+import 'package:hitech/features/briefing/state/calendar_meetings_controller.dart';
 import 'package:hitech/features/briefing/state/notifications_controller.dart';
 import 'package:hitech/features/chat/presentation/widgets/quick_ask_dialog.dart';
 import 'package:hitech/features/chat/state/briefing_chat_context.dart';
@@ -30,6 +33,7 @@ import 'package:hitech/shared/widgets/floating_stats_capsule.dart';
 import 'package:hitech/shared/widgets/geometric_clover_logo.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/gold_button.dart';
+import 'package:hitech/shared/widgets/staggered_entrance.dart';
 import 'package:hitech/shared/widgets/wave_sparkline.dart';
 
 /// Flagship Executive Intelligence Bento Dashboard.
@@ -196,20 +200,23 @@ class BriefingScreen extends ConsumerWidget {
                         return Container(
                           key: ValueKey('smart-widget-${cfg.id.name}'),
                           margin: const EdgeInsets.only(bottom: 14.0),
-                          child: _wrapSmartWidgetCard(
-                            context: context,
+                          child: StaggeredEntrance(
                             index: idx,
-                            config: cfg,
-                            appTheme: appTheme,
-                            onHide: () => notifier.toggleWidgetVisibility(cfg.id),
-                            child: _buildWidgetBody(
-                              context,
-                              ref,
-                              cfg.id,
-                              digest,
-                              state,
-                              notifier,
-                              appTheme,
+                            child: _wrapSmartWidgetCard(
+                              context: context,
+                              index: idx,
+                              config: cfg,
+                              appTheme: appTheme,
+                              onHide: () => notifier.toggleWidgetVisibility(cfg.id),
+                              child: _buildWidgetBody(
+                                context,
+                                ref,
+                                cfg.id,
+                                digest,
+                                state,
+                                notifier,
+                                appTheme,
+                              ),
                             ),
                           ),
                         );
@@ -232,7 +239,7 @@ class BriefingScreen extends ConsumerWidget {
     int unreadCount,
     AppThemeExtension appTheme,
   ) {
-    final compact = MediaQuery.of(context).size.width < 680;
+    final compact = MediaQuery.of(context).size.width < 860;
     final badgeFg = appTheme.primary.computeLuminance() > 0.45
         ? const Color(0xFF0A0A0C)
         : Colors.white;
@@ -261,23 +268,52 @@ class BriefingScreen extends ConsumerWidget {
       ],
     );
 
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
+    final actions = Wrap(
+      spacing: 8.0,
+      runSpacing: 8.0,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        _headerPillButton(
+          appTheme: appTheme,
+          icon: Icons.bar_chart_rounded,
+          label: 'Weekly Report',
+          isPrimary: false,
+          onTap: () => context.go('/briefing/weekly'),
+        ),
+        _headerPillButton(
+          appTheme: appTheme,
+          icon: Icons.picture_as_pdf_rounded,
+          label: 'Export',
+          isPrimary: true,
+          onTap: () {
+            final digest = state.digest;
+            if (digest == null) return;
+            final vault = _safeVaultSnapshot(ref, watch: false);
+            final vaultSummary = vault.isUnlocked
+                ? 'Private Vault is unlocked with ${vault.count} confidential items.'
+                : 'Private Vault is encrypted & locked with ${vault.count} items.';
+            BriefingExportSheet.showDaily(
+              context,
+              digest: digest,
+              tasks: state.tasks,
+              meetings: ref.read(calendarMeetingsProvider).meetings,
+              vaultSummary: vaultSummary,
+              pinnedSignalIds: state.pinnedSignalIds,
+            );
+          },
+        ),
         _headerIconButton(
           appTheme: appTheme,
           icon: Icons.search_rounded,
           tooltip: 'Quick Ask AI (Ctrl+Space)',
           onTap: () => QuickAskDialog.show(context),
         ),
-        const SizedBox(width: 8.0),
         _headerIconButton(
           appTheme: appTheme,
           icon: Icons.dashboard_customize_outlined,
           tooltip: 'Customize Smart Widgets',
           onTap: () => SmartWidgetsSheet.show(context),
         ),
-        const SizedBox(width: 8.0),
         _headerIconButton(
           appTheme: appTheme,
           icon: Icons.refresh_rounded,
@@ -285,7 +321,6 @@ class BriefingScreen extends ConsumerWidget {
           isSpinning: state.status == BriefingStatus.refreshing,
           onTap: () => notifier.refreshBriefing(userInitiated: true),
         ),
-        const SizedBox(width: 8.0),
         _headerIconButton(
           appTheme: appTheme,
           icon: Icons.notifications_none_rounded,
@@ -295,7 +330,6 @@ class BriefingScreen extends ConsumerWidget {
           badgeCount: unreadCount,
           onTap: () => NotificationsPanel.show(context),
         ),
-        const SizedBox(width: 10.0),
         Container(
           width: 38.0,
           height: 38.0,
@@ -337,6 +371,53 @@ class BriefingScreen extends ConsumerWidget {
         Expanded(child: titleBlock),
         actions,
       ],
+    );
+  }
+
+  Widget _headerPillButton({
+    required AppThemeExtension appTheme,
+    required IconData icon,
+    required String label,
+    required bool isPrimary,
+    required VoidCallback onTap,
+  }) {
+    final fg = isPrimary
+        ? (appTheme.primary.computeLuminance() > 0.45
+            ? const Color(0xFF0A0A0C)
+            : Colors.white)
+        : appTheme.text;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11.0),
+        child: Container(
+          height: 38.0,
+          padding: const EdgeInsets.symmetric(horizontal: 12.0),
+          decoration: BoxDecoration(
+            color: isPrimary ? appTheme.primary : appTheme.surfaceHigh,
+            borderRadius: BorderRadius.circular(11.0),
+            border: Border.all(
+              color: isPrimary ? appTheme.primary : appTheme.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16.0, color: fg),
+              const SizedBox(width: 6.0),
+              Text(
+                label,
+                style: GoogleFonts.inter(
+                  color: fg,
+                  fontSize: 12.0,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -496,6 +577,7 @@ class BriefingScreen extends ConsumerWidget {
         final vaultSummary = vault.isUnlocked
             ? 'Your encrypted Vault is unlocked with ${vault.count} confidential items.'
             : 'Your Private Vault is locked with ${vault.count} encrypted conversations.';
+        final meetingsSummary = ref.watch(calendarMeetingsProvider).buildSpeechSummary();
         return DailyAiBriefingCard(
           digest: digest,
           tasks: state.tasks,
@@ -505,13 +587,19 @@ class BriefingScreen extends ConsumerWidget {
           isPlaying: state.isAudioPlaying,
           playbackRate: state.audioRate,
           onTogglePlay: () => notifier.toggleAudioPlayer(
-            notifier.buildMorningSpeechText(vaultSummary: vaultSummary),
+            notifier.buildMorningSpeechText(
+              vaultSummary: vaultSummary,
+              meetingsSummary: meetingsSummary,
+            ),
           ),
           onCycleSpeed: () => notifier.cycleAudioSpeed(),
           onTapTasks: () => PendingTasksSheet.show(context),
           onTapSignals: () => notifier.toggleShowPinnedOnly(),
           onTapVault: () => context.go('/vault'),
         );
+
+      case BriefingWidgetId.todaysMeetings:
+        return const TodaysMeetingsCard();
 
       case BriefingWidgetId.marketPulse:
         return MarketPulseBentoCard(markets: digest.markets);

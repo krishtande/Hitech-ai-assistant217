@@ -118,8 +118,8 @@ class GeminiImageProvider(BaseImageProvider):
         active_seed = seed if seed is not None else random.randint(100000, 9999999)
         b64_image = base64.b64encode(image_bytes).decode("utf-8")
 
-        # Use Gemini 1.5 Flash to synthesize edit instructions or multimodal image output
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.api_key}"
+        # Use Gemini 2.5 Flash to synthesize edit instructions or multimodal image output
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={self.api_key}"
 
         system_instruction = (
             "You are a professional image editing agent. The user has provided an image and an edit instruction. "
@@ -170,7 +170,7 @@ class GeminiImageProvider(BaseImageProvider):
             raise ValueError("Gemini API Key is not configured.")
 
         b64_image = base64.b64encode(image_bytes).decode("utf-8")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={self.api_key}"
 
         prompt_text = (
             "Analyze this image and describe it for an AI image generator. "

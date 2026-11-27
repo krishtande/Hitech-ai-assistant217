@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hitech/core/network/connectivity_controller.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/features/image_studio/services/image_filter_service.dart';
 import 'package:hitech/features/image_studio/services/image_generator_service.dart';
@@ -303,7 +304,9 @@ class ImageStudioState {
 }
 
 class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
-  ImageStudioNotifier() : super(const ImageStudioState());
+  final Ref? _ref;
+
+  ImageStudioNotifier([this._ref]) : super(const ImageStudioState());
 
   void setTab(int index) => state = state.copyWith(activeTab: index);
   void setActiveTab(int index) => setTab(index);
@@ -423,9 +426,27 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
     }
   }
 
+  bool get _isOffline {
+    if (_ref == null) return false;
+    try {
+      return _ref.read(connectivityProvider).isOffline;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> generateImage() async {
     final prompt = state.prompt.trim();
     if (prompt.isEmpty || state.isGenerating) return;
+
+    if (_isOffline) {
+      state = state.copyWith(
+        isGenerating: false,
+        generationError:
+            'Offline Mode: AI Image Generation internet maangta hai. Internet connect hone par dubara try karein.',
+      );
+      return;
+    }
 
     state = state.copyWith(
       isGenerating: true,
@@ -488,6 +509,15 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
     final instruction = state.prompt.trim();
     final targetBytes = state.sourceReferenceImageBytes ?? state.lastGeneratedBytes;
     if (instruction.isEmpty || targetBytes == null || state.isEditing) return;
+
+    if (_isOffline) {
+      state = state.copyWith(
+        isEditing: false,
+        generationError:
+            'Offline Mode: Creative AI Image Editing ke liye internet zaroori hai. Online aane par retry karein.',
+      );
+      return;
+    }
 
     state = state.copyWith(isEditing: true, generationError: null);
 
@@ -651,5 +681,5 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
 
 final imageStudioControllerProvider =
     StateNotifierProvider<ImageStudioNotifier, ImageStudioState>((ref) {
-  return ImageStudioNotifier();
+  return ImageStudioNotifier(ref);
 });

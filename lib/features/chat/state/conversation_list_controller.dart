@@ -1,7 +1,9 @@
+
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/chat/services/conversation_metadata_service.dart';
+import 'package:hitech/features/chat/services/recent_chats_cache_service.dart';
 import 'package:hitech/features/chat/state/conversation_list_state.dart';
 
 /// Manages the conversation history list: loading, selecting, rename, delete, search, pinning, and folders.
@@ -10,19 +12,37 @@ class ConversationListController extends StateNotifier<ConversationListState> {
   final ConversationMetadataService _metadataService;
   StreamSubscription? _sub;
   bool _hasExplicitlyCleared = false;
+  bool _hasDbEmitted = false;
 
   ConversationListController(
     this._repo, {
     ConversationMetadataService? metadataService,
   })  : _metadataService = metadataService ?? ConversationMetadataService(),
         super(const ConversationListState()) {
+    _preloadCachedChats();
     _watchConversations();
+  }
+
+  Future<void> _preloadCachedChats() async {
+    final cached = await RecentChatsCacheService.loadRecentConversations();
+    if (!mounted || _hasDbEmitted || cached.isEmpty) return;
+    final decorated = await _metadataService.applyMetadata(cached);
+    if (!mounted || _hasDbEmitted) return;
+    state = state.copyWith(
+      conversations: decorated,
+      activeConversationId: !_hasExplicitlyCleared && decorated.isNotEmpty
+          ? (state.activeConversationId ?? decorated.first.id)
+          : state.activeConversationId,
+      isLoading: false,
+    );
   }
 
   void _watchConversations() {
     _sub = _repo.watchConversations().listen(
       (convs) async {
+        _hasDbEmitted = true;
         final decorated = await _metadataService.applyMetadata(convs);
+        await RecentChatsCacheService.saveRecentConversations(decorated);
 
         final currentActive = state.activeConversationId;
         String? newActiveId = currentActive;
@@ -35,14 +55,21 @@ class ConversationListController extends StateNotifier<ConversationListState> {
           newActiveId = decorated.isNotEmpty ? decorated.first.id : null;
         }
 
+        if (mounted) {
+          state = state.copyWith(
+            conversations: decorated,
+            activeConversationId: newActiveId,
+            isLoading: false,
+          );
+        }
+      },
+      onError: (_) async {
+        final cached = await RecentChatsCacheService.loadRecentConversations();
+        if (!mounted) return;
         state = state.copyWith(
-          conversations: decorated,
-          activeConversationId: newActiveId,
+          conversations: cached.isNotEmpty ? cached : state.conversations,
           isLoading: false,
         );
-      },
-      onError: (_) {
-        state = state.copyWith(isLoading: false);
       },
     );
   }

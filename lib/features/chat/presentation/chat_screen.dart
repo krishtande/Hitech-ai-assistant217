@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
+import 'package:hitech/features/briefing/state/briefing_controller.dart';
+import 'package:hitech/features/briefing/state/calendar_meetings_controller.dart';
 import 'package:hitech/features/chat/presentation/chat_error_card.dart';
 import 'package:hitech/features/chat/state/briefing_chat_context.dart';
 import 'package:hitech/features/chat/presentation/widgets/chat_empty_state.dart';
@@ -18,13 +21,18 @@ import 'package:hitech/features/chat/presentation/widgets/voice_consultation_dia
 import 'package:hitech/features/chat/state/chat_controller.dart';
 import 'package:hitech/features/chat/state/conversation_list_controller.dart';
 import 'package:hitech/features/chat/state/conversation_list_state.dart';
+import 'package:hitech/features/documents/presentation/widgets/attached_document_bar.dart';
+import 'package:hitech/features/documents/state/document_controller.dart';
+import 'package:hitech/features/documents/state/document_library_controller.dart';
+import 'package:hitech/features/reminders/presentation/widgets/reminder_confirm_card.dart';
+import 'package:hitech/features/reminders/services/reminder_parser_service.dart';
+import 'package:hitech/features/reminders/state/reminder_controller.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/features/shell/presentation/widgets/shortcuts_cheat_sheet_dialog.dart';
 import 'dart:convert';
 import 'package:hitech/models/chat_message.dart';
-import 'package:hitech/features/documents/presentation/widgets/attached_document_bar.dart';
-import 'package:hitech/features/documents/state/document_controller.dart';
 import 'package:hitech/features/tools/services/local_tools_service.dart';
+import 'package:hitech/features/voice/services/voice_command_router.dart';
 import 'package:hitech/features/prompts/presentation/prompt_library_dialog.dart';
 import 'package:hitech/features/capture/presentation/quick_capture_dialog.dart';
 import 'package:hitech/features/chat/presentation/widgets/conversation_export_dialog.dart';
@@ -289,11 +297,24 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                         icon: Icons.file_open_rounded,
                         onPressed: () async {
                           Navigator.of(ctx).pop();
-                          final doc = await ref.read(documentControllerProvider).pickAndAttachDocument();
-                          if (doc != null && context.mounted) {
+                          final doc = await ref
+                              .read(documentLibraryProvider.notifier)
+                              .pickAndUploadDocument(attachToChat: true);
+                          if (!context.mounted) return;
+                          final libErr = ref.read(documentLibraryProvider).errorMessage;
+                          if (libErr != null) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Attached "${doc.name}" (${doc.formattedSize}, ${doc.pageCount} pages)'),
+                                content: Text(libErr),
+                                behavior: SnackBarBehavior.floating,
+                                duration: const Duration(seconds: 4),
+                              ),
+                            );
+                          } else if (doc != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                    'Attached & saved "${doc.name}" (${doc.formattedSize}, ${doc.pageCount} pages)'),
                                 behavior: SnackBarBehavior.floating,
                                 duration: const Duration(seconds: 2),
                               ),
@@ -302,6 +323,102 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                         },
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          context.go('/documents');
+                        },
+                        icon: const Icon(Icons.folder_copy_outlined, size: 17),
+                        label: const Text('Manage Saved Documents Library'),
+                      ),
+                    ),
+                    if (ref.read(documentLibraryProvider).documents.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        'SAVED DOCUMENTS LIBRARY:',
+                        style: GoogleFonts.inter(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: goldColor,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 140),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: ref.read(documentLibraryProvider).documents.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 6.0),
+                          itemBuilder: (_, idx) {
+                            final savedDoc =
+                                ref.read(documentLibraryProvider).documents[idx];
+                            return Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: AppRadius.smBorderRadius,
+                                onTap: () {
+                                  Navigator.of(ctx).pop();
+                                  ref
+                                      .read(documentLibraryProvider.notifier)
+                                      .selectDocumentForChat(savedDoc.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          'Selected "${savedDoc.name}" (${savedDoc.pageCount} pages) for Q&A'),
+                                      behavior: SnackBarBehavior.floating,
+                                      duration: const Duration(seconds: 2),
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.md, vertical: 8.0),
+                                  decoration: BoxDecoration(
+                                    color: (isDark
+                                            ? AppColors.onyxBackground
+                                            : AppColors.pearlBackground)
+                                        .withValues(alpha: 0.5),
+                                    borderRadius: AppRadius.smBorderRadius,
+                                    border: Border.all(
+                                      color: isDark
+                                          ? AppColors.goldBorderDark
+                                          : AppColors.goldBorderLight,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.article_outlined,
+                                          size: 18, color: goldColor),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          '${savedDoc.name} · ${savedDoc.pageCount}p (${savedDoc.chunks.length} sections)',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: isDark
+                                                ? AppColors.ivoryText
+                                                : AppColors.darkCharcoalText,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(Icons.check_circle_outline_rounded,
+                                          size: 18, color: goldColor),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.md),
                     const Divider(height: 1),
                     const SizedBox(height: AppSpacing.sm),
@@ -698,7 +815,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
             Text(
               'HiTech features dual-mode Gemini Intelligence:\n\n'
               '1. ⚡ Built-in Sovereign Engine: 100% Free & Instant, pre-loaded with deep knowledge for Coding, Python, Flutter, SQL, Forex, Geography & Hindi Q&A.\n\n'
-              '2. 🌐 Google Gemini 1.5 Flash Cloud: Optional. Paste your free Google AI Studio key below to stream live from Google servers directly in your browser!',
+              '2. 🌐 Google Gemini 2.5 Flash Cloud: Optional. Paste your free Google AI Studio key below to stream live from Google servers directly in your browser!',
               style: GoogleFonts.inter(
                 fontSize: 12.5,
                 height: 1.4,
@@ -743,7 +860,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(newKey.isNotEmpty
-                        ? 'Google Gemini 1.5 Key Saved! Real-time online streaming active.'
+                        ? 'Google Gemini Key Saved! Real-time online streaming active.'
                         : 'Sovereign Gemini Engine active.'),
                     backgroundColor: const Color(0xFF1B1B26),
                     behavior: SnackBarBehavior.floating,
@@ -806,10 +923,11 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
               final file = details.files.first;
               if (enableDocQa) {
                 final bytes = await file.readAsBytes();
-                ref.read(documentControllerProvider).attachFromBytes(
+                await ref.read(documentLibraryProvider.notifier).uploadBytes(
                   name: file.name,
                   bytes: bytes,
                   path: file.path,
+                  attachToChat: true,
                 );
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -927,7 +1045,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                       const GeminiSparkle(size: 14, animate: true),
                                       const SizedBox(width: 6),
                                       Text(
-                                        hasGeminiKey ? 'Gemini 1.5 Live' : 'Gemini Sovereign Q&A',
+                                        hasGeminiKey ? 'Gemini 2.5 Live' : 'Gemini Sovereign Q&A',
                                         style: GoogleFonts.inter(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w600,
@@ -1131,21 +1249,136 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                   document: attachedDoc,
                                   onRemove: () => ref.read(documentControllerProvider).removeAttachment(),
                                   onQuickAction: (actionPrompt) {
-                                    final augmented = ref.read(documentControllerProvider).buildDocumentAugmentedPrompt(
-                                      userPrompt: actionPrompt,
-                                      doc: attachedDoc,
-                                    );
+                                    final langCode =
+                                        ref.read(settingsControllerProvider).language;
+                                    final augmented = ref
+                                        .read(documentLibraryProvider.notifier)
+                                        .buildGroundedPrompt(
+                                          doc: attachedDoc,
+                                          userPrompt: actionPrompt,
+                                          languageDirective:
+                                              LanguageService.buildLanguageInstruction(
+                                            settingCode: langCode,
+                                            latestUserInput: actionPrompt,
+                                          ),
+                                        );
                                     chatCtrl.sendMessage(augmented);
-                                    ref.read(documentControllerProvider).removeAttachment();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('📄 Ingested "${attachedDoc.name}" with local BM25 citations'),
-                                        behavior: SnackBarBehavior.floating,
-                                        duration: const Duration(seconds: 2),
-                                      ),
-                                    );
                                   },
                                 ),
+                              );
+                            }),
+                            Consumer(builder: (ctx, cRef, _) {
+                              final docLib = cRef.watch(documentLibraryProvider);
+                              if (!docLib.isProcessing && docLib.errorMessage == null) {
+                                return const SizedBox.shrink();
+                              }
+                              final appTheme = ctx.appTheme;
+                              if (docLib.isProcessing) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 8.0),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: appTheme.surface,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: appTheme.border),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          docLib.processingMessage ??
+                                              'Extracting document...',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12,
+                                            color: appTheme.text,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        LinearProgressIndicator(
+                                          value: docLib.processingProgress > 0
+                                              ? docLib.processingProgress
+                                              : null,
+                                          minHeight: 4,
+                                          color: appTheme.primary,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8.0),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: appTheme.error.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                        color: appTheme.error.withValues(alpha: 0.45)),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.error_outline_rounded,
+                                          size: 16, color: appTheme.error),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          docLib.errorMessage!,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12,
+                                            color: appTheme.text,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.close_rounded, size: 16),
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        onPressed: () => cRef
+                                            .read(documentLibraryProvider.notifier)
+                                            .clearError(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
+                            Consumer(builder: (ctx, cRef, _) {
+                              final draft = cRef.watch(activeReminderDraftProvider);
+                              if (draft == null) return const SizedBox.shrink();
+                              final langCode =
+                                  cRef.watch(settingsControllerProvider).language;
+                              return ReminderConfirmCard(
+                                draft: draft,
+                                languageSettingCode: langCode,
+                                onCancel: () => cRef
+                                    .read(activeReminderDraftProvider.notifier)
+                                    .state = null,
+                                onConfirm: (confirmed) async {
+                                  cRef
+                                      .read(activeReminderDraftProvider.notifier)
+                                      .state = null;
+                                  await cRef
+                                      .read(scheduledRemindersProvider.notifier)
+                                      .confirmAndSaveReminder(confirmed);
+                                  final effectiveLang =
+                                      LanguageService.resolveEffectiveLanguage(
+                                    settingCode: langCode,
+                                    input: confirmed.originalText,
+                                  );
+                                  final md = effectiveLang == DetectedLanguage.hindi
+                                      ? '### ⏰ रिमाइंडर सेट हो गया\n\n- **टास्क:** ${confirmed.title}\n- **समय:** ${confirmed.toDueTimeLabel()}\n- **प्राथमिकता:** ${confirmed.priority}\n\n*यह टास्क आपकी **Pending Tasks** सूची और Executive Briefing में जुड़ गया है और समय पर नोटिफिकेशन मिलेगा।*'
+                                      : effectiveLang == DetectedLanguage.hinglish
+                                          ? '### ⏰ Reminder & Task Saved!\n\n- **Task:** ${confirmed.title}\n- **Time:** ${confirmed.toDueTimeLabel()}\n- **Priority:** ${confirmed.priority}\n\n*Aapki **Pending Tasks** list aur Briefing update ho gayi hai, aur time par local notification aa jayega.*'
+                                          : '### ⏰ Smart Reminder Scheduled\n\n- **Task:** ${confirmed.title}\n- **When:** ${confirmed.toDueTimeLabel()}\n- **Priority:** ${confirmed.priority}\n\n*Added to **Pending Tasks** and Executive Briefing with scheduled local notification.*';
+                                  await chatCtrl.sendLocalToolResult(
+                                    userText: confirmed.originalText,
+                                    answerMarkdown: md,
+                                  );
+                                },
                               );
                             }),
                             Consumer(builder: (ctx, cRef, _) {
@@ -1240,6 +1473,19 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                               onVoice: () => VoiceConsultationDialog.show(
                                 context,
                                 onSend: (text) => chatCtrl.sendMessage(text),
+                                onCommandResult: (result, rawQuery) {
+                                  if (result.type ==
+                                          VoiceCommandType.createTaskOrReminder &&
+                                      result.reminderDraft != null) {
+                                    ref.read(activeReminderDraftProvider.notifier).state =
+                                        result.reminderDraft;
+                                  } else if (result.type != VoiceCommandType.generalChat) {
+                                    chatCtrl.sendLocalToolResult(
+                                      userText: rawQuery,
+                                      answerMarkdown: result.displayMarkdown,
+                                    );
+                                  }
+                                },
                               ),
                               onSend: (text) {
                                 final clean = text.trim();
@@ -1269,6 +1515,34 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                     setState(() => _stagedFiles.clear());
                                     return;
                                   }
+                                }
+
+                                // 1B. Smart Reminder Intent (Hindi / Hinglish / English natural dates) -> Confirm Card
+                                final reminderDraft = ReminderParserService.parse(clean);
+                                if (reminderDraft != null) {
+                                  ref.read(activeReminderDraftProvider.notifier).state =
+                                      reminderDraft;
+                                  setState(() => _stagedFiles.clear());
+                                  return;
+                                }
+
+                                // 1C. Direct Voice / Text Shortcuts (Briefing summary or Pending Tasks list)
+                                final cmdRouted = VoiceCommandRouter.route(
+                                  transcript: clean,
+                                  briefingState: ref.read(briefingControllerProvider),
+                                  languageSettingCode:
+                                      ref.read(settingsControllerProvider).language,
+                                  todayMeetingsSummary:
+                                      ref.read(calendarMeetingsProvider).buildSpeechSummary(),
+                                );
+                                if (cmdRouted.type == VoiceCommandType.readBriefing ||
+                                    cmdRouted.type == VoiceCommandType.listPendingTasks) {
+                                  chatCtrl.sendLocalToolResult(
+                                    userText: clean,
+                                    answerMarkdown: cmdRouted.displayMarkdown,
+                                  );
+                                  setState(() => _stagedFiles.clear());
+                                  return;
                                 }
 
                                 final cmd = clean.toLowerCase().split(' ').first;
@@ -1410,6 +1684,21 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                   VoiceConsultationDialog.show(
                                     context,
                                     onSend: (t) => chatCtrl.sendMessage(t),
+                                    onCommandResult: (result, rawQuery) {
+                                      if (result.type ==
+                                              VoiceCommandType.createTaskOrReminder &&
+                                          result.reminderDraft != null) {
+                                        ref
+                                            .read(activeReminderDraftProvider.notifier)
+                                            .state = result.reminderDraft;
+                                      } else if (result.type !=
+                                          VoiceCommandType.generalChat) {
+                                        chatCtrl.sendLocalToolResult(
+                                          userText: rawQuery,
+                                          answerMarkdown: result.displayMarkdown,
+                                        );
+                                      }
+                                    },
                                   );
                                   setState(() => _stagedFiles.clear());
                                   return;
@@ -1521,19 +1810,20 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
 
                                 final attachedDoc = ref.read(activeAttachedDocumentProvider);
                                 if (attachedDoc != null) {
-                                  final augmented = ref.read(documentControllerProvider).buildDocumentAugmentedPrompt(
-                                    userPrompt: text,
-                                    doc: attachedDoc,
-                                  );
+                                  final langCode =
+                                      ref.read(settingsControllerProvider).language;
+                                  final augmented = ref
+                                      .read(documentLibraryProvider.notifier)
+                                      .buildGroundedPrompt(
+                                        doc: attachedDoc,
+                                        userPrompt: text,
+                                        languageDirective:
+                                            LanguageService.buildLanguageInstruction(
+                                          settingCode: langCode,
+                                          latestUserInput: text,
+                                        ),
+                                      );
                                   chatCtrl.sendMessage(augmented);
-                                  ref.read(documentControllerProvider).removeAttachment();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text('📄 Ingested "${attachedDoc.name}" with local BM25 citations'),
-                                      behavior: SnackBarBehavior.floating,
-                                      duration: const Duration(seconds: 2),
-                                    ),
-                                  );
                                 } else {
                                   final fileText = _stagedFiles.isNotEmpty
                                       ? ' [Attached: ${_stagedFiles.join(", ")}]'

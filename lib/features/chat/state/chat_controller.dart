@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/ai_provider_provider.dart';
+import 'package:hitech/core/localization/language_service.dart';
+import 'package:hitech/core/network/connectivity_controller.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
+import 'package:hitech/features/chat/services/recent_chats_cache_service.dart';
 import 'package:hitech/features/chat/state/chat_state.dart';
 import 'package:hitech/features/chat/state/conversation_list_controller.dart';
 import 'package:hitech/models/chat_message.dart';
@@ -42,7 +45,8 @@ class ChatController extends StateNotifier<ChatState> {
       return;
     }
     _cancelStream();
-    final conv = await _repo.getConversation(conversationId);
+    final conv = await _repo.getConversation(conversationId) ??
+        await RecentChatsCacheService.findCachedConversation(conversationId);
     if (conv == null) {
       state = const ChatState();
       return;
@@ -269,7 +273,12 @@ class ChatController extends StateNotifier<ChatState> {
 
     String? activePersona;
     try {
-      activePersona = _ref.read(settingsControllerProvider).selectedPersona;
+      final settings = _ref.read(settingsControllerProvider);
+      final langInstruction = LanguageService.buildLanguageInstruction(
+        settingCode: settings.language,
+        latestUserInput: lastUserMsg,
+      );
+      activePersona = '${settings.selectedPersona}\n$langInstruction';
     } catch (_) {
       // Settings provider may be omitted in isolated tests
     }
@@ -285,7 +294,20 @@ class ChatController extends StateNotifier<ChatState> {
     );
 
     try {
-      final stream = _ai.streamReply(history, persona: activePersona);
+      bool isOfflineCloud = false;
+      try {
+        final isOffline = _ref.read(connectivityProvider).isOffline;
+        final settings = _ref.read(settingsControllerProvider);
+        isOfflineCloud = isOffline &&
+            !settings.useMockAi &&
+            (settings.aiBrain == 'gemini' ||
+                settings.aiBrain == 'claude' ||
+                settings.aiBrain == 'openai');
+      } catch (_) {}
+
+      final Stream<String> stream = isOfflineCloud
+          ? _offlineNoticeStream(history, activePersona)
+          : _ai.streamReply(history, persona: activePersona);
       var accumulated = '';
       var isFirst = true;
 
@@ -372,6 +394,14 @@ class ChatController extends StateNotifier<ChatState> {
         error: 'An unexpected error occurred.',
       );
     }
+  }
+
+  Stream<String> _offlineNoticeStream(
+    List<ChatMessage> history,
+    String? persona,
+  ) async* {
+    yield '**Offline Mode:** Live Cloud AI internet maangta hai — abhi internet nahi hai, isliye on-device offline engine se jawab diya ja raha hai:\n\n';
+    yield* _ref.read(mockAiProvider).streamReply(history, persona: persona);
   }
 
   void _cancelStream() {

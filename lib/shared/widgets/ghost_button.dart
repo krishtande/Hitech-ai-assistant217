@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 
 /// Translucent luxury button with theme-tinted border and hover reaction.
@@ -31,17 +32,20 @@ class _GhostButtonState extends State<GhostButton> {
   @override
   Widget build(BuildContext context) {
     final appTheme = context.appTheme;
+    final reduced = MotionHelper.isReduced(context);
     final isEnabled = widget.onPressed != null;
 
     final borderColor = isEnabled ? appTheme.border : appTheme.borderMuted;
     final hoverBg = appTheme.primary.withValues(alpha: appTheme.isDark ? 0.10 : 0.06);
     final textColor = isEnabled ? appTheme.text : appTheme.mutedText;
 
-    final scale = _isPressed
-        ? 0.97
-        : _isHovered
-            ? 1.02
-            : 1.0;
+    final scale = reduced
+        ? 1.0
+        : _isPressed
+            ? 0.965
+            : _isHovered
+                ? 1.02
+                : 1.0;
 
     return MouseRegion(
       cursor: isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -60,10 +64,10 @@ class _GhostButtonState extends State<GhostButton> {
         onTap: widget.onPressed,
         child: AnimatedScale(
           scale: scale,
-          duration: AppDurations.fast,
-          curve: Curves.easeOutCubic,
+          duration: MotionHelper.duration(reduced, AppDurations.fast),
+          curve: MotionHelper.curve(reduced),
           child: AnimatedContainer(
-            duration: AppDurations.normal,
+            duration: MotionHelper.duration(reduced, AppDurations.normal),
             width: widget.width,
             constraints: BoxConstraints(
               minHeight: widget.height,

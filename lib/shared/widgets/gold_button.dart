@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 
 /// Primary radiant brand-gradient button with micro-scaling interactions.
@@ -36,14 +37,17 @@ class _GoldButtonState extends State<GoldButton> {
   @override
   Widget build(BuildContext context) {
     final appTheme = context.appTheme;
+    final reduced = MotionHelper.isReduced(context);
     final isEnabled = widget.onPressed != null && !widget.isLoading;
     final foregroundColor = Theme.of(context).colorScheme.onPrimary;
 
-    final scale = _isPressed
-        ? 0.97
-        : _isHovered
-            ? 1.02
-            : 1.0;
+    final scale = reduced
+        ? 1.0
+        : _isPressed
+            ? 0.965
+            : _isHovered
+                ? 1.02
+                : 1.0;
 
     return MouseRegion(
       cursor: isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -62,10 +66,10 @@ class _GoldButtonState extends State<GoldButton> {
         onTap: isEnabled ? widget.onPressed : null,
         child: AnimatedScale(
           scale: scale,
-          duration: AppDurations.fast,
-          curve: Curves.easeOutCubic,
+          duration: MotionHelper.duration(reduced, AppDurations.fast),
+          curve: MotionHelper.curve(reduced),
           child: AnimatedContainer(
-            duration: AppDurations.normal,
+            duration: MotionHelper.duration(reduced, AppDurations.normal),
             width: widget.width,
             constraints: BoxConstraints(
               minHeight: widget.height,

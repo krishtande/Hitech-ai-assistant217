@@ -107,7 +107,7 @@ class LocalBm25Ranker {
   static List<String> _tokenize(String text) {
     return text
         .toLowerCase()
-        .replaceAll(RegExp(r'[^\w\s]'), ' ')
+        .replaceAll(RegExp(r'[^\w\s\u0900-\u097F]'), ' ')
         .split(RegExp(r'\s+'))
         .where((t) => t.isNotEmpty)
         .toList();

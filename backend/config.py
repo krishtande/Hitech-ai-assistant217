@@ -23,8 +23,8 @@ class Settings(BaseSettings):
 
     # Google Gemini Configuration
     GEMINI_API_KEY: Optional[str] = None
-    CHAT_MODEL: str = "gemini-1.5-flash"
-    TITLE_MODEL: str = "gemini-1.5-flash"
+    CHAT_MODEL: str = "gemini-2.5-flash"
+    TITLE_MODEL: str = "gemini-2.5-flash"
     TEMPERATURE: float = 0.7
     MAX_OUTPUT_TOKENS: int = 2048
     REQUEST_TIMEOUT_SECONDS: int = 30

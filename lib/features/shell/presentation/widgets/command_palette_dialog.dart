@@ -77,6 +77,13 @@ class _CommandPaletteDialogState extends ConsumerState<CommandPaletteDialog> {
     // Standard Executive Actions
     final staticActions = [
       _PaletteAction(
+        title: 'Documents Library',
+        subtitle: 'Upload PDF, TXT or Notes and ask verified Document Q&A',
+        icon: Icons.folder_copy_outlined,
+        category: 'NAVIGATION',
+        onTap: () => context.go('/documents'),
+      ),
+      _PaletteAction(
         title: 'Aurora AI Suite',
         subtitle: 'Day Planner, Explain Simply, Write & Edit, Brainstorm',
         icon: Icons.auto_awesome_rounded,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/core/theme/app_palette.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
@@ -11,7 +12,11 @@ import 'package:hitech/core/theme/app_theme_id.dart';
 import 'package:hitech/core/theme/theme_provider.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/chat/state/conversation_list_controller.dart';
+import 'package:hitech/features/security/presentation/widgets/security_pin_dialog.dart';
+import 'package:hitech/features/security/state/app_lock_controller.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
+import 'package:hitech/features/vault/state/vault_controller.dart';
+import 'package:hitech/features/voice/services/voice_service.dart';
 import 'package:hitech/shared/widgets/ghost_button.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/gold_button.dart';
@@ -456,6 +461,47 @@ class SettingsScreen extends ConsumerWidget {
                               onTap: () => themeCtrl.setMode(ThemeMode.system),
                             ),
                           ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Reduce Motion (60fps & Low-End Device Optimization)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.motion_photos_off_rounded, size: 17.0, color: goldColor),
+                                  const SizedBox(width: 6.0),
+                                  Text(
+                                    'Reduce Motion',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2.0),
+                              Text(
+                                'Disables heavy transitions, ambient orbs & chart animations for battery & low-end devices.',
+                                style: GoogleFonts.inter(fontSize: 12.0, color: subtextColor),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Switch(
+                          key: const Key('reduce_motion_switch'),
+                          value: settings.reduceMotion,
+                          activeThumbColor: goldColor,
+                          activeTrackColor: goldColor.withValues(alpha: 0.3),
+                          onChanged: (val) => notifier.toggleReduceMotion(val),
                         ),
                       ],
                     ),
@@ -950,14 +996,27 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Select your primary executive dialect for summaries, responses, and notifications.',
+                      'Select Auto to automatically reply in Hindi, Hinglish, or English, or pin a specific language.',
                       style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'नमस्ते! HiTech हिन्दी (Noto Sans Devanagari) और Hinglish में तैयार है।',
+                      style: GoogleFonts.notoSansDevanagari(
+                        fontSize: 12.5,
+                        color: goldColor.withValues(alpha: 0.9),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Wrap(
                       spacing: AppSpacing.md,
                       runSpacing: AppSpacing.sm,
                       children: [
+                        _ChoicePill(
+                          label: 'Auto (Hindi / Hinglish / EN)',
+                          isSelected: settings.language == 'auto',
+                          onTap: () => notifier.setLanguage('auto'),
+                        ),
                         _ChoicePill(
                           label: 'English (UK / US)',
                           isSelected: settings.language == 'en',
@@ -1065,10 +1124,23 @@ class SettingsScreen extends ConsumerWidget {
                       text: 'Test Voice Audio Sample',
                       icon: Icons.volume_up_rounded,
                       onPressed: () {
+                        final locale = LanguageService.resolveSpeechLocale(
+                          settingCode: settings.language,
+                        );
+                        final sampleLine = settings.language == 'hi'
+                            ? 'नमस्ते, मैं हाईटेक हूँ। आपकी सहायता के लिए तैयार हूँ।'
+                            : settings.language == 'hinglish'
+                                ? 'Namaste! HiTech aapki seva mein ready hai.'
+                                : 'Good morning, Executive. Markets are poised for resilience.';
+                        ref.read(voiceServiceProvider.notifier).speak(
+                              sampleLine,
+                              localeOverride: locale,
+                              rateOverride: settings.speechRate,
+                            );
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'Sample speech playing: [${settings.selectedVoice} @ ${settings.speechRate}x] - "Good morning, Executive. Markets are poised for resilience."',
+                              'Sample speech playing: [${settings.selectedVoice} @ ${settings.speechRate}x · $locale] - "$sampleLine"',
                             ),
                             behavior: SnackBarBehavior.floating,
                           ),
@@ -1219,9 +1291,16 @@ class SettingsScreen extends ConsumerWidget {
                       'All intelligence is processed and retained strictly on-device. Zero cloud telemetry.',
                       style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.lg),
+                    _SecurityControlsBlock(
+                      goldColor: goldColor,
+                      textColor: textColor,
+                      subtextColor: subtextColor,
+                      borderColor: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
                     Text(
-                      'PRIVATE VAULT AUTO-LOCK TIMEOUT',
+                      'APP & VAULT AUTO-LOCK TIMEOUT',
                       style: GoogleFonts.inter(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -1233,11 +1312,16 @@ class SettingsScreen extends ConsumerWidget {
                     Wrap(
                       spacing: AppSpacing.md,
                       runSpacing: AppSpacing.sm,
-                      children: [1, 2, 5, 10].map((min) {
+                      children: const [
+                        (sec: 0, label: 'Immediately'),
+                        (sec: 30, label: '30 sec'),
+                        (sec: 60, label: '1 min'),
+                        (sec: 300, label: '5 min'),
+                      ].map((opt) {
                         return _ChoicePill(
-                          label: '$min min',
-                          isSelected: settings.autoLockMinutes == min,
-                          onTap: () => notifier.setAutoLockMinutes(min),
+                          label: opt.label,
+                          isSelected: settings.autoLockSeconds == opt.sec,
+                          onTap: () => notifier.setAutoLockSeconds(opt.sec),
                         );
                       }).toList(),
                     ),
@@ -1677,6 +1761,17 @@ class SettingsScreen extends ConsumerWidget {
                           runSpacing: AppSpacing.xs,
                           children: [
                             GhostButton(
+                              key: const Key('replay_onboarding_button'),
+                              text: 'Replay Onboarding',
+                              icon: Icons.play_circle_outline_rounded,
+                              onPressed: () async {
+                                await notifier.resetOnboarding();
+                                if (context.mounted) {
+                                  GoRouter.maybeOf(context)?.go('/onboarding');
+                                }
+                              },
+                            ),
+                            GhostButton(
                               text: 'Licenses',
                               icon: Icons.gavel_rounded,
                               onPressed: () {
@@ -2095,3 +2190,196 @@ class _ThemePreviewCard extends StatelessWidget {
     );
   }
 }
+
+class _SecurityControlsBlock extends ConsumerWidget {
+  final Color goldColor;
+  final Color textColor;
+  final Color subtextColor;
+  final Color borderColor;
+
+  const _SecurityControlsBlock({
+    required this.goldColor,
+    required this.textColor,
+    required this.subtextColor,
+    required this.borderColor,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsControllerProvider);
+    final settingsNotifier = ref.read(settingsControllerProvider.notifier);
+    final vaultState = ref.watch(vaultControllerProvider);
+    final appLockState = ref.watch(appLockControllerProvider);
+    final appLockNotifier = ref.read(appLockControllerProvider.notifier);
+
+    final hasPin = vaultState.isPinConfigured || appLockState.isPinConfigured;
+    final hasBiometricSensor = vaultState.canBiometrics || appLockState.canBiometrics;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: goldColor.withValues(alpha: 0.04),
+        borderRadius: AppRadius.mdBorderRadius,
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 1. Biometric Unlock Toggle
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.fingerprint_rounded, size: 17.0, color: goldColor),
+                        const SizedBox(width: 6.0),
+                        Text(
+                          'Biometric unlock',
+                          style: GoogleFonts.inter(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2.0),
+                    Text(
+                      hasBiometricSensor
+                          ? 'Fingerprint / Face unlock enabled for Vault & App Lock (PIN always kept as backup).'
+                          : 'Biometrics unavailable on this device — PIN fallback activates automatically.',
+                      style: GoogleFonts.inter(fontSize: 12.0, color: subtextColor),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Switch(
+                key: const Key('biometric_unlock_switch'),
+                value: settings.biometricUnlockEnabled,
+                activeThumbColor: goldColor,
+                activeTrackColor: goldColor.withValues(alpha: 0.3),
+                onChanged: (val) => settingsNotifier.toggleBiometricUnlock(val),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: AppSpacing.md),
+          Divider(color: borderColor, height: 1),
+          const SizedBox(height: AppSpacing.md),
+
+          // 2. App-Wide Security Lock Toggle
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.phonelink_lock_rounded, size: 17.0, color: goldColor),
+                        const SizedBox(width: 6.0),
+                        Text(
+                          'App Security Lock (PIN / Biometrics)',
+                          style: GoogleFonts.inter(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2.0),
+                    Text(
+                      'Automatically lock entire HiTech app when backgrounded or after inactivity.',
+                      style: GoogleFonts.inter(fontSize: 12.0, color: subtextColor),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Switch(
+                key: const Key('app_lock_enabled_switch'),
+                value: settings.appLockEnabled,
+                activeThumbColor: goldColor,
+                activeTrackColor: goldColor.withValues(alpha: 0.3),
+                onChanged: (val) async {
+                  if (val && !hasPin) {
+                    final created = await SecurityPinDialog.show(
+                      context,
+                      mode: PinDialogMode.setup,
+                    );
+                    if (created) {
+                      await settingsNotifier.toggleAppLockEnabled(true);
+                    }
+                    return;
+                  }
+                  await settingsNotifier.toggleAppLockEnabled(val);
+                },
+              ),
+            ],
+          ),
+
+          const SizedBox(height: AppSpacing.md),
+          Divider(color: borderColor, height: 1),
+          const SizedBox(height: AppSpacing.md),
+
+          // 3. 4-6 Digit PIN Management
+          Text(
+            'PIN LOCK MANAGEMENT (4-6 DIGITS · SALTED SECURE HASH)',
+            style: GoogleFonts.inter(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.0,
+              color: goldColor,
+            ),
+          ),
+          const SizedBox(height: 8.0),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              if (!hasPin)
+                GhostButton(
+                  text: 'Set PIN',
+                  icon: Icons.password_rounded,
+                  onPressed: () => SecurityPinDialog.show(
+                    context,
+                    mode: PinDialogMode.setup,
+                  ),
+                )
+              else ...[
+                GhostButton(
+                  text: 'Change PIN',
+                  icon: Icons.edit_rounded,
+                  onPressed: () => SecurityPinDialog.show(
+                    context,
+                    mode: PinDialogMode.change,
+                  ),
+                ),
+                GhostButton(
+                  text: 'Remove PIN',
+                  icon: Icons.lock_open_rounded,
+                  onPressed: () => SecurityPinDialog.show(
+                    context,
+                    mode: PinDialogMode.remove,
+                  ),
+                ),
+                if (settings.appLockEnabled)
+                  GhostButton(
+                    text: 'Lock App Now',
+                    icon: Icons.lock_rounded,
+                    onPressed: () => appLockNotifier.lockApp(),
+                  ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+

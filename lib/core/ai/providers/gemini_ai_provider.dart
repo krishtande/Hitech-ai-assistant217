@@ -5,15 +5,22 @@ import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/models/chat_message.dart';
 
-/// Real Google Gemini streaming provider using Gemini 1.5 Pro / Flash.
+/// Real Google Gemini streaming provider using active Gemini 2.5 / 2.0 models.
 class GeminiAiProvider implements AiProvider {
+  static const List<String> _fallbackModels = [
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-flash-latest',
+  ];
+
   final String apiKey;
   final String model;
   final http.Client _client;
 
   GeminiAiProvider({
     required this.apiKey,
-    this.model = 'gemini-1.5-flash',
+    this.model = 'gemini-2.5-flash',
     http.Client? client,
   }) : _client = client ?? http.Client();
 
@@ -25,10 +32,6 @@ class GeminiAiProvider implements AiProvider {
     if (apiKey.isEmpty) {
       throw const AiProviderException('Google Gemini API Key is missing');
     }
-
-    final url = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse&key=$apiKey',
-    );
 
     // Build contents
     final contents = <Map<String, dynamic>>[];
@@ -65,28 +68,55 @@ class GeminiAiProvider implements AiProvider {
       },
     };
 
-    final request = http.Request('POST', url)
-      ..headers['Content-Type'] = 'application/json'
-      ..body = jsonEncode(requestBody);
+    final candidateModels = <String>[
+      if (model.isNotEmpty && !model.contains('1.5')) model,
+      ..._fallbackModels,
+    ].toSet().toList();
 
-    http.StreamedResponse response;
-    try {
-      response = await _client.send(request);
-    } catch (e) {
-      throw AiProviderException('Failed to connect to Google Gemini: $e', cause: e);
-    }
+    http.StreamedResponse? response;
+    String lastError = 'Gemini API request failed';
 
-    if (response.statusCode != 200) {
-      final errBody = await response.stream.bytesToString();
-      String friendlyMessage = 'Gemini API Error (${response.statusCode})';
+    for (final activeModel in candidateModels) {
+      final url = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/$activeModel:streamGenerateContent?alt=sse&key=$apiKey',
+      );
+      final request = http.Request('POST', url)
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode(requestBody);
+
+      http.StreamedResponse candidateResponse;
+      try {
+        candidateResponse = await _client.send(request);
+      } catch (e) {
+        throw AiProviderException('Failed to connect to Google Gemini: $e', cause: e);
+      }
+
+      if (candidateResponse.statusCode == 200) {
+        response = candidateResponse;
+        break;
+      }
+
+      final errBody = await candidateResponse.stream.bytesToString();
+      lastError = 'Gemini API Error (${candidateResponse.statusCode})';
       try {
         final errJson = jsonDecode(errBody) as Map<String, dynamic>;
         final errObj = errJson['error'];
         if (errObj is Map && errObj['message'] != null) {
-          friendlyMessage = errObj['message'] as String;
+          lastError = errObj['message'] as String;
         }
       } catch (_) {}
-      throw AiProviderException(friendlyMessage);
+
+      // If model retired / not found on v1beta (404), try next candidate model automatically
+      final isModelMissing = candidateResponse.statusCode == 404 ||
+          lastError.toLowerCase().contains('is not found') ||
+          lastError.toLowerCase().contains('not supported for generatecontent');
+      if (!isModelMissing) {
+        throw AiProviderException(lastError);
+      }
+    }
+
+    if (response == null) {
+      throw AiProviderException(lastError);
     }
 
     // Stream SSE data chunks

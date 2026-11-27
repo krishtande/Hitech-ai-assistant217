@@ -1,11 +1,17 @@
 class SettingsState {
-  final String language; // 'en', 'hi', 'hinglish'
+  final String language; // 'en', 'hi', 'hinglish', 'auto'
   final double accentIntensity; // 0.8 to 1.2
   final String selectedVoice; // 'Aura', 'Orion', 'Vesper'
   final double speechRate; // 0.75, 1.0, 1.25, 1.5
   final String selectedPersona; // 'Executive Advisor', 'Tech Strategist', 'Concise Operator'
   final bool simulateAiError;
   final int autoLockMinutes;
+  final int autoLockSeconds; // 0 = Immediately, 30 = 30 sec, 60 = 1 min, 300 = 5 min
+  final bool biometricUnlockEnabled;
+  final bool appLockEnabled;
+  final bool hasSeenOnboarding;
+  final bool reduceMotion;
+  final bool isLoaded;
   final bool isExporting;
   final bool isPurging;
   final bool closeToTray;
@@ -31,7 +37,13 @@ class SettingsState {
     this.speechRate = 1.0,
     this.selectedPersona = 'Executive Advisor',
     this.simulateAiError = false,
-    this.autoLockMinutes = 2,
+    this.autoLockMinutes = 1,
+    this.autoLockSeconds = 60,
+    this.biometricUnlockEnabled = true,
+    this.appLockEnabled = false,
+    this.hasSeenOnboarding = false,
+    this.reduceMotion = false,
+    this.isLoaded = false,
     this.isExporting = false,
     this.isPurging = false,
     this.closeToTray = false,
@@ -59,6 +71,12 @@ class SettingsState {
     String? selectedPersona,
     bool? simulateAiError,
     int? autoLockMinutes,
+    int? autoLockSeconds,
+    bool? biometricUnlockEnabled,
+    bool? appLockEnabled,
+    bool? hasSeenOnboarding,
+    bool? reduceMotion,
+    bool? isLoaded,
     bool? isExporting,
     bool? isPurging,
     bool? closeToTray,
@@ -85,6 +103,12 @@ class SettingsState {
       selectedPersona: selectedPersona ?? this.selectedPersona,
       simulateAiError: simulateAiError ?? this.simulateAiError,
       autoLockMinutes: autoLockMinutes ?? this.autoLockMinutes,
+      autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
+      biometricUnlockEnabled: biometricUnlockEnabled ?? this.biometricUnlockEnabled,
+      appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+      hasSeenOnboarding: hasSeenOnboarding ?? this.hasSeenOnboarding,
+      reduceMotion: reduceMotion ?? this.reduceMotion,
+      isLoaded: isLoaded ?? this.isLoaded,
       isExporting: isExporting ?? this.isExporting,
       isPurging: isPurging ?? this.isPurging,
       closeToTray: closeToTray ?? this.closeToTray,

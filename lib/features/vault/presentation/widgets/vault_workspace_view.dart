@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
 import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/features/security/presentation/widgets/security_pin_dialog.dart';
 import 'package:hitech/features/vault/state/vault_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/shared/widgets/ghost_button.dart';
@@ -107,18 +108,32 @@ class _VaultWorkspaceViewState extends ConsumerState<VaultWorkspaceView> {
                   ],
                 ),
               ),
-              GoldButton(
-                text: 'New Session',
-                icon: Icons.add_rounded,
-                height: 36.0,
-                onPressed: () => notifier.newVaultChat(),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              GhostButton(
-                text: 'Lock Vault',
-                icon: Icons.lock_rounded,
-                height: 36.0,
-                onPressed: () => notifier.lock(),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  GoldButton(
+                    text: 'New Session',
+                    icon: Icons.add_rounded,
+                    height: 36.0,
+                    onPressed: () => notifier.newVaultChat(),
+                  ),
+                  GhostButton(
+                    text: 'Change PIN',
+                    icon: Icons.password_rounded,
+                    height: 36.0,
+                    onPressed: () => SecurityPinDialog.show(
+                      context,
+                      mode: PinDialogMode.change,
+                    ),
+                  ),
+                  GhostButton(
+                    text: 'Lock Vault',
+                    icon: Icons.lock_rounded,
+                    height: 36.0,
+                    onPressed: () => notifier.lock(),
+                  ),
+                ],
               ),
             ],
           ),

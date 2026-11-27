@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
+import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/shared/widgets/h_monogram_logo.dart';
 import 'package:hitech/shared/widgets/wordmark.dart';
 
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _monogramScale;
@@ -25,29 +28,28 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    final initialReduced = ref.read(settingsControllerProvider).reduceMotion;
+
     _controller = AnimationController(
       vsync: this,
-      duration: AppDurations.splash,
+      duration: initialReduced ? const Duration(milliseconds: 80) : AppDurations.splash,
     );
 
-    // Monogram scale & pulse: 0ms -> 1200ms
-    _monogramScale = Tween<double>(begin: 0.85, end: 1.05).animate(
+    _monogramScale = Tween<double>(begin: initialReduced ? 1.0 : 0.85, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
       ),
     );
 
-    // Glow aura intensity: 0ms -> 1400ms
-    _glowOpacity = Tween<double>(begin: 0.15, end: 0.60).animate(
+    _glowOpacity = Tween<double>(begin: 0.25, end: 0.60).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.1, 0.65, curve: Curves.easeInOut),
       ),
     );
 
-    // Wordmark fade & subtle upward slide: 800ms -> 1700ms (0.36 to 0.77)
-    _wordmarkFade = Tween<double>(begin: 0.0, end: 1.0).animate(
+    _wordmarkFade = Tween<double>(begin: initialReduced ? 1.0 : 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.36, 0.77, curve: Curves.easeOut),
@@ -55,7 +57,7 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _wordmarkSlide = Tween<Offset>(
-      begin: const Offset(0.0, 0.25),
+      begin: initialReduced ? Offset.zero : const Offset(0.0, 0.25),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
@@ -64,24 +66,32 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // Subtitle tagline fade: 1400ms -> 2000ms (0.63 to 0.90)
-    _taglineFade = Tween<double>(begin: 0.0, end: 1.0).animate(
+    _taglineFade = Tween<double>(begin: initialReduced ? 1.0 : 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.63, 0.90, curve: Curves.easeOut),
       ),
     );
 
-    // When animation completes, transition to shell route
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
-        if (mounted) {
-          context.go('/briefing');
-        }
+        _navigateNext();
       }
     });
 
     _controller.forward();
+  }
+
+  Future<void> _navigateNext() async {
+    // Wait briefly if persisted onboarding preference hasn't finished initial load yet
+    for (int i = 0; i < 10; i++) {
+      if (!mounted) return;
+      if (ref.read(settingsControllerProvider).isLoaded) break;
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+    if (!mounted) return;
+    final seenOnboarding = ref.read(settingsControllerProvider).hasSeenOnboarding;
+    GoRouter.maybeOf(context)?.go(seenOnboarding ? '/briefing' : '/onboarding');
   }
 
   @override
@@ -93,6 +103,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final appTheme = context.appTheme;
+    final reduced = MotionHelper.isReduced(context, ref);
     final bgGradient = RadialGradient(
       center: const Alignment(0.0, -0.15),
       radius: 1.2,
@@ -116,17 +127,15 @@ class _SplashScreenState extends State<SplashScreen>
               return Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Gold Monogram with dynamic halo glow
                   Transform.scale(
-                    scale: _monogramScale.value,
+                    scale: reduced ? 1.0 : _monogramScale.value,
                     child: HMonogramLogo(
                       size: 96.0,
                       showGlow: true,
-                      glowOpacity: _glowOpacity.value,
+                      glowOpacity: reduced ? 0.5 : _glowOpacity.value,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
-                  // Wordmark reveal
                   FadeTransition(
                     opacity: _wordmarkFade,
                     child: SlideTransition(
@@ -139,7 +148,6 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  // Tagline
                   FadeTransition(
                     opacity: _taglineFade,
                     child: Text(
@@ -148,7 +156,7 @@ class _SplashScreenState extends State<SplashScreen>
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,
                         letterSpacing: 3.5,
-                        color: appTheme.primary,
+                        color: appTheme.mutedText,
                       ),
                     ),
                   ),

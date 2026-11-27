@@ -53,7 +53,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
 
       final initialState = container.read(settingsControllerProvider);
-      expect(initialState.language, equals('en'));
+      expect(initialState.language, equals('auto'));
       expect(initialState.selectedVoice, equals('Aura'));
       expect(initialState.selectedPersona, equals('Executive Advisor'));
       expect(initialState.simulateAiError, isFalse);

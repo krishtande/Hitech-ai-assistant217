@@ -160,6 +160,43 @@ void main() {
       expect(chunks.join(), equals('Executive Summary: Q4 expansion approved.'));
     });
 
+    test('GeminiAiProvider auto-falls back when retired model returns HTTP 404', () async {
+      final requestedUrls = <String>[];
+      const sseBody = 'data: {"candidates":[{"content":{"parts":[{"text":"Active 2.5 stream ok."}]}}]}\n\n';
+
+      final mockClient = MockClient((request) async {
+        requestedUrls.add(request.url.toString());
+        if (request.url.path.contains('gemini-custom-old')) {
+          return http.Response(
+            '{"error":{"message":"models/gemini-custom-old is not found for API version v1beta"}}',
+            404,
+          );
+        }
+        return http.Response(sseBody, 200);
+      });
+
+      final provider = GeminiAiProvider(
+        apiKey: 'AIzaSyD-TestKey',
+        model: 'gemini-custom-old',
+        client: mockClient,
+      );
+
+      final history = [
+        ChatMessage(
+          id: 'm1',
+          role: MessageRole.user,
+          text: 'Test fallback',
+          createdAt: DateTime.now(),
+          status: MessageStatus.done,
+        )
+      ];
+
+      final chunks = await provider.streamReply(history).toList();
+      expect(chunks.join(), equals('Active 2.5 stream ok.'));
+      expect(requestedUrls.first, contains('gemini-custom-old'));
+      expect(requestedUrls.last, contains('gemini-2.5-flash'));
+    });
+
     test('ClaudeAiProvider streams SSE message chunks properly', () async {
       final sseBody = [
         'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Capital "}}\n\n',

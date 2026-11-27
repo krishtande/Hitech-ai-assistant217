@@ -2,106 +2,128 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 
 class VaultPinPad extends StatelessWidget {
   final ValueChanged<String> onDigitPressed;
   final VoidCallback onBackspacePressed;
   final VoidCallback? onBiometricPressed;
+  final VoidCallback? onSubmitPressed;
   final bool showBiometric;
+  final bool showSubmit;
+  final bool enabled;
 
   const VaultPinPad({
     super.key,
     required this.onDigitPressed,
     required this.onBackspacePressed,
     this.onBiometricPressed,
+    this.onSubmitPressed,
     this.showBiometric = false,
+    this.showSubmit = false,
+    this.enabled = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final appTheme = context.appTheme;
+
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 320.0),
-      child: Column(
-        children: [
-          _buildRow(context, ['1', '2', '3']),
-          const SizedBox(height: AppSpacing.md),
-          _buildRow(context, ['4', '5', '6']),
-          const SizedBox(height: AppSpacing.md),
-          _buildRow(context, ['7', '8', '9']),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              // Left action: Biometrics or blank
-              SizedBox(
-                width: 72.0,
-                height: 72.0,
-                child: showBiometric && onBiometricPressed != null
-                    ? _buildActionButton(
-                        context,
-                        icon: Icons.fingerprint_rounded,
-                        onPressed: onBiometricPressed!,
-                        tooltip: 'Unlock with Biometrics',
-                      )
-                    : const SizedBox.shrink(),
-              ),
-
-              // Zero
-              _buildDigitButton(context, '0'),
-
-              // Right action: Backspace
-              SizedBox(
-                width: 72.0,
-                height: 72.0,
-                child: _buildActionButton(
-                  context,
-                  icon: Icons.backspace_outlined,
-                  onPressed: onBackspacePressed,
-                  tooltip: 'Delete Digit',
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.45,
+        child: Column(
+          children: [
+            _buildRow(context, appTheme, ['1', '2', '3']),
+            const SizedBox(height: AppSpacing.md),
+            _buildRow(context, appTheme, ['4', '5', '6']),
+            const SizedBox(height: AppSpacing.md),
+            _buildRow(context, appTheme, ['7', '8', '9']),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                // Left action: Biometrics or Submit or blank
+                SizedBox(
+                  width: 72.0,
+                  height: 72.0,
+                  child: showBiometric && onBiometricPressed != null
+                      ? _buildActionButton(
+                          context,
+                          appTheme,
+                          icon: Icons.fingerprint_rounded,
+                          onPressed: enabled ? onBiometricPressed : null,
+                          tooltip: 'Unlock with Biometrics',
+                        )
+                      : (showSubmit && onSubmitPressed != null
+                          ? _buildActionButton(
+                              context,
+                              appTheme,
+                              icon: Icons.check_rounded,
+                              onPressed: enabled ? onSubmitPressed : null,
+                              tooltip: 'Submit PIN',
+                            )
+                          : const SizedBox.shrink()),
                 ),
-              ),
-            ],
-          ),
-        ],
+
+                // Zero
+                _buildDigitButton(context, appTheme, '0'),
+
+                // Right action: Backspace
+                SizedBox(
+                  width: 72.0,
+                  height: 72.0,
+                  child: _buildActionButton(
+                    context,
+                    appTheme,
+                    icon: Icons.backspace_outlined,
+                    onPressed: enabled ? onBackspacePressed : null,
+                    tooltip: 'Delete Digit',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildRow(BuildContext context, List<String> digits) {
+  Widget _buildRow(BuildContext context, AppThemeExtension appTheme, List<String> digits) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: digits.map((d) => _buildDigitButton(context, d)).toList(),
+      children: digits.map((d) => _buildDigitButton(context, appTheme, d)).toList(),
     );
   }
 
-  Widget _buildDigitButton(BuildContext context, String digit) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? AppColors.ivoryText : AppColors.darkCharcoalText;
-
+  Widget _buildDigitButton(
+    BuildContext context,
+    AppThemeExtension appTheme,
+    String digit,
+  ) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          onDigitPressed(digit);
-        },
+        onTap: enabled
+            ? () {
+                HapticFeedback.lightImpact();
+                onDigitPressed(digit);
+              }
+            : null,
         borderRadius: BorderRadius.circular(36.0),
         child: Container(
           width: 72.0,
           height: 72.0,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: isDark
-                ? AppColors.onyxSurfaceElevated.withValues(alpha: 0.7)
-                : AppColors.pearlSurfaceElevated,
+            color: appTheme.surfaceHigh.withValues(alpha: appTheme.isDark ? 0.78 : 0.92),
             border: Border.all(
-              color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight,
+              color: appTheme.border,
               width: 1.0,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+                color: Colors.black.withValues(alpha: appTheme.isDark ? 0.25 : 0.06),
                 blurRadius: 8.0,
                 offset: const Offset(0, 2),
               ),
@@ -113,7 +135,7 @@ class VaultPinPad extends StatelessWidget {
             style: GoogleFonts.inter(
               fontSize: 26.0,
               fontWeight: FontWeight.w500,
-              color: textColor,
+              color: appTheme.text,
             ),
           ),
         ),
@@ -122,37 +144,46 @@ class VaultPinPad extends StatelessWidget {
   }
 
   Widget _buildActionButton(
-    BuildContext context, {
+    BuildContext context,
+    AppThemeExtension appTheme, {
     required IconData icon,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
     required String tooltip,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final gold = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
-
-    return Material(
+    final content = Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onPressed();
-        },
+        onTap: onPressed == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onPressed();
+              },
         borderRadius: BorderRadius.circular(36.0),
         child: Container(
           width: 72.0,
           height: 72.0,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: gold.withValues(alpha: isDark ? 0.08 : 0.05),
+            color: appTheme.primary.withValues(alpha: appTheme.isDark ? 0.12 : 0.08),
             border: Border.all(
-              color: gold.withValues(alpha: 0.25),
+              color: appTheme.primary.withValues(alpha: 0.35),
               width: 1.0,
             ),
           ),
           alignment: Alignment.center,
-          child: Icon(icon, color: gold, size: 24.0),
+          child: Icon(
+            icon,
+            size: 26.0,
+            color: appTheme.primary,
+          ),
         ),
       ),
     );
+
+    if (Overlay.maybeOf(context) != null) {
+      return Tooltip(message: tooltip, child: content);
+    }
+    return Semantics(label: tooltip, button: true, child: content);
   }
 }

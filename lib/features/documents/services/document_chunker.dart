@@ -32,6 +32,7 @@ class DocumentChunker {
             pageNumber: pageIdx + 1,
             text: chunkText,
             tokenEstimate: _estimateTokens(chunkText),
+            sectionTitle: _detectSectionTitle(chunkText),
           ));
         }
       }
@@ -40,18 +41,43 @@ class DocumentChunker {
 
     // Single document text with paragraph/window chunking
     final rawChunks = _chunkSingleString(text);
+    String? rollingSection;
     for (int i = 0; i < rawChunks.length; i++) {
       // Estimate page number: ~2000 chars per page
       final estimatedPage = (i * (targetChunkSize - overlap) ~/ 2000) + 1;
+      rollingSection = _detectSectionTitle(rawChunks[i]) ?? rollingSection;
       chunks.add(DocumentChunk(
         index: i,
         pageNumber: estimatedPage,
         text: rawChunks[i],
         tokenEstimate: _estimateTokens(rawChunks[i]),
+        sectionTitle: rollingSection,
       ));
     }
 
     return chunks;
+  }
+
+  static String? _detectSectionTitle(String chunkText) {
+    final lines = chunkText.split('\n');
+    for (final rawLine in lines.take(4)) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.length > 72) continue;
+      if (line.startsWith('#')) {
+        return line.replaceFirst(RegExp(r'^#+\s*'), '').trim();
+      }
+      final secMatch = RegExp(
+        r'^(?:Section|Chapter|Part|Module|अध्याय|भाग)\s+[\w\d.:-]+(?:\s*[:\-–]\s*.+)?$',
+        caseSensitive: false,
+      ).firstMatch(line);
+      if (secMatch != null) return secMatch.group(0)!.trim();
+
+      final colonIdx = line.indexOf(':');
+      if (colonIdx > 3 && colonIdx < 36 && !line.toLowerCase().startsWith('page ')) {
+        return line.substring(0, colonIdx).trim();
+      }
+    }
+    return null;
   }
 
   List<String> _chunkSingleString(String text) {

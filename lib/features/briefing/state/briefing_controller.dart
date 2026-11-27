@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hitech/core/network/connectivity_controller.dart';
+import 'package:hitech/features/briefing/data/briefing_local_cache.dart';
 import 'package:hitech/features/briefing/data/briefing_repository.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
@@ -19,16 +21,26 @@ final briefingRepositoryProvider = Provider<BriefingRepository>((ref) {
 final briefingControllerProvider =
     StateNotifierProvider<BriefingController, BriefingState>((ref) {
   final repo = ref.watch(briefingRepositoryProvider);
-  return BriefingController(repo);
+  final controller = BriefingController(repo, ref: ref);
+
+  ref.listen<ConnectivityState>(connectivityProvider, (prev, next) {
+    if ((prev?.isOffline ?? false) && next.isOnline) {
+      controller.refreshBriefing();
+    }
+  });
+
+  return controller;
 });
 
 class BriefingController extends StateNotifier<BriefingState> {
   final BriefingRepository _repo;
   final BriefingSpeechEngine _speechEngine;
+  final Ref? _ref;
   Timer? _refreshTimer;
   bool _hasMutatedTasks = false;
   bool _hasMutatedPins = false;
   bool _hasMutatedWidgets = false;
+  bool _hasLiveDigest = false;
 
   static List<ExecutiveTask> _defaultTasks() {
     final now = DateTime.now();
@@ -79,7 +91,9 @@ class BriefingController extends StateNotifier<BriefingState> {
   BriefingController(
     this._repo, {
     BriefingSpeechEngine? speechEngine,
+    Ref? ref,
   })  : _speechEngine = speechEngine ?? BriefingSpeechEngine(),
+        _ref = ref,
         super(
           BriefingState(
             tasks: _defaultTasks(),
@@ -93,6 +107,17 @@ class BriefingController extends StateNotifier<BriefingState> {
   Future<void> _loadPersistedPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+
+      // 0. Restore cached last BriefingDigest immediately for offline resilience
+      if (!_hasLiveDigest) {
+        final cachedDigest = await BriefingLocalCache.loadDigest();
+        if (cachedDigest != null && !_hasLiveDigest && mounted) {
+          state = state.copyWith(
+            status: BriefingStatus.ready,
+            digest: cachedDigest,
+          );
+        }
+      }
 
       // 1. Load saved tasks
       if (!_hasMutatedTasks) {
@@ -181,6 +206,7 @@ class BriefingController extends StateNotifier<BriefingState> {
         status: BriefingStatus.ready,
         digest: digest,
       );
+      BriefingLocalCache.saveDigest(digest);
       // Seamlessly fetch real-time live market quotes immediately
       refreshBriefing();
       _startPeriodicRefresh();
@@ -206,7 +232,27 @@ class BriefingController extends StateNotifier<BriefingState> {
     super.dispose();
   }
 
+  bool get _isOfflineNow {
+    if (_ref == null) return false;
+    try {
+      return _ref.read(connectivityProvider).isOffline;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> refreshBriefing({bool userInitiated = false}) async {
+    if (_isOfflineNow) {
+      final cached = await BriefingLocalCache.loadDigest();
+      if (!mounted) return;
+      state = state.copyWith(
+        status: BriefingStatus.ready,
+        isManualRefreshing: false,
+        digest: cached ?? state.digest ?? _repo.getExecutiveBriefing(),
+      );
+      return;
+    }
+
     state = state.copyWith(
       status: BriefingStatus.refreshing,
       isManualRefreshing: userInitiated,
@@ -217,6 +263,9 @@ class BriefingController extends StateNotifier<BriefingState> {
       }
       final digest = await _repo.fetchLiveBriefing(forceRefresh: true);
       if (!mounted) return;
+      _hasLiveDigest = true;
+      await BriefingLocalCache.saveDigest(digest);
+      if (!mounted) return;
       state = state.copyWith(
         status: BriefingStatus.ready,
         isManualRefreshing: false,
@@ -224,10 +273,13 @@ class BriefingController extends StateNotifier<BriefingState> {
       );
     } catch (e) {
       if (!mounted) return;
+      final cached = state.digest ?? await BriefingLocalCache.loadDigest();
+      if (!mounted) return;
       state = state.copyWith(
-        status: state.digest != null ? BriefingStatus.ready : BriefingStatus.error,
+        status: cached != null ? BriefingStatus.ready : BriefingStatus.error,
         isManualRefreshing: false,
-        errorMessage: 'Unable to refresh briefing: $e',
+        digest: cached,
+        errorMessage: cached != null ? null : 'Unable to refresh briefing: $e',
       );
     }
   }
@@ -243,35 +295,43 @@ class BriefingController extends StateNotifier<BriefingState> {
       return item;
     }).toList();
 
-    state = state.copyWith(
-      digest: BriefingDigest(
-        greeting: digest.greeting,
-        dateString: digest.dateString,
-        executiveSummary: digest.executiveSummary,
-        keyTakeaways: digest.keyTakeaways,
-        markets: digest.markets,
-        agenda: updatedAgenda,
-        signals: digest.signals,
-        recommendedActions: digest.recommendedActions,
-        economicEvents: digest.economicEvents,
-      ),
+    final updatedDigest = BriefingDigest(
+      greeting: digest.greeting,
+      dateString: digest.dateString,
+      executiveSummary: digest.executiveSummary,
+      keyTakeaways: digest.keyTakeaways,
+      markets: digest.markets,
+      agenda: updatedAgenda,
+      signals: digest.signals,
+      recommendedActions: digest.recommendedActions,
+      economicEvents: digest.economicEvents,
     );
+
+    state = state.copyWith(digest: updatedDigest);
+    BriefingLocalCache.saveDigest(updatedDigest);
   }
 
   // ---------------------------------------------------------------------------
   // Daily AI Briefing Voice Synthesis
   // ---------------------------------------------------------------------------
 
-  String buildMorningSpeechText({String vaultSummary = 'Private Vault is encrypted and secure'}) {
+  String buildMorningSpeechText({
+    String vaultSummary = 'Private Vault is encrypted and secure',
+    String? meetingsSummary,
+  }) {
     final digest = state.digest;
     final topSignal = (digest?.signals.isNotEmpty ?? false)
         ? digest!.signals.first.headline
         : 'All intelligence channels monitored';
     final topTask = state.tasks.where((t) => !t.isCompleted).firstOrNull?.title;
+    final calendarLine = (meetingsSummary != null && meetingsSummary.trim().isNotEmpty)
+        ? '${meetingsSummary.trim()} '
+        : '';
     return '${digest?.greeting ?? "Good morning, Executive"}. '
         'Today is ${digest?.dateString ?? "your briefing day"}. '
         'You have ${state.pendingTasksCount} pending tasks'
         '${topTask != null ? ", led by $topTask" : ""}. '
+        '$calendarLine'
         'There are ${digest?.signals.length ?? 0} live signals; top priority is $topSignal. '
         '$vaultSummary. '
         '${digest?.executiveSummary ?? ""}';

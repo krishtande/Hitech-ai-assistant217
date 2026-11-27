@@ -2,9 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hitech/core/desktop/desktop_service.dart';
+import 'package:hitech/core/localization/app_localizations.dart';
+import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/router/app_router.dart';
 import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/theme_provider.dart';
+import 'package:hitech/features/reminders/services/local_notification_service.dart';
+import 'package:hitech/features/security/presentation/widgets/app_lock_gate.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/features/shell/presentation/widgets/hitech_error_boundary.dart';
 
@@ -31,6 +35,9 @@ void main() async {
     if (DesktopService.isDesktop) {
       await DesktopService.instance.initialize();
     }
+
+    // Initialize cross-platform notification channels safely
+    await LocalNotificationService.instance.initialize(requestPermissions: false);
 
     runApp(
       const ProviderScope(
@@ -69,12 +76,18 @@ class HiTechApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'HiTech',
       debugShowCheckedModeBanner: false,
+      locale: Locale(LanguageService.resolveAppLocaleCode(settings.language)),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: lightTheme,
       darkTheme: darkTheme,
       themeMode: themeState.mode,
       themeAnimationDuration: const Duration(milliseconds: 350),
       themeAnimationCurve: Curves.easeInOutCubic,
       routerConfig: appRouter,
+      builder: (context, child) => AppLockGate(
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }
