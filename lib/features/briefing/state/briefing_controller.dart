@@ -37,6 +37,7 @@ class BriefingController extends StateNotifier<BriefingState> {
   final BriefingSpeechEngine _speechEngine;
   final Ref? _ref;
   Timer? _refreshTimer;
+  String? _lastSpeechScript;
   bool _hasMutatedTasks = false;
   bool _hasMutatedPins = false;
   bool _hasMutatedWidgets = false;
@@ -345,6 +346,7 @@ class BriefingController extends StateNotifier<BriefingState> {
       final script = (customSpeechText != null && customSpeechText.trim().isNotEmpty)
           ? customSpeechText
           : buildMorningSpeechText();
+      _lastSpeechScript = script;
       _speechEngine.speak(
         script,
         rate: state.audioRate,
@@ -367,8 +369,9 @@ class BriefingController extends StateNotifier<BriefingState> {
     state = state.copyWith(audioRate: next);
     if (wasPlaying) {
       _speechEngine.stop();
+      final script = _lastSpeechScript ?? buildMorningSpeechText();
       _speechEngine.speak(
-        buildMorningSpeechText(),
+        script,
         rate: next,
         onEnd: () {
           if (mounted && state.isAudioPlaying) {

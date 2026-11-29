@@ -100,7 +100,8 @@ class TodaysMeetingsCard extends ConsumerWidget {
                 onPressed: state.isLoading
                     ? null
                     : () => notifier.loadTodaysMeetings(
-                          requestPermission: state.status == CalendarAccessStatus.denied,
+                          requestPermission: state.status == CalendarAccessStatus.denied ||
+                              state.status == CalendarAccessStatus.permanentlyDenied,
                         ),
                 icon: Icon(
                   Icons.refresh_rounded,

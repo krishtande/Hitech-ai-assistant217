@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hitech/features/briefing/data/briefing_repository.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
 import 'package:hitech/features/briefing/models/calendar_meeting.dart';
@@ -12,6 +13,8 @@ import 'package:hitech/features/briefing/presentation/weekly_report_screen.dart'
 import 'package:hitech/features/briefing/presentation/widgets/briefing_export_sheet.dart';
 import 'package:hitech/features/briefing/presentation/widgets/todays_meetings_card.dart';
 import 'package:hitech/features/briefing/services/briefing_pdf_service.dart';
+import 'package:hitech/features/briefing/services/briefing_speech_service.dart';
+import 'package:hitech/features/briefing/state/briefing_controller.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
 import 'package:hitech/features/briefing/state/calendar_meetings_controller.dart';
 import 'package:hitech/features/briefing/state/weekly_report_controller.dart';
@@ -142,6 +145,7 @@ void main() {
     });
 
     testWidgets('BriefingExportSheet renders Ready state, Share, Save & Error retry', (tester) async {
+      var attempts = 0;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -150,22 +154,35 @@ void main() {
               subtitle: 'Friday, November 27, 2026',
               filename: 'test_briefing.pdf',
               includedSections: const ['KPI Summary', '3 Signals', '2 Meetings'],
-              pdfBuilder: () async => BriefingPdfService.buildWeeklyReportPdf(
-                summary: WeeklyReportController.computeSummary(
-                  period: WeeklyPeriod.thisWeek,
-                  tasks: const [],
-                  signals: const [],
-                ),
-              ),
+              pdfBuilder: () async {
+                attempts++;
+                if (attempts == 1) {
+                  throw Exception('Simulated render failure');
+                }
+                return BriefingPdfService.buildWeeklyReportPdf(
+                  summary: WeeklyReportController.computeSummary(
+                    period: WeeklyPeriod.thisWeek,
+                    tasks: const [],
+                    signals: const [],
+                  ),
+                );
+              },
             ),
           ),
         ),
       );
 
       await tester.pumpAndSettle();
+      expect(find.text('PDF Generation Failed'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
       expect(find.text('test_briefing.pdf'), findsOneWidget);
       expect(find.text('Share'), findsOneWidget);
       expect(find.text('Preview / Print'), findsOneWidget);
+      expect(find.byIcon(Icons.download_rounded), findsOneWidget);
     });
   });
 
@@ -239,6 +256,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BarChart), findsOneWidget);
     });
+
+    testWidgets('WeeklyReportScreen handles empty telemetry state cleanly', (tester) async {
+      final emptyController = _FakeWeeklyReportController(
+        WeeklyReportState(
+          selectedPeriod: WeeklyPeriod.thisWeek,
+          summary: WeeklyReportController.computeSummary(
+            period: WeeklyPeriod.thisWeek,
+            tasks: const [],
+            signals: const [],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            weeklyReportControllerProvider.overrideWith((_) => emptyController),
+          ],
+          child: const MaterialApp(
+            home: WeeklyReportScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Is hafte koi activity record nahi hui'), findsOneWidget);
+      expect(find.text('Refresh Telemetry'), findsOneWidget);
+    });
   });
 
   group('Calendar Integration & Voice Briefing', () {
@@ -280,18 +325,37 @@ void main() {
             createdAt: now,
           ),
           ExecutiveTask(
+            id: 't1b',
+            title: 'Late Afternoon Check-in',
+            dueTime: '27 Nov, 4 PM',
+            createdAt: now,
+          ),
+          ExecutiveTask(
             id: 't2',
             title: 'Next Day Task',
             dueTime: 'Tomorrow 9:00 AM',
             createdAt: now,
           ),
+          ExecutiveTask(
+            id: 't3',
+            title: 'Future Date Reminder Task',
+            dueTime: '30 Nov, 5:00 PM',
+            createdAt: now,
+          ),
+          ExecutiveTask(
+            id: 't4',
+            title: 'Parso Hindi Reminder Task',
+            dueTime: 'Parso 11:00 AM',
+            createdAt: now,
+          ),
         ],
       );
 
-      expect(meetings.length, 3);
+      expect(meetings.length, 4);
       expect(meetings[0].title, 'Executive Strategy Sync');
       expect(meetings[1].title, 'Afternoon Treasury Audit');
-      expect(meetings[2].title, 'Evening Portfolio Sync');
+      expect(meetings[2].title, 'Late Afternoon Check-in');
+      expect(meetings[3].title, 'Evening Portfolio Sync');
     });
 
     test('VoiceCommandRouter briefing summary includes today calendar meetings', () {
@@ -333,6 +397,66 @@ void main() {
       expect(find.text('Allow Access'), findsOneWidget);
       expect(find.text('Aaj koi scheduled meeting ya task nahi hai.'), findsOneWidget);
     });
+
+    testWidgets('TodaysMeetingsCard renders meetings list, loading state & error retry banner',
+        (tester) async {
+      final now = DateTime(2026, 11, 27, 10, 0);
+      final controller = _FakeCalendarController(
+        CalendarMeetingsState(
+          status: CalendarAccessStatus.error,
+          errorMessage: 'Calendar sync timeout.',
+          meetings: [
+            CalendarMeeting(
+              id: 'm1',
+              title: 'Board Strategy Call',
+              startTime: now,
+              timeLabel: '10:00 AM',
+              location: 'Boardroom',
+              source: CalendarEventSource.deviceCalendar,
+            ),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            calendarMeetingsProvider.overrideWith((_) => controller),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: SingleChildScrollView(child: TodaysMeetingsCard())),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Calendar sync timeout.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Board Strategy Call'), findsOneWidget);
+      expect(find.text('1 Events'), findsOneWidget);
+    });
+
+    test('BriefingController.cycleAudioSpeed retains calendar meetings script while speaking',
+        () async {
+      final speech = _RecordingSpeechEngine();
+      final controller = BriefingController(
+        BriefingRepository(),
+        speechEngine: speech,
+      );
+
+      final customScript = controller.buildMorningSpeechText(
+        meetingsSummary: 'Aaj ki meetings me 2 events hain: Board Strategy Call.',
+      );
+      controller.toggleAudioPlayer(customScript);
+      expect(speech.spokenScripts.last, contains('Board Strategy Call'));
+
+      controller.cycleAudioSpeed();
+      expect(speech.spokenScripts.length, 2);
+      expect(speech.spokenScripts.last, contains('Board Strategy Call'));
+      expect(speech.lastRate, greaterThan(1.0));
+      controller.toggleAudioPlayer();
+      controller.dispose();
+    });
   });
 
   group('BriefingScreen Integration', () {
@@ -371,5 +495,54 @@ class _FakeCalendarController extends CalendarMeetingsController {
 
   @override
   Future<void> loadTodaysMeetings({bool requestPermission = false}) async {}
+}
+
+class _FakeWeeklyReportController extends WeeklyReportController {
+  _FakeWeeklyReportController(WeeklyReportState initial)
+      : super(
+          ref: _DummyRef(),
+          briefingState: const BriefingState(),
+          period: initial.selectedPeriod,
+          meetingsCount: 0,
+        ) {
+    state = initial;
+  }
+
+  @override
+  Future<void> refreshReport() async {}
+}
+
+class _DummyRef implements Ref<Object?> {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RecordingSpeechEngine implements BriefingSpeechEngine {
+  final List<String> spokenScripts = [];
+  double lastRate = 1.0;
+  bool _speaking = false;
+
+  @override
+  bool get isSpeaking => _speaking;
+
+  @override
+  bool get isWebSpeechAvailable => false;
+
+  @override
+  Future<bool> speak(
+    String text, {
+    double rate = 1.0,
+    VoidCallback? onEnd,
+  }) async {
+    _speaking = true;
+    spokenScripts.add(text);
+    lastRate = rate;
+    return true;
+  }
+
+  @override
+  void stop() {
+    _speaking = false;
+  }
 }
 

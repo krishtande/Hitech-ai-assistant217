@@ -145,10 +145,13 @@ class CalendarMeetingsController extends StateNotifier<CalendarMeetingsState> {
         if (mounted) {
           state = state.copyWith(
             meetings: fallback,
-            status: CalendarAccessStatus.denied,
+            status: requestPermission
+                ? CalendarAccessStatus.permanentlyDenied
+                : CalendarAccessStatus.denied,
             isUsingDeviceCalendar: false,
-            statusMessage:
-                'Device calendar permission abhi grant nahi hui. Permission dein ya app tasks/reminders dekhein.',
+            statusMessage: requestPermission
+                ? 'Calendar permission grant nahi hui. App settings se permission allow karein ya in-app schedule dekhein.'
+                : 'Device calendar permission abhi grant nahi hui. Permission dein ya app tasks/reminders dekhein.',
           );
         }
         return;
@@ -293,10 +296,9 @@ class CalendarMeetingsController extends StateNotifier<CalendarMeetingsState> {
       );
     }
 
-    // 3. Executive Tasks due today (or without Tomorrow/future prefix)
+    // 3. Executive Tasks due today (excluding tomorrow / parso / future explicit dates)
     for (final task in tasks) {
-      final lowerDue = task.dueTime.toLowerCase();
-      if (lowerDue.contains('tomorrow') || lowerDue.contains('kal')) continue;
+      if (!_isTaskDueToday(task.dueTime, today)) continue;
       final key = task.title.trim().toLowerCase();
       if (!seenTitles.add(key)) continue;
       final parsedStart = _parseTimeLabel(today, task.dueTime);
@@ -316,15 +318,40 @@ class CalendarMeetingsController extends StateNotifier<CalendarMeetingsState> {
     return items;
   }
 
+  static bool _isTaskDueToday(String rawDue, DateTime today) {
+    final lowerDue = rawDue.toLowerCase();
+    if (lowerDue.contains('tomorrow') ||
+        lowerDue.contains('kal') ||
+        lowerDue.contains('कल') ||
+        lowerDue.contains('parso') ||
+        lowerDue.contains('परसों') ||
+        lowerDue.contains('next ')) {
+      return false;
+    }
+    final dateMatch = RegExp(
+      r'\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b',
+      caseSensitive: false,
+    ).firstMatch(lowerDue);
+    if (dateMatch != null) {
+      final todayTag = DateFormat('d MMM').format(today).toLowerCase();
+      final matchedTag = '${int.tryParse(dateMatch.group(1) ?? '') ?? 0} ${dateMatch.group(2)!.toLowerCase()}';
+      if (matchedTag != todayTag) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static DateTime _parseTimeLabel(DateTime baseDate, String rawLabel) {
-    final m = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)?', caseSensitive: false)
-        .firstMatch(rawLabel);
+    final m = RegExp(r'(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b', caseSensitive: false)
+            .firstMatch(rawLabel) ??
+        RegExp(r'(\d{1,2}):(\d{2})').firstMatch(rawLabel);
     if (m == null) {
       return baseDate.add(const Duration(hours: 9));
     }
     var hour = int.tryParse(m.group(1) ?? '9') ?? 9;
     final min = int.tryParse(m.group(2) ?? '0') ?? 0;
-    final ampm = (m.group(3) ?? '').toUpperCase();
+    final ampm = m.groupCount >= 3 ? (m.group(3) ?? '').toUpperCase() : '';
     if (ampm == 'PM' && hour < 12) hour += 12;
     if (ampm == 'AM' && hour == 12) hour = 0;
     return DateTime(baseDate.year, baseDate.month, baseDate.day, hour.clamp(0, 23), min.clamp(0, 59));
