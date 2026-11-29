@@ -34,18 +34,22 @@
 ### Executive Briefing Dashboard (`#/briefing`)
 ![Executive Briefing Dashboard](docs/screenshots/briefing.png)
 
-### Weekly Report & Analytics (`#/briefing/weekly`)
-![Weekly Report & Analytics](docs/screenshots/weekly_report.png)
-
-### Multilingual AI Chat (`#/chat`) & Document Q&A (`#/documents`)
-| Conversational AI (Hindi / Hinglish / English) | Grounded Document Q&A Library |
+### Weekly Report Analytics (`#/briefing/weekly`) & Forex Market Sentinel (`#/forex-calendar`)
+| Weekly Productivity & Signal Trend (`#/briefing/weekly`) | Forex Market Sentinel & Economic Calendar (`#/forex-calendar`) |
 | :---: | :---: |
-| ![AI Chat Assistant](docs/screenshots/chat.png) | ![Documents Library](docs/screenshots/documents.png) |
+| ![Weekly Report Analytics](docs/screenshots/weekly_report.png) | ![Forex Market Sentinel](docs/screenshots/forex_calendar.png) |
 
-### Security Vault (`#/vault`), Onboarding (`#/onboarding`) & Settings (`#/settings`)
-| Private PIN & Biometric Vault | 3-Slide First-Launch Onboarding | 16 Executive Themes & Security Settings |
+### Multilingual AI Chat (`#/chat`), Document Q&A (`#/documents`) & Image Studio (`#/image-studio`)
+| Conversational AI (Hindi / Hinglish / English) | Grounded Document Q&A Library | Creative AI Image Studio |
 | :---: | :---: | :---: |
-| ![Vault Security Lock](docs/screenshots/vault.png) | ![First-Launch Onboarding](docs/screenshots/onboarding.png) | ![Settings & Themes](docs/screenshots/settings.png) |
+| ![AI Chat Assistant](docs/screenshots/chat.png) | ![Documents Library](docs/screenshots/documents.png) | ![HiTech Image Studio](docs/screenshots/image_studio.png) |
+
+### Security Vault (`#/vault`), Workflows (`#/workflows`), Onboarding (`#/onboarding`) & Settings (`#/settings`)
+| Private PIN & Biometric Vault | Autonomous Strategic Workflows |
+| :---: | :---: |
+| ![Vault Security Lock](docs/screenshots/vault.png) | ![Autonomous Workflows](docs/screenshots/workflows.png) |
+| **3-Slide First-Launch Onboarding** | **16 Executive Themes & Security Settings** |
+| ![First-Launch Onboarding](docs/screenshots/onboarding.png) | ![Settings & Themes](docs/screenshots/settings.png) |
 
 ---
 
