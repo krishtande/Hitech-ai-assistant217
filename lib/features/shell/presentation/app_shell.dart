@@ -188,6 +188,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     AppThemeExtension appTheme,
     List<NavItemInfo> navItems,
   ) {
+    final reduced = MotionHelper.isReduced(context, ref);
     return ObsidianGlassCard(
       height: 60,
       borderRadius: BorderRadius.circular(24),
@@ -206,7 +207,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               borderRadius: BorderRadius.circular(16),
               onTap: () => context.go(item.route),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
+                duration: MotionHelper.duration(reduced, const Duration(milliseconds: 200)),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
@@ -242,6 +243,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     AppThemeExtension appTheme,
     List<NavItemInfo> navItems,
   ) {
+    final reduced = MotionHelper.isReduced(context, ref);
     return ObsidianGlassCard(
       width: 76,
       borderRadius: BorderRadius.circular(28),
@@ -285,7 +287,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       context.go(item.route);
                     },
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+                      duration: MotionHelper.duration(reduced, const Duration(milliseconds: 200)),
                       width: 50,
                       height: 50,
                       decoration: BoxDecoration(
@@ -942,32 +944,37 @@ class ObsidianGlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appTheme = context.appTheme;
+    final reduced = MotionHelper.isReduced(context);
+    final surface = Container(
+      width: width,
+      height: height,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: reduced ? appTheme.surface : appTheme.glassFill,
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: appTheme.border,
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: appTheme.isDark ? 0.35 : 0.08),
+            blurRadius: reduced ? 12 : 30,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: child,
+    );
+
     return ClipRRect(
       borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          width: width,
-          height: height,
-          padding: padding,
-          decoration: BoxDecoration(
-            color: appTheme.glassFill,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: appTheme.border,
-              width: 1,
+      child: reduced
+          ? surface
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: surface,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: appTheme.isDark ? 0.35 : 0.08),
-                blurRadius: 30,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: child,
-        ),
-      ),
     );
   }
 }

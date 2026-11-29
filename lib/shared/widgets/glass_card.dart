@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 
 /// Luxury Glassmorphic Card featuring frosted glass blur and theme-tinted border.
@@ -32,31 +33,40 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appTheme = context.appTheme;
+    final reduced = MotionHelper.isReduced(context);
     final radius = borderRadius ?? BorderRadius.circular(26.0);
     final defaultBorderColor = appTheme.isDark
         ? Colors.white.withValues(alpha: 0.08)
         : appTheme.border;
-    final defaultBgColor = appTheme.isDark
-        ? const Color(0xFF16171E).withValues(alpha: 0.75)
-        : appTheme.glassFill;
+    final defaultBgColor = reduced
+        ? (appTheme.isDark
+            ? const Color(0xFF16171E).withValues(alpha: 0.96)
+            : appTheme.surface)
+        : (appTheme.isDark
+            ? const Color(0xFF16171E).withValues(alpha: 0.75)
+            : appTheme.glassFill);
+
+    final innerSurface = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: backgroundColor ?? defaultBgColor,
+        borderRadius: radius,
+        border: Border.all(
+          color: borderColor ?? defaultBorderColor,
+          width: 1.0,
+        ),
+      ),
+      child: child,
+    );
 
     Widget cardBody = ClipRRect(
       borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: backgroundColor ?? defaultBgColor,
-            borderRadius: radius,
-            border: Border.all(
-              color: borderColor ?? defaultBorderColor,
-              width: 1.0,
+      child: (reduced || blur <= 0)
+          ? innerSurface
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+              child: innerSurface,
             ),
-          ),
-          child: child,
-        ),
-      ),
     );
 
     if (onTap != null) {

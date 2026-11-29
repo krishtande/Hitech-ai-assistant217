@@ -13,6 +13,7 @@ import 'package:hitech/shared/widgets/ghost_button.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/gold_button.dart';
 import 'package:hitech/shared/widgets/luxury_text_field.dart';
+import 'package:hitech/shared/widgets/staggered_entrance.dart';
 
 class WorkflowsScreen extends ConsumerWidget {
   const WorkflowsScreen({super.key});
@@ -176,9 +177,11 @@ class WorkflowsScreen extends ConsumerWidget {
                         break;
                     }
 
-                    return GlassCard(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Row(
+                    return StaggeredEntrance(
+                      index: index,
+                      child: GlassCard(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Row(
                         children: [
                           Container(
                             width: 40.0,
@@ -287,6 +290,7 @@ class WorkflowsScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
+                    ),
                     );
                   },
                 ),

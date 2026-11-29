@@ -13,6 +13,7 @@ import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/ghost_button.dart';
 import 'package:hitech/shared/widgets/gold_button.dart';
+import 'package:hitech/shared/widgets/staggered_entrance.dart';
 
 /// Dedicated Documents Library & Q&A Hub (/documents)
 class DocumentsScreen extends ConsumerStatefulWidget {
@@ -483,9 +484,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                         ? '${snippet.substring(0, 160)}...'
                         : snippet;
 
-                    return GlassCard(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
+                    return StaggeredEntrance(
+                      index: index,
+                      child: GlassCard(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -624,6 +627,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                           ),
                         ],
                       ),
+                    ),
                     );
                   },
                 ),

@@ -349,23 +349,36 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           else
                             const SizedBox(width: 82.0),
 
-                          // Page Indicator Dots
+                          // Page Indicator Dots (clickable to jump directly to any slide)
                           Row(
                             key: const Key('onboarding_page_indicator'),
                             mainAxisSize: MainAxisSize.min,
                             children: List.generate(_slides.length, (i) {
                               final isActive = i == _currentPage;
-                              return AnimatedContainer(
-                                duration: MotionHelper.duration(reduced, AppDurations.fast),
-                                curve: MotionHelper.curve(reduced),
-                                margin: const EdgeInsets.symmetric(horizontal: 4.0),
-                                width: isActive ? 24.0 : 8.0,
-                                height: 8.0,
-                                decoration: BoxDecoration(
-                                  color: isActive
-                                      ? appTheme.primary
-                                      : appTheme.mutedText.withValues(alpha: 0.35),
-                                  borderRadius: BorderRadius.circular(4.0),
+                              return GestureDetector(
+                                onTap: () {
+                                  if (reduced) {
+                                    _pageController.jumpToPage(i);
+                                  } else {
+                                    _pageController.animateToPage(
+                                      i,
+                                      duration: const Duration(milliseconds: 300),
+                                      curve: Curves.easeOutCubic,
+                                    );
+                                  }
+                                },
+                                child: AnimatedContainer(
+                                  duration: MotionHelper.duration(reduced, AppDurations.fast),
+                                  curve: MotionHelper.curve(reduced),
+                                  margin: const EdgeInsets.symmetric(horizontal: 4.0),
+                                  width: isActive ? 24.0 : 8.0,
+                                  height: 8.0,
+                                  decoration: BoxDecoration(
+                                    color: isActive
+                                        ? appTheme.primary
+                                        : appTheme.mutedText.withValues(alpha: 0.35),
+                                    borderRadius: BorderRadius.circular(4.0),
+                                  ),
                                 ),
                               );
                             }),

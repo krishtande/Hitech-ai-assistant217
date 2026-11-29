@@ -34,7 +34,13 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_initialized) return;
+    if (_initialized) {
+      if (MotionHelper.isReduced(context)) {
+        _delayTimer?.cancel();
+        _controller?.value = 1.0;
+      }
+      return;
+    }
     _initialized = true;
     if (!MotionHelper.isReduced(context)) {
       _initAnimation();

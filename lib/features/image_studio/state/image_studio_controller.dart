@@ -567,6 +567,14 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
     final targetBytes = state.sourceReferenceImageBytes ?? state.lastGeneratedBytes;
     if (targetBytes == null) return;
 
+    if (_isOffline) {
+      state = state.copyWith(
+        generationError:
+            'Offline Mode: Image analysis ke liye internet zaroori hai. Online aane par retry karein.',
+      );
+      return;
+    }
+
     try {
       final res = await ImageGeneratorService.describeImage(imageBytes: targetBytes);
       state = state.copyWith(prompt: res.prompt);

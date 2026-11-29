@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/features/briefing/presentation/widgets/forex_market_calendar_card.dart';
 import 'package:hitech/features/briefing/state/briefing_controller.dart';
@@ -34,6 +35,7 @@ class ForexCalendarScreen extends ConsumerWidget {
     }
 
     final digest = state.digest;
+    final reduced = MotionHelper.isReduced(context, ref);
     final events = digest?.economicEvents ?? const [];
     final highImpactCount = events.where((e) => e.impact == 'High' || e.category == 'FOMC').length;
     final centralBankCount = events.where((e) => e.category == 'CENTRAL BANK' || e.category == 'FOMC').length;
@@ -103,30 +105,45 @@ class ForexCalendarScreen extends ConsumerWidget {
                   // Interactive Economic Calendar Bento Section
                   ClipRRect(
                     borderRadius: BorderRadius.circular(28.0),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 18.0, sigmaY: 18.0),
-                      child: Container(
-                        padding: const EdgeInsets.all(24.0),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF16171E).withValues(alpha: 0.75),
-                          borderRadius: BorderRadius.circular(28.0),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.08),
-                            width: 1.0,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.30),
-                              blurRadius: 24.0,
-                              offset: const Offset(0, 10),
+                    child: reduced
+                        ? Container(
+                            padding: const EdgeInsets.all(24.0),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF16171E).withValues(alpha: 0.94),
+                              borderRadius: BorderRadius.circular(28.0),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.08),
+                                width: 1.0,
+                              ),
                             ),
-                          ],
-                        ),
-                        child: ForexMarketCalendarCard(
-                          events: events,
-                        ),
-                      ),
-                    ),
+                            child: ForexMarketCalendarCard(
+                              events: events,
+                            ),
+                          )
+                        : BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 18.0, sigmaY: 18.0),
+                            child: Container(
+                              padding: const EdgeInsets.all(24.0),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF16171E).withValues(alpha: 0.75),
+                                borderRadius: BorderRadius.circular(28.0),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  width: 1.0,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.30),
+                                    blurRadius: 24.0,
+                                    offset: const Offset(0, 10),
+                                  ),
+                                ],
+                              ),
+                              child: ForexMarketCalendarCard(
+                                events: events,
+                              ),
+                            ),
+                          ),
                   ),
                 ],
               ),

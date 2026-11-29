@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +16,9 @@ import 'package:hitech/core/theme/app_theme_id.dart';
 import 'package:hitech/data/database/app_database.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/briefing/data/briefing_local_cache.dart';
+import 'package:hitech/features/briefing/data/briefing_repository.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
+import 'package:hitech/features/briefing/state/briefing_controller.dart';
 import 'package:hitech/features/chat/services/recent_chats_cache_service.dart';
 import 'package:hitech/features/image_studio/state/image_studio_controller.dart';
 import 'package:hitech/features/onboarding/presentation/onboarding_screen.dart';
@@ -26,6 +29,7 @@ import 'package:hitech/features/vault/services/vault_crypto_service.dart';
 import 'package:hitech/features/vault/state/vault_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/models/conversation.dart';
+import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/spline_chart_widget.dart';
 import 'package:hitech/shared/widgets/staggered_entrance.dart';
 
@@ -333,9 +337,11 @@ void main() {
             child: Scaffold(
               body: StaggeredEntrance(
                 index: 2,
-                child: SizedBox(
-                  height: 180,
-                  child: SplineChartWidget(),
+                child: GlassCard(
+                  child: SizedBox(
+                    height: 180,
+                    child: SplineChartWidget(),
+                  ),
                 ),
               ),
             ),
@@ -344,7 +350,96 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(SplineChartWidget), findsOneWidget);
+      // Low-end / Reduce Motion bypasses costly BackdropFilter GPU blur passes cleanly
+      expect(find.byType(BackdropFilter), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('Onboarding Skip persists flag and Replay resets flag cleanly', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final container = ProviderContainer(
+        overrides: [
+          conversationRepositoryProvider.overrideWithValue(convRepo),
+          aiProviderProvider.overrideWithValue(mockAi),
+          mockAiProvider.overrideWithValue(mockAi),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.buildTheme(AppThemeId.auroraMidnight, Brightness.dark),
+            home: const OnboardingScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('onboarding_skip_button')));
+      await tester.pumpAndSettle();
+      expect(container.read(settingsControllerProvider).hasSeenOnboarding, isTrue);
+
+      await container.read(settingsControllerProvider.notifier).resetOnboarding();
+      expect(container.read(settingsControllerProvider).hasSeenOnboarding, isFalse);
+
+      container.dispose();
+    });
+
+    test('Offline reconnect auto-refreshes BriefingController & guards image edit/describe',
+        () async {
+      final spyRepo = _SpyBriefingRepository();
+      final connCtrl = ConnectivityController(startMonitoring: false);
+      connCtrl.setSimulatedOffline(true);
+
+      final container = ProviderContainer(
+        overrides: [
+          connectivityProvider.overrideWith((_) => connCtrl),
+          briefingRepositoryProvider.overrideWithValue(spyRepo),
+        ],
+      );
+
+      // Initialize BriefingController while offline -> relies on cache/local, zero live fetches
+      container.read(briefingControllerProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(spyRepo.liveFetchCount, equals(0));
+      expect(container.read(briefingControllerProvider).digest, isNotNull);
+
+      // Internet returns -> Connectivity transition automatically triggers live briefing refresh
+      connCtrl.setSimulatedOffline(false);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(spyRepo.liveFetchCount, greaterThanOrEqualTo(1));
+
+      // Verify edit/describe fail gracefully while offline
+      connCtrl.setSimulatedOffline(true);
+      final studio = container.read(imageStudioControllerProvider.notifier);
+      studio.setPrompt('Enhance contrast');
+      studio.setSourceReferenceImage(Uint8List.fromList([1, 2, 3, 4]));
+      await studio.editCurrentImage();
+      expect(
+        container.read(imageStudioControllerProvider).generationError,
+        contains('Offline Mode'),
+      );
+
+      await studio.describeActiveImage();
+      expect(
+        container.read(imageStudioControllerProvider).generationError,
+        contains('Offline Mode'),
+      );
+
+      container.dispose();
+    });
   });
+}
+
+class _SpyBriefingRepository extends BriefingRepository {
+  int liveFetchCount = 0;
+
+  @override
+  Future<BriefingDigest> fetchLiveBriefing({bool forceRefresh = false}) async {
+    liveFetchCount++;
+    return getExecutiveBriefing();
+  }
 }

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/models/ai_provider_config.dart';
 import 'package:hitech/core/ai/services/api_key_vault_service.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/network/connectivity_controller.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
@@ -132,6 +133,16 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
   Future<void> _runConnectionProbe() async {
     final url = _backendUrlController.text.trim().replaceAll(RegExp(r'/$'), '');
     if (url.isEmpty) return;
+
+    if (ref.read(connectivityProvider).isOffline) {
+      setState(() {
+        _isTesting = false;
+        _testSuccess = false;
+        _testLatency = 0;
+        _testResult = 'Offline Mode — Live connection probe requires internet access.';
+      });
+      return;
+    }
 
     setState(() {
       _isTesting = true;
