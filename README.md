@@ -1,211 +1,140 @@
-# HiTech · Sovereign Luxury Artificial Intelligence Assistant
+# HiTech · Sovereign AI Assistant
 
 <p align="center">
-  <img src="assets/branding/icon_master.svg" width="160" height="160" alt="HiTech Master Monogram" />
+  <img src="assets/branding/icon_master.svg" width="140" height="140" alt="HiTech Master Monogram" />
 </p>
 
 <p align="center">
-  <strong>The Ultra-Luxury Cross-Platform AI Assistant for Desktop, Mobile & Web</strong><br>
-  Built with Flutter 3.47 · Riverpod · Drift SQLite · Hardware-Anchored AES-256-GCM
+  <strong>Cross-Platform AI Assistant, Executive Briefing Dashboard & Private Biometric Vault</strong><br>
+  Built with Flutter · Dart · Riverpod · Drift SQLite · FastAPI · Hardware-Anchored AES-256-GCM
 </p>
 
 <p align="center">
-  <a href="#architecture">Architecture</a> •
-  <a href="#core-capabilities">Core Capabilities</a> •
-  <a href="#data-sovereignty">Data Sovereignty</a> •
-  <a href="#getting-started">Getting Started</a> •
-  <a href="#release-builds">Release Builds</a> •
-  <a href="#phase-7-roadmap">Roadmap</a>
+  <a href="https://krishtande.github.io/Hitech-ai-assistant217/#/briefing"><strong>Live Web Demo (GitHub Pages)</strong></a> •
+  <a href="#screenshots">Screenshots</a> •
+  <a href="#features">Features</a> •
+  <a href="#getting-started--run-steps">Run Steps</a> •
+  <a href="#github-pages-deployment">GitHub Pages</a> •
+  <a href="LICENSE">Apache 2.0 License</a>
 </p>
 
 ---
 
-## Executive Overview
+## Overview
 
-**HiTech** is an ultra-premium, local-first artificial intelligence assistant engineered for executives, strategic operators, and high-performance individuals. Crafted with obsessive attention to aesthetic elegance, typography, and mathematical responsiveness, HiTech merges cutting-edge on-device security with bespoke conversational intelligence.
+**HiTech** is an offline-first, cross-platform AI assistant and executive productivity workspace built in Flutter & Dart with an optional FastAPI backend proxy. It combines interactive macro briefings, weekly analytics & PDF export, grounded document Q&A, multilingual Hindi/Hinglish/English voice & smart reminders, and zero-knowledge vault security.
 
-### Design Philosophy
-- **Obsidian Onyx & Champagne Gold Palette**: Inspired by haute horlogerie, Swiss private banking portals, and bespoke luxury interfaces.
-- **Glassmorphism & Depth Physics**: Multi-layered backdrop blurs (`BackdropFilter`), hairline metallic borders (`0.8px` to `1.2px`), and subtle living ambient auras.
-- **Micro-Animations & Zero-Jank**: 60fps virtualization, custom draggable titlebars, responsive navigation rail collapsing, and fluid spring transitions.
+> **Live Hash-Routed Web Preview:** `https://krishtande.github.io/Hitech-ai-assistant217/#/briefing`
+> *(Static GitHub Pages demo runs all UI, cached briefing/tasks, offline Document Q&A, PDF export, Vault security lock, and Local Mock/On-Device engines in-browser; live Cloud AI proxy / backend image endpoints require running the FastAPI backend locally or adding your own API keys in Settings.)*
 
 ---
 
-## Core Capabilities
+## Screenshots
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                            HiTech Core Ecosystem                            │
-├───────────────────┬───────────────────┬───────────────────┬─────────────────┤
-│ Executive Chat    │ Daily Briefing    │ Cognitive Memory  │ Private Vault   │
-│ • Stream AI State │ • Global Markets  │ • Context Graph   │ • AES-256-GCM   │
-│ • Rich Markdown   │ • Macro Signals   │ • BLUF Relevance  │ • PBKDF2 Salted │
-│ • Executive Plans │ • Agenda Priority │ • Instant Pinning │ • Biometrics    │
-│ • Voice Overlay   │ • Audio Briefing  │ • JSON Portability│ • Zero Escrow   │
-└───────────────────┴───────────────────┴───────────────────┴─────────────────┘
-```
+### Executive Briefing Dashboard (`#/briefing`)
+![Executive Briefing Dashboard](docs/screenshots/briefing.png)
 
-1. **Executive Consultation & Voice Interface**:
-   - Real-time token streaming with simulated thinking phases and high-contrast typographic rendering.
-   - Interactive Executive Daily Plan cards with actionable task toggles and focus countdown timers.
-   - Pulsing concentric gold audio visualizer with multi-speed pitch and voice persona selections.
-2. **Cognitive Memory & Knowledge Vault**:
-   - Long-term memory repository with weighted keyword scoring and BLUF (Bottom Line Up Front) contextual injection.
-   - Private Vault isolated in Drift SQLite and encrypted with on-device AES-256-GCM.
-   - Local biometric authentication (Face ID, Touch ID, Windows Hello) and salted master PIN protection.
-3. **Strategic Daily Briefings**:
-   - Real-time macro market summaries (S&P 500, NASDAQ, Gold, Bitcoin, 10Y Yields).
-   - Intelligence signals curated by category with one-tap executive talking points.
-4. **Desktop Native Sovereign Integration**:
-   - Custom draggable luxury title bar with minimize, maximize, and custom close buttons.
-   - System tray integration with silent background residency and window restore.
-   - Global native hotkey (`Ctrl + Space`) to summon the Quick Ask floating modal from anywhere.
-   - High-throughput virtualization stress-tested with 2,000 continuous messages at 60fps.
-5. **Document Q&A ("Ask your files" — Phase 8 Module A)**:
-   - **On-Device Text Extraction**: Pure-Dart zero-dependency text extraction for PDF, DOCX, TXT, MD, JSON, and CSV.
-   - **Drag & Drop and File Picker**: Native desktop file staging and picker integration.
-   - **Adaptive Context Engine**: Short documents (≤3,200 chars) are injected directly into context; long documents are automatically window-chunked (600 chars, 100-char overlap) and indexed via pure-Dart **Okapi BM25**.
-   - **Strict Grounding & Citation Highlighting**: Answers cite verified sources (`[Page X]`); tapping a citation opens the gold `CitationExcerptSheet` verification modal displaying the exact source passage.
-   - **Executive Quick Actions**: One-tap triggers for Executive Summary, Action Items, Plain English Explanation, and Flashcards.
-   - **Sovereign Vault Isolation**: Files attached within Private Vault sessions are locked to local AI execution and are mathematically blocked from cloud transmission.
+### Weekly Report & Analytics (`#/briefing/weekly`)
+![Weekly Report & Analytics](docs/screenshots/weekly_report.png)
+
+### Multilingual AI Chat (`#/chat`) & Document Q&A (`#/documents`)
+| Conversational AI (Hindi / Hinglish / English) | Grounded Document Q&A Library |
+| :---: | :---: |
+| ![AI Chat Assistant](docs/screenshots/chat.png) | ![Documents Library](docs/screenshots/documents.png) |
+
+### Security Vault (`#/vault`), Onboarding (`#/onboarding`) & Settings (`#/settings`)
+| Private PIN & Biometric Vault | 3-Slide First-Launch Onboarding | 16 Executive Themes & Security Settings |
+| :---: | :---: | :---: |
+| ![Vault Security Lock](docs/screenshots/vault.png) | ![First-Launch Onboarding](docs/screenshots/onboarding.png) | ![Settings & Themes](docs/screenshots/settings.png) |
 
 ---
 
-## Data Sovereignty & Security
+## Features
 
-HiTech adheres to a zero-compromise privacy charter:
-- **Zero Cloud Transmission**: All chats, memories, and configurations remain strictly on your physical device.
-- **Zero Telemetry**: No third-party analytics trackers, crash reporters, or advertising beacons.
-- **Irreversible Cryptographic Purge**: Instantly wipe all databases, encryption keys, and cached state with a single confirmed action.
-- See full [Privacy Policy Charter](docs/PRIVACY_POLICY.md).
+1. **Interactive Executive Briefing (`#/briefing`) & Weekly Report (`#/briefing/weekly`)**
+   - Daily AI Briefing digest with text-to-speech playback (`flutter_tts`), reorderable/toggleable dashboard widgets, notification drawer, interactive signals (filter/search/pin/detail sheet), and persistent task manager.
+   - **Calendar Integration (`Aaj ki meetings`)**: reads device calendar events on mobile (`device_calendar`) and seamlessly falls back to in-app tasks/reminders on web/desktop, plus includes schedule summaries in voice briefings.
+   - **Briefing & Weekly PDF Export**: branded executive PDF generation (`pdf` + `printing`) with Share/Save support (`share_plus`) across web, mobile, and desktop, plus interactive `Mon–Sun` bar analytics (`fl_chart`) with `This Week / Last Week` switcher.
+
+2. **AI Assistant, Document Q&A, Voice & Smart Reminders**
+   - **Document Q&A (`#/documents`)**: upload PDF, TXT, MD, or DOCX (`file_picker`), extract/chunk text locally with Okapi BM25 ranking, and answer strictly from document context with exact `Source: page/section` citations.
+   - **Voice Mode**: speech-to-text commands (`speech_to_text`), spoken responses (`flutter_tts`), live animated waveform & stop control, and clear messages on platforms without STT support.
+   - **Hindi / Hinglish / English Support**: automatic language detection + `Auto / English / Hindi / Hinglish` override in Settings, `flutter_localizations`, Devanagari font (`Noto Sans Devanagari`), and `hi-IN` speech support.
+   - **Smart Reminders**: natural-language parsing of Hindi/Hinglish/English schedules (`aaj`, `kal`, `parso`, `"shaam 6 baje"`, `"next Monday"`), editable confirmation card before saving, local notifications (`flutter_local_notifications`), and sync into Pending Tasks & Briefing.
+
+3. **Vault & App Security**
+   - **Biometric Unlock (`local_auth`)**: Fingerprint / Face ID / Windows Hello toggle in Settings with automatic PIN fallback on Web, Linux, and biometric-less devices.
+   - **Salted 4–6 Digit PIN Lock**: never stores plaintext PINs; stores salted multi-round hashes in `flutter_secure_storage`, supports set/change/remove PIN, and enforces a brute-force cooldown lockout after 5 wrong attempts.
+   - **Auto-Lock (`Immediately / 30 sec / 1 min / 5 min`)**: locks both App and Vault on backgrounding or inactivity behind theme-adaptive lock screens.
+
+4. **Polish, Offline Mode & 60fps Motion**
+   - **Onboarding (`#/onboarding`)**: 3-slide welcome tour (`What is HiTech`, `Core Capabilities`, `Privacy & Vault`) with persistent `hasSeenOnboarding` flag and `Replay Onboarding` button in Settings.
+   - **Offline-First Caching**: caches last `BriefingDigest`, tasks, and recent non-vault chats (`shared_preferences`), watches network state (`connectivity_plus`), displays top `Offline Mode` / `Back Online` banner, auto-refreshes on reconnect, and gracefully guards network-only AI/Image calls.
+   - **60fps Animations & Reduce Motion**: fade + slide page transitions, chart draw-in animations, staggered card entrances, tactile press scaling, `RepaintBoundary` isolation, and a `Reduce Motion` toggle in Settings.
 
 ---
 
-## Getting Started
+## Getting Started & Run Steps
 
 ### Prerequisites
-- **Flutter SDK**: 3.47.7 or later (Channel stable)
-- **Dart SDK**: 3.4.0 or later
-- **Supported Platforms**: Windows 10/11 (x64), Web (All modern browsers), macOS (Sonoma+), Linux (Debian/Ubuntu), Android (API 21+), iOS (15+).
+- **Flutter SDK** (`stable`, e.g. 3.47+) & **Dart SDK** (`^3.4.0`)
+- **Python 3.10+** *(optional — only needed for the local FastAPI backend proxy / image generation routes)*
 
-### Installation & Run
-
+### 1. Clone & Install Dependencies
 ```bash
-# 1. Clone the repository
-git clone https://github.com/your-org/hitech.git
-cd hitech
-
-# 2. Install dependencies
+git clone https://github.com/krishtande/Hitech-ai-assistant217.git
+cd Hitech-ai-assistant217
 flutter pub get
+```
 
-# 3. Run development web server
+### 2. Run the Flutter Web / Desktop / Mobile App
+```bash
+# Run on Chrome (Web)
 flutter run -d chrome
 
-# 4. Run tests
+# Or build & serve release web bundle locally
+flutter build web --release
+python -m http.server 8080 --directory build/web
+```
+Open `http://localhost:8080/#/briefing`.
+
+### 3. (Optional) Start the FastAPI Backend Proxy
+```bash
+cd backend
+python -m venv venv
+# Windows PowerShell: .\venv\Scripts\Activate.ps1
+# macOS/Linux: source venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env   # Add your GEMINI_API_KEY / provider keys locally (never commit .env)
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
+API docs will be available at `http://localhost:8000/docs`.
+
+### 4. Run Static Analysis & Full Test Suite
+```bash
+flutter analyze --fatal-infos --fatal-warnings
 flutter test
 ```
 
 ---
 
-## Release Builds & CI/CD Matrix
+## GitHub Pages Deployment
 
-HiTech includes an automated GitHub Actions CI/CD matrix supporting release builds for all six platforms without manual intervention:
+HiTech uses Flutter's default hash routing (`#/briefing`, `#/chat`, `#/vault`, `#/settings`), which works out-of-the-box on static hosts like GitHub Pages without server-side URL rewrite rules.
 
-| Platform | Build Command / Pipeline | Output Artifact |
-| :--- | :--- | :--- |
-| **Web** | `flutter build web --release` | `build/web/` (CanvasKit + WASM SQLite) |
-| **Windows** | `.github/workflows/release.yml` | `HiTech_Setup_v1.0.0.exe` (Inno Setup) |
-| **Android** | `.github/workflows/release.yml` | `app-release.apk` / `app-release.aab` |
-| **Linux** | `.github/workflows/release.yml` | `HiTech_v1.0.0_amd64.deb` & Portable tar.gz |
-| **macOS** | `.github/workflows/release.yml` | `HiTech-macOS-Release.zip` |
-| **iOS** | `.github/workflows/release.yml` | Archive / TestFlight IPA |
-
-See [CI Secrets Configuration Guide](docs/CI_SECRETS.md) for setting up repository keys.
+- Automated deployment workflow: [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml) builds Flutter Web with `--base-href "/Hitech-ai-assistant217/"` on pushes to `main` and publishes to the `gh-pages` branch.
+- To serve live: in your GitHub repository go to **Settings → Pages → Build and deployment → Deploy from a branch**, select **`gh-pages`** (`/ (root)`), and save.
 
 ---
 
-## Phase 7 Roadmap: Real AI Integration
-
-Phase 6 marks the completion of all local architecture, quality assurance, branding assets, and release build workflows. 
-
-Phase 7 will introduce real API handoffs:
-- [Phase 7 API Integration Plan](docs/PHASE7_API_PLAN.md)
-- Claude 3.5 Sonnet / OpenAI GPT-4o / Gemini 1.5 Pro API connectors.
-- ElevenLabs neural voice synthesis.
-- Real-time financial feeds (AlphaVantage / Polygon.io).
-
----
-
-## Executive Theme System & Adding a 7th Theme
-
-HiTech features a sovereign multi-theme token architecture supporting 6 executive color themes. Color themes operate independently from Dark/Light mode and feature dynamic accent intensity scaling, persona accent blending, and live web `<meta name="theme-color">` synchronization.
-
-### The 6 Curated Themes
-1. **Aurora Midnight (Default)**: Royal deep indigo (`#07080F`) with violet (`#7C5CFF`) & electric cyan (`#22D3EE`).
-2. **Emerald Mind**: Cyber emerald (`#06100D`) with mint green (`#10B981`) & electric lime (`#A3E635`).
-3. **Ocean Pulse**: Deep oceanic navy (`#050B16`) with cobalt blue (`#3B82F6`) & aqua cyan (`#06B6D4`).
-4. **Rose Neon**: Dark velvet plum (`#0C0710`) with rose crimson (`#F43F5E`) & neon purple (`#A855F7`).
-5. **Royal Gold**: Obsidian black (`#0A0A0C`) with imperial gold (`#D4AF37`) & soft champagne (`#F5E6B8`).
-6. **Sunset Ember**: Warm espresso ember (`#0E0806`) with sunset tangerine (`#FB923C`) & neon rose (`#F472B6`).
-
-### How to Add a 7th Theme in 3 Easy Steps
-
-The theme system is fully declarative. To add a new theme (e.g. `Amethyst Sovereign`):
-
-1. **Register the Enum Value** in [`lib/core/theme/app_theme_id.dart`](file:///lib/core/theme/app_theme_id.dart):
-   ```dart
-   enum AppThemeId {
-     auroraMidnight,
-     emeraldMind,
-     oceanPulse,
-     roseNeon,
-     royalGold,
-     sunsetEmber,
-     amethystSovereign, // 1. Add your new theme enum
-   }
-   ```
-   Add metadata to `displayName`, `description`, and `icon`:
-   ```dart
-   case AppThemeId.amethystSovereign:
-     return 'Amethyst Sovereign';
-   ```
-
-2. **Define Dark & Light Palettes** in [`lib/core/theme/app_palette.dart`](file:///lib/core/theme/app_palette.dart):
-   ```dart
-   static const AppPalette _amethystDark = AppPalette(
-     themeId: AppThemeId.amethystSovereign,
-     brightness: Brightness.dark,
-     bg: Color(0xFF090611),
-     surface: Color(0xFF130E22),
-     surfaceHigh: Color(0xFF1D1633),
-     glassFill: Color(0xB8151026),
-     primary: Color(0xFF9333EA),
-     secondary: Color(0xFFC084FC),
-     glowColor: Color(0xFF9333EA),
-     orbColors: [Color(0xFF9333EA), Color(0xFFC084FC)],
-     border: Color(0x389333EA),
-     borderMuted: Color(0x1F9333EA),
-     text: Color(0xFFFAF5FF),
-     mutedText: Color(0xFFA855F7),
-     success: Color(0xFF10B981),
-     warning: Color(0xFFF59E0B),
-     error: Color(0xFFF43F5E),
-   );
-   ```
-   *(Ensure WCAG AA contrast ratio `AppPalette.contrastRatio(palette.text, palette.bg) >= 4.5:1`).*
-
-3. **Map the Theme in `AppPalette.forTheme`**:
-   ```dart
-   case AppThemeId.amethystSovereign:
-     return isDark ? _amethystDark : _amethystLight;
-   ```
-
-**That's it!** The Settings appearance grid, theme preview card, live persistence, syntax highlighting, and widget cross-fades automatically pick up your new theme.
+## Architecture & Docs
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Privacy Policy](docs/PRIVACY_POLICY.md)
+- [Ollama Local AI Setup](docs/OLLAMA_SETUP.md)
+- [CI Secrets Guide](docs/CI_SECRETS.md)
 
 ---
 
 ## License
 
-© 2026 HiTech Intelligence Systems Inc. All rights reserved.  
-Open-source third-party dependencies are acknowledged in the in-app Licenses directory.
-
+Licensed under the **Apache License, Version 2.0** — see [LICENSE](LICENSE) for full terms.

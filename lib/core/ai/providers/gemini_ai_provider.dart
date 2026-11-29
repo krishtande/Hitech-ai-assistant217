@@ -68,10 +68,10 @@ class GeminiAiProvider implements AiProvider {
       },
     };
 
-    final candidateModels = <String>[
+    final candidateModels = <String>{
       if (model.isNotEmpty && !model.contains('1.5')) model,
       ..._fallbackModels,
-    ].toSet().toList();
+    }.toList();
 
     http.StreamedResponse? response;
     String lastError = 'Gemini API request failed';
