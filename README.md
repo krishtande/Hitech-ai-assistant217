@@ -5,14 +5,15 @@
 </p>
 
 <p align="center">
-  <strong>Cross-Platform AI Assistant, Executive Briefing Dashboard & Private Biometric Vault</strong><br>
-  Built with Flutter · Dart · Riverpod · Drift SQLite · FastAPI · Hardware-Anchored AES-256-GCM
+  <strong>Cross-Platform AI Assistant, Executive Briefing Dashboard & Private Encrypted Vault</strong><br>
+  Built with Flutter · Dart · Riverpod · Drift SQLite · FastAPI · On-Device AES-256-GCM
 </p>
 
 <p align="center">
   <a href="https://krishtande.github.io/Hitech-ai-assistant217/#/briefing"><strong>Live Web Demo (GitHub Pages)</strong></a> •
   <a href="#screenshots">Screenshots</a> •
   <a href="#features">Features</a> •
+  <a href="#platform-notes--limitations">Platform Notes</a> •
   <a href="#getting-started--run-steps">Run Steps</a> •
   <a href="#github-pages-deployment">GitHub Pages</a> •
   <a href="LICENSE">Apache 2.0 License</a>
@@ -22,10 +23,10 @@
 
 ## Overview
 
-**HiTech** is an offline-first, cross-platform AI assistant and executive productivity workspace built in Flutter & Dart with an optional FastAPI backend proxy. It combines interactive macro briefings, weekly analytics & PDF export, grounded document Q&A, multilingual Hindi/Hinglish/English voice & smart reminders, and zero-knowledge vault security.
+**HiTech** is an offline-first, cross-platform AI assistant and executive productivity workspace built in Flutter & Dart with an optional FastAPI backend proxy. It combines interactive macro briefings, weekly analytics & PDF export, grounded document Q&A, multilingual Hindi/Hinglish/English voice & smart reminders, and local AES-256-GCM vault protection.
 
 > **Live Hash-Routed Web Preview:** `https://krishtande.github.io/Hitech-ai-assistant217/#/briefing`
-> *(Static GitHub Pages demo runs all UI, cached briefing/tasks, offline Document Q&A, PDF export, Vault security lock, and Local Mock/On-Device engines in-browser; live Cloud AI proxy / backend image endpoints require running the FastAPI backend locally or adding your own API keys in Settings.)*
+> *(The static GitHub Pages demo runs all UI, cached briefing/tasks, local text extraction & BM25 Document Q&A, PDF export, PIN Vault lock, and the on-device offline assistant engine in-browser. Multi-provider Cloud AI chat can use your own API keys in Settings or a local FastAPI backend; Image Studio generation and local Ollama require running the backend/Ollama on your machine.)*
 
 ---
 
@@ -56,25 +57,35 @@
 ## Features
 
 1. **Interactive Executive Briefing (`#/briefing`) & Weekly Report (`#/briefing/weekly`)**
-   - Daily AI Briefing digest with text-to-speech playback (`flutter_tts`), reorderable/toggleable dashboard widgets, notification drawer, interactive signals (filter/search/pin/detail sheet), and persistent task manager.
-   - **Calendar Integration (`Aaj ki meetings`)**: reads device calendar events on mobile (`device_calendar`) and seamlessly falls back to in-app tasks/reminders on web/desktop, plus includes schedule summaries in voice briefings.
-   - **Briefing & Weekly PDF Export**: branded executive PDF generation (`pdf` + `printing`) with Share/Save support (`share_plus`) across web, mobile, and desktop, plus interactive `Mon–Sun` bar analytics (`fl_chart`) with `This Week / Last Week` switcher.
+   - Daily AI Briefing digest with reorderable/toggleable dashboard widgets, notification drawer, interactive signals (filter/search/pin/detail sheet), persistent task manager, and briefing audio playback (uses Web `SpeechSynthesis` on Web; word-paced timer playback fallback in non-Web briefing card, with full `flutter_tts` spoken synthesis in Voice Mode).
+   - **Calendar Integration (`Aaj ki meetings`)**: reads device calendar events on **Android & iOS** (`device_calendar`) with runtime permission handling, and automatically falls back to in-app tasks, reminders, and agenda items on **Web and Desktop (Windows/macOS/Linux)**. Includes schedule summaries in the spoken briefing script.
+   - **Briefing & Weekly PDF Export**: branded executive PDF generation (`pdf` + `printing`, normalized ASCII Helvetica text) with Share/Save (`share_plus` / `file_picker` / browser download) across Web, Mobile, and Desktop, plus interactive `Mon–Sun` bar analytics (`fl_chart`) with `This Week / Last Week` switcher.
 
 2. **AI Assistant, Document Q&A, Voice & Smart Reminders**
-   - **Document Q&A (`#/documents`)**: upload PDF, TXT, MD, or DOCX (`file_picker`), extract/chunk text locally with Okapi BM25 ranking, and answer strictly from document context with exact `Source: page/section` citations.
-   - **Voice Mode**: speech-to-text commands (`speech_to_text`), spoken responses (`flutter_tts`), live animated waveform & stop control, and clear messages on platforms without STT support.
-   - **Hindi / Hinglish / English Support**: automatic language detection + `Auto / English / Hindi / Hinglish` override in Settings, `flutter_localizations`, Devanagari font (`Noto Sans Devanagari`), and `hi-IN` speech support.
-   - **Smart Reminders**: natural-language parsing of Hindi/Hinglish/English schedules (`aaj`, `kal`, `parso`, `"shaam 6 baje"`, `"next Monday"`), editable confirmation card before saving, local notifications (`flutter_local_notifications`), and sync into Pending Tasks & Briefing.
+   - **Document Q&A (`#/documents`)**: upload text-based PDF, TXT, MD, or DOCX files (`file_picker`, up to 25 MB; scanned image-only PDFs are not OCR'd), extract & chunk text locally with Okapi BM25 ranking, persist indexed docs locally (`shared_preferences`), and generate grounded answers with `Source: Page X` citations (works offline with the on-device engine, or with configured Cloud LLMs / local Ollama when available).
+   - **Voice Mode**: speech-to-text commands (`speech_to_text`) and spoken replies (`flutter_tts`) supporting English and Hindi (`hi-IN`), live 11-bar waveform + mid-speech Stop button, and clear fallback banners on browsers/platforms without microphone STT support.
+   - **Hindi / Hinglish / English Support**: automatic language detection + `Auto / English / Hindi / Hinglish` override in Settings, `flutter_localizations` (`en` / `hi`) for core navigation/labels/hints, `Noto Sans Devanagari` font fallback via `google_fonts` (plus web font stylesheet), and `hi-IN` voice locale support.
+   - **Smart Reminders**: natural-language parsing of Hindi/Hinglish/English schedules (`aaj`, `kal`, `parso`, `"shaam 6 baje"`, `"next Monday"`), editable confirmation card before saving, local notifications (`flutter_local_notifications` OS scheduling on mobile/Windows/macOS, active-tab timer + browser notifications on Web), and sync into Pending Tasks & Briefing.
 
 3. **Vault & App Security**
-   - **Biometric Unlock (`local_auth`)**: Fingerprint / Face ID / Windows Hello toggle in Settings with automatic PIN fallback on Web, Linux, and biometric-less devices.
-   - **Salted 4–6 Digit PIN Lock**: never stores plaintext PINs; stores salted multi-round hashes in `flutter_secure_storage`, supports set/change/remove PIN, and enforces a brute-force cooldown lockout after 5 wrong attempts.
-   - **Auto-Lock (`Immediately / 30 sec / 1 min / 5 min`)**: locks both App and Vault on backgrounding or inactivity behind theme-adaptive lock screens.
+   - **Biometric Unlock (`local_auth`)**: Fingerprint / Face Unlock / Windows Hello toggle in Settings on supported Android, iOS, Windows, and macOS hardware, with automatic PIN fallback on Web, Linux, and biometric-less devices.
+   - **Salted 4–6 Digit PIN Lock**: never stores or logs plaintext PINs; stores a 32-byte random salt + 10,000-round iterated SHA-256 hash in `flutter_secure_storage` (with `SharedPreferences` fallback only if a stripped test/headless environment lacks a platform keystore), supports set/change/remove PIN, and enforces a 30-second cooldown lockout after 5 wrong attempts.
+   - **On-Device AES-256-GCM Vault**: encrypts Vault message bodies in Dart (`cryptography` AES-256-GCM) before storing them in local Drift SQLite, and blocks Cloud AI providers inside Vault (`vaultAiProvider` only permits Local Ollama or on-device Mock AI). Conversation titles stay unencrypted metadata, and the Vault AES key is stored in `flutter_secure_storage`.
+   - **Auto-Lock (`Immediately / 30 sec / 1 min / 5 min`)**: locks App and Vault immediately when backgrounded (`paused`/`hidden`) and on inactivity timers (with a 15-second on-screen reading grace window when set to `Immediately`).
 
-4. **Polish, Offline Mode & 60fps Motion**
+4. **Polish, Offline Mode & Smooth Motion**
    - **Onboarding (`#/onboarding`)**: 3-slide welcome tour (`What is HiTech`, `Core Capabilities`, `Privacy & Vault`) with persistent `hasSeenOnboarding` flag and `Replay Onboarding` button in Settings.
-   - **Offline-First Caching**: caches last `BriefingDigest`, tasks, and recent non-vault chats (`shared_preferences`), watches network state (`connectivity_plus`), displays top `Offline Mode` / `Back Online` banner, auto-refreshes on reconnect, and gracefully guards network-only AI/Image calls.
-   - **60fps Animations & Reduce Motion**: fade + slide page transitions, chart draw-in animations, staggered card entrances, tactile press scaling, `RepaintBoundary` isolation, and a `Reduce Motion` toggle in Settings.
+   - **Offline-First Caching**: persists full chats/memories in Drift SQLite (`sqlite3.wasm` + IndexedDB on Web), caches the latest `BriefingDigest`, tasks, pinned signals, and up to 15 recent non-vault conversations in `shared_preferences`, monitors connectivity (`connectivity_plus`) with `Offline Mode` / `Back Online` banners, auto-refreshes Briefing on reconnect, blocks offline Image Studio actions clearly, and falls back from unreachable Cloud AI to the local on-device engine.
+   - **Smooth Animations & Reduce Motion**: fade + slide route transitions, animated chart draw-ins, `StaggeredEntrance` cards, `AnimatedPressFeedback`, `RepaintBoundary` isolation on heavy layers, and a `Reduce Motion` setting (also honoring OS `disableAnimations`) that turns off transitions, background orbs, and blur effects.
+
+---
+
+## Platform Notes & Limitations
+
+- **Storage & Encryption on Web vs Native**: On Android (`EncryptedSharedPreferences`), iOS/macOS (`Keychain`), Windows (`Credential Manager`), and Linux (`libsecret`), `flutter_secure_storage` uses OS credential storage. On **Web**, `flutter_secure_storage_web` stores encrypted blobs in browser `localStorage` via WebCrypto (not hardware keystore), and Drift runs SQLite over `sqlite3.wasm` + IndexedDB. AES-256-GCM cipher operations run in Dart memory using the `cryptography` package.
+- **Biometrics & Calendar**: Biometrics (`local_auth`) require enrolled hardware on Android/iOS/Windows/macOS and automatically use PIN fallback on Web and Linux. Device calendar sync (`device_calendar`) is Android/iOS only; Web and Desktop show in-app tasks, reminders, and agenda items instead.
+- **Notifications on Web & Desktop**: Scheduled background OS notifications work natively via `flutter_local_notifications` (`zonedSchedule`) on Android, iOS, macOS, and Windows; Web relies on in-app timers (up to 7 days) + browser Web Notification permission while the tab stays open.
+- **Voice, Fonts & PDFs**: Voice STT relies on browser `SpeechRecognition` (best on Chrome/Edge) or OS speech services and shows an unsupported notice where unavailable (e.g. Linux / browsers without Web Speech API). `Noto Sans Devanagari` loads via Google Fonts when online or falls back to OS Devanagari fonts offline. PDF Q&A extracts embedded text streams only (scanned image PDFs without text layers need text pasting or external OCR).
 
 ---
 
