@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 
 /// Real Google Gemini streaming provider using active Gemini 2.5 / 2.0 models.
@@ -156,7 +157,12 @@ class GeminiAiProvider implements AiProvider {
       orElse: () => history.first,
     );
 
-    final cleanText = firstUserMsg.text.replaceAll('\n', ' ').trim();
+    final rawText = firstUserMsg.text;
+    final docName = DocumentLibraryController.extractDocumentNameFromPrompt(rawText);
+    final extractedQuery = DocumentLibraryController.extractUserQueryFromPrompt(rawText);
+    final cleanText = (docName != null ? '$docName: $extractedQuery' : extractedQuery)
+        .replaceAll('\n', ' ')
+        .trim();
     if (cleanText.length <= 32) return cleanText;
 
     final words = cleanText.split(' ');

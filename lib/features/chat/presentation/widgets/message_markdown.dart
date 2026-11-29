@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
+import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/chat/presentation/widgets/code_block.dart';
 
@@ -79,60 +80,60 @@ class MessageMarkdown extends StatelessWidget {
         'code': _CodeBlockBuilder(),
       },
       styleSheet: MarkdownStyleSheet(
-        p: GoogleFonts.inter(
+        p: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 15.0,
           height: 1.65,
           color: textColor,
-        ),
-        a: GoogleFonts.inter(
+        )),
+        a: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 14.5,
           fontWeight: FontWeight.w600,
           color: accentColor,
           decoration: TextDecoration.underline,
-        ),
-        strong: GoogleFonts.inter(
+        )),
+        strong: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 15.0,
           fontWeight: FontWeight.w700,
           color: accentColor,
-        ),
-        em: GoogleFonts.inter(
+        )),
+        em: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 15.0,
           fontStyle: FontStyle.italic,
           color: textColor,
-        ),
-        h1: GoogleFonts.playfairDisplay(
+        )),
+        h1: AppTheme.withDevanagariFallback(GoogleFonts.playfairDisplay(
           fontSize: 22.0,
           fontWeight: FontWeight.w700,
           color: textColor,
-        ),
-        h2: GoogleFonts.playfairDisplay(
+        )),
+        h2: AppTheme.withDevanagariFallback(GoogleFonts.playfairDisplay(
           fontSize: 19.0,
           fontWeight: FontWeight.w700,
           color: textColor,
-        ),
-        h3: GoogleFonts.playfairDisplay(
+        )),
+        h3: AppTheme.withDevanagariFallback(GoogleFonts.playfairDisplay(
           fontSize: 16.0,
           fontWeight: FontWeight.w600,
           color: textColor,
-        ),
-        listBullet: GoogleFonts.inter(
+        )),
+        listBullet: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 15.0,
           color: accentColor,
-        ),
-        tableBody: GoogleFonts.inter(
+        )),
+        tableBody: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 13.5,
           color: textColor,
-        ),
-        tableHead: GoogleFonts.inter(
+        )),
+        tableHead: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 13.5,
           fontWeight: FontWeight.w700,
           color: textColor,
-        ),
-        blockquote: GoogleFonts.inter(
+        )),
+        blockquote: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 14.5,
           fontStyle: FontStyle.italic,
           color: mutedColor,
-        ),
+        )),
         code: GoogleFonts.firaCode(
           fontSize: 13.5,
           backgroundColor: theme.surfaceHigh,

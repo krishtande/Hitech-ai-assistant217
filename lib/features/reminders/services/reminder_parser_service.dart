@@ -89,7 +89,7 @@ class ReminderParserService {
     DateTime targetDate = DateTime(refNow.year, refNow.month, refNow.day);
     bool hasExplicitDate = false;
 
-    final dayAfterMatch = RegExp(r'\bday\s+after\s+tomorrow\b|\bparso\b|\bparson\b|परसों', caseSensitive: false)
+    final dayAfterMatch = RegExp(r'\bday\s+after\s+tomorrow\b|\bparso\b|\bparson\b|परसों|परसो', caseSensitive: false)
         .firstMatch(working);
     final tomorrowMatch = RegExp(r'\btomorrow\b|\bkal\b|कल', caseSensitive: false).firstMatch(working);
     final todayMatch = RegExp(r'\btoday\b|\baaj\b|आज', caseSensitive: false).firstMatch(working);
@@ -106,20 +106,28 @@ class ReminderParserService {
       hasExplicitDate = true;
       working = working.replaceRange(todayMatch.start, todayMatch.end, ' ');
     } else {
-      // Check weekdays ("next Monday", "agla somwar", "Monday")
+      // Check weekdays ("next Monday", "agla somwar", "अगले सोमवार") without \b on Devanagari tokens
+      final asciiDays = _weekdays.keys.where((k) => RegExp(r'^[a-z]+$').hasMatch(k)).join('|');
+      final hindiDays = _weekdays.keys.where((k) => !RegExp(r'^[a-z]+$').hasMatch(k)).join('|');
       final weekdayPattern = RegExp(
-        r'(?:\bnext\s+|\bagla\s+|\bagle\s+|अगले\s+)?\b(' +
-            _weekdays.keys.join('|') +
-            r')\b',
+        r'(?:\bnext\s+|\bagla\s+|\bagle\s+|अगले\s+|अगला\s+)?(?:\b(' +
+            asciiDays +
+            r')\b|(' +
+            hindiDays +
+            r'))',
         caseSensitive: false,
       );
       final wdMatch = weekdayPattern.firstMatch(working);
       if (wdMatch != null) {
-        final rawDay = wdMatch.group(1)!.toLowerCase();
+        final rawDay = (wdMatch.group(1) ?? wdMatch.group(2) ?? '').toLowerCase();
         final desiredWeekday = _weekdays[rawDay];
         if (desiredWeekday != null) {
           var daysAhead = (desiredWeekday - refNow.weekday + 7) % 7;
-          if (daysAhead == 0 || wdMatch.group(0)!.toLowerCase().contains('next') || wdMatch.group(0)!.toLowerCase().contains('agl')) {
+          final matchedText = wdMatch.group(0)!.toLowerCase();
+          if (daysAhead == 0 ||
+              matchedText.contains('next') ||
+              matchedText.contains('agl') ||
+              matchedText.contains('अगल')) {
             if (daysAhead == 0) daysAhead = 7;
           }
           targetDate = targetDate.add(Duration(days: daysAhead));
@@ -129,7 +137,7 @@ class ReminderParserService {
       }
     }
 
-    // 3. Parse Time component ("shaam 6 baje", "5:30 baje", "11 AM", "5 baje", "18:30")
+    // 3. Parse Time component ("shaam 6 baje", "5:30 बजे", "11 AM", "5 baje", "18:30")
     int hour = 9;
     int minute = 0;
     bool hasExplicitTime = false;
@@ -146,20 +154,20 @@ class ReminderParserService {
       ' ',
     );
 
-    // Match explicit time formats: "5:30 baje", "5 baje", "10:30 AM", "6 pm", "17:45"
+    // Match explicit time formats: "5:30 baje", "5 बजे", "10:30 AM", "6 pm", "17:45"
     final timeMatch = RegExp(
-      r'\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|baje|बजे)?\b',
+      r'\b(\d{1,2})(?:[:.](\d{2}))?\s*(?:(am|pm|baje)\b|(बजे))?',
       caseSensitive: false,
     ).allMatches(working).where((m) {
       final hasColon = m.group(2) != null;
-      final hasSuffix = m.group(3) != null;
+      final hasSuffix = m.group(3) != null || m.group(4) != null;
       return hasColon || hasSuffix;
     }).firstOrNull;
 
     if (timeMatch != null) {
       final parsedHour = int.tryParse(timeMatch.group(1) ?? '') ?? 9;
       final parsedMin = int.tryParse(timeMatch.group(2) ?? '0') ?? 0;
-      final suffix = (timeMatch.group(3) ?? '').toLowerCase();
+      final suffix = (timeMatch.group(3) ?? timeMatch.group(4) ?? '').toLowerCase();
 
       if (parsedHour >= 0 && parsedHour <= 23 && parsedMin >= 0 && parsedMin <= 59) {
         hasExplicitTime = true;
@@ -212,7 +220,7 @@ class ReminderParserService {
         .replaceAll(_intentTriggerRegex, ' ')
         .replaceAll(
           RegExp(
-            r'\b(?:please|pls|plz|mujhe|mujhko|mere\s+ko|humko|aap|to|for|at|on|ko|ke\s+liye|ki|ka|me|mein|se|pe|par|baje|yaad|dila|dilana|dilao|reminder|task|banao|banana|karna|kardo)\b|को|की|का|में|पर|बजे|कृपया',
+            r'\b(?:please|pls|plz|mujhe|mujhko|mere\s+ko|humko|aap|to|for|at|on|ko|ke\s+liye|ki|ka|me|mein|se|pe|par|baje|yaad|dila|dilana|dilao|reminder|task|banao|banana|karna|kardo)\b|को|की|का|के\s+लिए|में|से|पर|तक|बजे|याद|दिलाना|दिलाओ|दिला|बनाओ|करना|करो|कृपया',
             caseSensitive: false,
           ),
           ' ',

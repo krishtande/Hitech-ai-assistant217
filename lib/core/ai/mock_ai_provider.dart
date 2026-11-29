@@ -7,6 +7,7 @@ import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/features/documents/models/document_chunk.dart';
 import 'package:hitech/features/documents/services/document_chunker.dart';
 import 'package:hitech/features/documents/services/local_bm25_ranker.dart';
+import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/features/image_studio/services/image_generator_service.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
@@ -53,8 +54,9 @@ class MockAiProvider implements AiProvider {
 
     var response = await _selectResponse(rawUserText);
 
-    // Check if any memory is relevant
-    if (memoryService != null && rawUserText.isNotEmpty) {
+    // Check if any memory is relevant (never pollute strict Document Q&A with outside memory)
+    final isGroundedDocQuery = DocumentLibraryController.isGroundedPrompt(rawUserText);
+    if (!isGroundedDocQuery && memoryService != null && rawUserText.isNotEmpty) {
       final relevant = await memoryService!.getRelevant(rawUserText);
       if (relevant.isNotEmpty) {
         final top = relevant.first;
@@ -71,10 +73,17 @@ class MockAiProvider implements AiProvider {
   @override
   Future<String> generateTitle(List<ChatMessage> history) async {
     await Future.delayed(const Duration(milliseconds: 350));
-    final userText = history
+    final rawFirst = history
         .where((m) => m.role == MessageRole.user)
         .firstOrNull
         ?.text ?? 'New Conversation';
+    final docName = DocumentLibraryController.extractDocumentNameFromPrompt(rawFirst);
+    final userText = DocumentLibraryController.extractUserQueryFromPrompt(rawFirst);
+    if (docName != null) {
+      final cleanQ = userText.trim();
+      final combined = cleanQ.isEmpty ? docName : '$docName: $cleanQ';
+      return combined.length > 42 ? '${combined.substring(0, 42).trim()}…' : combined;
+    }
 
     if (userText.toLowerCase().contains('flutter') ||
         userText.toLowerCase().contains('dart')) {
@@ -438,10 +447,25 @@ class MockAiProvider implements AiProvider {
       "aaj konsa din hai",
       "what day is today",
       "which day is today",
+      "आज की तारीख",
+      "आज क्या तारीख",
+      "आज क्या दिन",
+      "समय क्या है",
+      "कितना बजा",
     ])) {
       final now = DateTime.now();
       final dateFormatted = DateFormat('EEEE, d MMMM y').format(now);
       final timeFormatted = DateFormat('hh:mm:ss a').format(now);
+      final lang = LanguageService.resolveEffectiveLanguage(
+        settingCode: languageCodeProvider?.call() ?? 'auto',
+        input: input,
+      );
+      if (lang == DetectedLanguage.hindi) {
+        return '### 🕒 आज की तारीख और समय\n\n'
+            '- **तारीख:** **$dateFormatted**\n'
+            '- **दिन:** **${DateFormat('EEEE').format(now)}**\n'
+            '- **समय:** **$timeFormatted**\n';
+      }
       return '### 🕒 Current Date & Time Snapshot\n\n'
           '- **Date:** **$dateFormatted**\n'
           '- **Day:** **${DateFormat('EEEE').format(now)}**\n'
@@ -453,21 +477,66 @@ class MockAiProvider implements AiProvider {
 
   String? _tryHindi(String input) {
     final t = input.toLowerCase();
+    final lang = LanguageService.resolveEffectiveLanguage(
+      settingCode: languageCodeProvider?.call() ?? 'auto',
+      input: input,
+    );
 
-    if (_matches(t, ['kaise ho', 'kya haal hai', 'kaisa chal raha hai', 'kya kar rahe ho', 'kya chal raha hai', 'sab theek'])) {
+    if (_matches(t, [
+      'kaise ho',
+      'kya haal hai',
+      'kaisa chal raha hai',
+      'kya kar rahe ho',
+      'kya chal raha hai',
+      'sab theek',
+      'कैसे हो',
+      'क्या हाल है',
+      'कैसा चल रहा',
+    ])) {
+      if (lang == DetectedLanguage.hindi) {
+        return '### 🌟 नमस्ते! मैं बिल्कुल ठीक हूँ और आपकी मदद के लिए तैयार हूँ।\n\n'
+            'बताइए, आज हम किस काम, दस्तावेज़ (Document Q&A), रिमाइंडर या कोडिंग प्रश्न पर काम करें?\n\n'
+            '💡 *सुझाव: आप वॉइस असिस्टेंट से "आज का ब्रीफिंग सुनाओ" या "कल 5 बजे मीटिंग याद दिलाना" भी बोल सकते हैं।*';
+      }
       return '### 🌟 Namaste! Main bilkul theek aur energetic hoon.\n\n'
           'HiTech Sovereign AI Assistant aapki sewa me taiyar hai! '
           'Aap batayein, aaj kis project, coding task, photo editing ya sawaal par kaam karna hai?\n\n'
           '💡 *Tip: Aap `/image` se Image Studio, `/plan` se din ka plan, aur `/briefing` se live financial market dekh sakte hain.*';
     }
 
-    if (_matches(t, ['namaste', 'pranam', 'shubh prabhat', 'good morning', 'good evening', 'hello', 'hi ', 'hey ']) || t == 'hi') {
+    if (_matches(t, [
+          'namaste',
+          'pranam',
+          'shubh prabhat',
+          'good morning',
+          'good evening',
+          'hello',
+          'hi ',
+          'hey ',
+          'नमस्ते',
+          'प्रणाम',
+          'सुप्रभात',
+        ]) ||
+        t == 'hi') {
+      if (lang == DetectedLanguage.hindi) {
+        return '### 🌟 नमस्ते! HiTech AI में आपका स्वागत है।\n\n'
+            'मैं आपका निजी, तेज़ और सुरक्षित AI सहायक हूँ। आप दस्तावेज़ Q&A, वॉइस कमांड, स्मार्ट रिमाइंडर, प्लानिंग या कोडिंग से जुड़ा कोई भी सवाल पूछ सकते हैं!';
+      }
       return '### 🌟 Namaste! HiTech AI me aapka swagat hai.\n\n'
           'Main ek high-speed, sovereign executive assistant hoon. '
           'Aapko koi bhi sawaal poochna ho (Coding, Mathematics, Writing, Day Planning, Photo Editing) toh bejhijhak poochiye!';
     }
 
-    if (_matches(t, ['joke sunao', 'chutkula', 'chutkula sunao', 'hasao', 'bore ho raha', 'kuch funny'])) {
+    if (_matches(t, [
+      'joke sunao',
+      'chutkula',
+      'chutkula sunao',
+      'hasao',
+      'bore ho raha',
+      'kuch funny',
+      'चुटकुला',
+      'जोक सुनाओ',
+    ])) {
       return '### 😄 Ye lijiye ek shaandaar chutkula:\n\n'
           '**Teacher:** *"Agar tumhare paas 10 aam hain aur tumne 4 Ramesh ko de diye, toh tumhare paas kya bachega?"*\n'
           '**Pappu:** *"Sir, Ramesh ke saath dushmani aur 6 aam!"* 🥭😂\n\n'
@@ -588,21 +657,32 @@ class MockAiProvider implements AiProvider {
         lowerQuery.contains('overview') ||
         lowerQuery.contains('सार') ||
         lowerQuery.contains('सारांश')) {
+      final heading = effectiveLang == DetectedLanguage.hindi
+          ? '### 📄 दस्तावेज़ सारांश — $docName'
+          : effectiveLang == DetectedLanguage.hinglish
+              ? '### 📄 Document Summary — $docName'
+              : '### 📄 Executive Document Summary — $docName';
+      final lead = effectiveLang == DetectedLanguage.hindi
+          ? '**$docName** के मुख्य बिंदु (सीधे दस्तावेज़ से):'
+          : effectiveLang == DetectedLanguage.hinglish
+              ? '**$docName** ke mukhya points (seedhe document se):'
+              : 'Key takeaways grounded directly in **$docName**:';
       final buf = StringBuffer()
-        ..writeln('### 📄 Executive Document Summary — $docName')
+        ..writeln(heading)
         ..writeln()
-        ..writeln('Key takeaways grounded directly in **$docName**:')
+        ..writeln(lead)
         ..writeln();
       for (final chunk in chunks.take(4)) {
         final snippet = chunk.text.replaceAll(RegExp(r'\s+'), ' ').trim();
         final trimmed =
             snippet.length > 210 ? '${snippet.substring(0, 210)}...' : snippet;
         buf.writeln(
-            '- $trimmed **Source: ${chunk.sourceLabel}** [Page ${chunk.pageNumber}]');
+            '- $trimmed [**Source: ${chunk.sourceLabel}**](#cite-${chunk.pageNumber}) [Page ${chunk.pageNumber}]');
       }
       buf.writeln();
-      buf.write(
-          '*All facts cited directly from uploaded document sections.*');
+      buf.write(effectiveLang == DetectedLanguage.hindi
+          ? '*सभी तथ्य सीधे अपलोड किए गए दस्तावेज़ के अनुभागों से लिए गए हैं।*'
+          : '*All facts cited directly from uploaded document sections.*');
       return buf.toString();
     }
 
@@ -614,14 +694,16 @@ class MockAiProvider implements AiProvider {
       final ranked = ranker.rank(chunks: chunks, query: userQuery, topK: 4);
       final selected = ranked.isNotEmpty ? ranked.map((r) => r.chunk) : chunks.take(4);
       final buf = StringBuffer()
-        ..writeln('### 🎯 Extracted Action Items — $docName')
+        ..writeln(effectiveLang == DetectedLanguage.hindi
+            ? '### 🎯 दस्तावेज़ से कार्य बिंदु — $docName'
+            : '### 🎯 Extracted Action Items — $docName')
         ..writeln();
       for (final chunk in selected) {
         final snippet = chunk.text.replaceAll(RegExp(r'\s+'), ' ').trim();
         final trimmed =
             snippet.length > 180 ? '${snippet.substring(0, 180)}...' : snippet;
         buf.writeln(
-            '- [ ] $trimmed **Source: ${chunk.sourceLabel}** [Page ${chunk.pageNumber}]');
+            '- [ ] $trimmed [**Source: ${chunk.sourceLabel}**](#cite-${chunk.pageNumber}) [Page ${chunk.pageNumber}]');
       }
       return buf.toString();
     }
@@ -635,7 +717,8 @@ class MockAiProvider implements AiProvider {
         final snippet = chunk.text.replaceAll(RegExp(r'\s+'), ' ').trim();
         final trimmed =
             snippet.length > 160 ? '${snippet.substring(0, 160)}...' : snippet;
-        buf.writeln('**Card $idx** (*Source: ${chunk.sourceLabel}*) [Page ${chunk.pageNumber}]');
+        buf.writeln(
+            '**Card $idx** ([Source: ${chunk.sourceLabel}](#cite-${chunk.pageNumber})) [Page ${chunk.pageNumber}]');
         buf.writeln('> $trimmed\n');
         idx++;
       }
@@ -689,10 +772,12 @@ class MockAiProvider implements AiProvider {
 
     for (final c in picks.take(2)) {
       final clean = c.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-      buf.writeln('- $clean **Source: ${c.sourceLabel}** [Page ${c.pageNumber}]');
+      buf.writeln('- $clean [**Source: ${c.sourceLabel}**](#cite-${c.pageNumber}) [Page ${c.pageNumber}]');
     }
     buf.writeln();
-    buf.write('*Verified strictly from on-device document sections.*');
+    buf.write(effectiveLang == DetectedLanguage.hindi
+        ? '*यह उत्तर केवल अपलोड किए गए दस्तावेज़ के अनुभागों से सत्यापित है।*'
+        : '*Verified strictly from on-device document sections.*');
     return buf.toString();
   }
 

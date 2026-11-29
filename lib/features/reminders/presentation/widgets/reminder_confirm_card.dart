@@ -126,9 +126,9 @@ class _ReminderConfirmCardState extends State<ReminderConfirmCard> {
     final chosen = DateTime(_scheduledAt.year, _scheduledAt.month, _scheduledAt.day);
     final diff = chosen.difference(today).inDays;
     final dateText = diff == 0
-        ? 'Today (${DateFormat('d MMM').format(_scheduledAt)})'
+        ? '${loc.tr('reminder_today')} (${DateFormat('d MMM').format(_scheduledAt)})'
         : diff == 1
-            ? 'Tomorrow (${DateFormat('d MMM').format(_scheduledAt)})'
+            ? '${loc.tr('reminder_tomorrow')} (${DateFormat('d MMM').format(_scheduledAt)})'
             : DateFormat('EEE, d MMM yyyy').format(_scheduledAt);
     final timeText = DateFormat('h:mm a').format(_scheduledAt);
 
@@ -245,7 +245,7 @@ class _ReminderConfirmCardState extends State<ReminderConfirmCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'TASK TITLE',
+                        loc.tr('reminder_task_title'),
                         style: GoogleFonts.inter(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,
@@ -272,7 +272,7 @@ class _ReminderConfirmCardState extends State<ReminderConfirmCard> {
                   onPressed: () => setState(() => _isEditingTitle = true),
                   icon: Icon(Icons.edit_outlined, size: 15, color: appTheme.primary),
                   label: Text(
-                    'Edit',
+                    loc.tr('reminder_edit'),
                     style: GoogleFonts.inter(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -346,7 +346,7 @@ class _ReminderConfirmCardState extends State<ReminderConfirmCard> {
               TextButton(
                 onPressed: widget.onCancel,
                 child: Text(
-                  'Cancel',
+                  loc.tr('reminder_cancel'),
                   style: GoogleFonts.inter(color: appTheme.mutedText, fontSize: 12.5),
                 ),
               ),

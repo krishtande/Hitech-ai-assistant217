@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
 import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/chat/presentation/widgets/executive_plan_card.dart';
 import 'package:hitech/features/chat/presentation/widgets/gemini_sparkle.dart';
@@ -12,6 +13,8 @@ import 'package:hitech/features/chat/presentation/widgets/streaming_cursor.dart'
 import 'package:hitech/features/chat/presentation/widgets/thinking_indicator.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
 import 'package:hitech/features/documents/presentation/widgets/citation_excerpt_sheet.dart';
+import 'package:hitech/features/documents/state/document_controller.dart';
+import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/features/shell/presentation/widgets/shortcuts_cheat_sheet_dialog.dart';
 import 'package:hitech/features/voice/services/voice_service.dart';
 import 'package:hitech/models/chat_message.dart';
@@ -187,13 +190,63 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                       ),
                     ],
                   ),
-                  child: Text(
-                    widget.message.text,
-                    style: GoogleFonts.inter(
-                      fontSize: 15.0,
-                      height: 1.6,
-                      color: context.appTheme.text,
-                    ),
+                  child: Builder(
+                    builder: (context) {
+                      final rawText = widget.message.text;
+                      final docName =
+                          DocumentLibraryController.extractDocumentNameFromPrompt(rawText);
+                      final displayQuery =
+                          DocumentLibraryController.extractUserQueryFromPrompt(rawText);
+                      final textStyle = AppTheme.withDevanagariFallback(
+                        GoogleFonts.inter(
+                          fontSize: 15.0,
+                          height: 1.6,
+                          color: context.appTheme.text,
+                        ),
+                      );
+                      if (docName == null) {
+                        return Text(rawText, style: textStyle);
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: context.appTheme.primary.withValues(alpha: 0.14),
+                              borderRadius: AppRadius.pillBorderRadius,
+                              border: Border.all(
+                                color: context.appTheme.primary.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.description_outlined,
+                                    size: 13, color: context.appTheme.primary),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    docName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: context.appTheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(displayQuery, style: textStyle),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -241,13 +294,31 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                                 data: widget.message.text,
                                 isStreaming: _isStreaming,
                                 onTapLink: (text, href, title) {
-                                  final pageMatch = RegExp(r'\b(?:page|p\.)\s*(\d+)\b', caseSensitive: false).firstMatch(text);
-                                  final pageNum = pageMatch != null ? int.tryParse(pageMatch.group(1)!) ?? 1 : 1;
+                                  final pageMatch = RegExp(
+                                    r'\b(?:page|p\.)\s*(\d+)\b',
+                                    caseSensitive: false,
+                                  ).firstMatch(text);
+                                  final citeHrefMatch = RegExp(r'#cite-(\d+)').firstMatch(href ?? '');
+                                  final pageNum = int.tryParse(
+                                        citeHrefMatch?.group(1) ?? pageMatch?.group(1) ?? '1',
+                                      ) ??
+                                      1;
+
+                                  final activeDoc = ref.read(activeAttachedDocumentProvider) ??
+                                      ref.read(documentLibraryProvider).documents.firstOrNull;
+                                  final matchedChunk = activeDoc?.chunks
+                                      .where((c) => c.pageNumber == pageNum)
+                                      .firstOrNull;
+                                  final excerpt = title.isNotEmpty
+                                      ? title
+                                      : matchedChunk?.text ??
+                                          'Excerpt citation from source document (Page $pageNum): "$text"';
+
                                   CitationExcerptSheet.show(
                                     context,
-                                    documentName: 'Source Citation',
+                                    documentName: activeDoc?.name ?? 'Source Citation',
                                     pageNumber: pageNum,
-                                    excerptText: title.isNotEmpty ? title : 'Excerpt citation from source document (Page $pageNum): "$text"',
+                                    excerptText: excerpt,
                                   );
                                 },
                               ),

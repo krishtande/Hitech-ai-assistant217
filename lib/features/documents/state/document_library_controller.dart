@@ -103,6 +103,29 @@ class DocumentLibraryController extends StateNotifier<DocumentLibraryState> {
     state = state.copyWith(clearError: true);
   }
 
+  static bool isGroundedPrompt(String text) =>
+      text.contains('=== ATTACHED DOCUMENT CONTEXT ===');
+
+  static String? extractDocumentNameFromPrompt(String text) {
+    if (!isGroundedPrompt(text)) return null;
+    return RegExp(r'Document Name:\s*"([^"]+)"').firstMatch(text)?.group(1);
+  }
+
+  static String extractUserQueryFromPrompt(String text) {
+    if (!isGroundedPrompt(text)) return text;
+    final m = RegExp(r'User Query:\s*(.*)$', dotAll: true).firstMatch(text);
+    return (m?.group(1) ?? text).trim();
+  }
+
+  static bool _hasExtractionFailure(String extractedText) {
+    final trimmed = extractedText.trim();
+    return trimmed.isEmpty ||
+        trimmed.startsWith('[No readable text extracted') ||
+        trimmed.startsWith('[Document parsing error') ||
+        trimmed.startsWith('Error extracting PDF text:') ||
+        trimmed.startsWith('Error extracting DOCX content:');
+  }
+
   /// Picks a document via file_picker with step-by-step progress reporting and error handling.
   Future<AttachedDocument?> pickAndUploadDocument({bool attachToChat = true}) async {
     state = state.copyWith(
@@ -113,7 +136,17 @@ class DocumentLibraryController extends StateNotifier<DocumentLibraryState> {
     );
 
     try {
-      final picked = await _extractor.pickDocument();
+      final picked = await _extractor.pickDocument(
+        onProgress: (progress, message) {
+          if (mounted) {
+            state = state.copyWith(
+              isProcessing: true,
+              processingProgress: progress,
+              processingMessage: message,
+            );
+          }
+        },
+      );
       if (picked == null) {
         state = state.copyWith(
           isProcessing: false,
@@ -134,9 +167,7 @@ class DocumentLibraryController extends StateNotifier<DocumentLibraryState> {
         return null;
       }
 
-      if (picked.extractedText.trim().isEmpty ||
-          picked.extractedText.startsWith('[No readable text extracted') ||
-          picked.extractedText.startsWith('[Document parsing error')) {
+      if (_hasExtractionFailure(picked.extractedText)) {
         state = state.copyWith(
           isProcessing: false,
           processingProgress: 0.0,
@@ -148,10 +179,10 @@ class DocumentLibraryController extends StateNotifier<DocumentLibraryState> {
       }
 
       state = state.copyWith(
-        processingProgress: 0.8,
+        processingProgress: 0.9,
         processingMessage: 'Indexing ${picked.chunks.length} sections (${picked.pageCount} pages)...',
       );
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
 
       final updated = [picked, ...state.documents.where((d) => d.id != picked.id)];
       state = state.copyWith(
@@ -203,17 +234,22 @@ class DocumentLibraryController extends StateNotifier<DocumentLibraryState> {
     );
 
     try {
-      // Allow UI frame paint for larger files before synchronous extraction runs
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-      final doc = _extractor.processFileBytes(
+      final doc = await _extractor.processFileBytesAsync(
         name: name,
         bytes: bytes,
         path: path,
+        onProgress: (progress, message) {
+          if (mounted) {
+            state = state.copyWith(
+              isProcessing: true,
+              processingProgress: progress,
+              processingMessage: message,
+            );
+          }
+        },
       );
 
-      if (doc.extractedText.trim().isEmpty ||
-          doc.extractedText.startsWith('[No readable text extracted') ||
-          doc.extractedText.startsWith('[Document parsing error')) {
+      if (_hasExtractionFailure(doc.extractedText)) {
         state = state.copyWith(
           isProcessing: false,
           processingProgress: 0.0,
@@ -225,7 +261,7 @@ class DocumentLibraryController extends StateNotifier<DocumentLibraryState> {
       }
 
       state = state.copyWith(
-        processingProgress: 0.85,
+        processingProgress: 0.9,
         processingMessage: 'Saving ${doc.chunks.length} searchable chunks...',
       );
 

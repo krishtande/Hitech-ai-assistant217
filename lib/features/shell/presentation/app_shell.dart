@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hitech/core/constants/motion_helper.dart';
+import 'package:hitech/core/localization/app_localizations.dart';
 import 'package:hitech/core/network/offline_banner.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/presentation/widgets/notifications_panel.dart';
 import 'package:hitech/features/briefing/state/notifications_controller.dart';
+import 'package:hitech/features/settings/state/settings_controller.dart';
 
 /// Design tokens inspired by the Obsidian Glassmorphism reference
 class ObsidianThemeTokens {
@@ -48,20 +50,20 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
-  final List<NavItemInfo> _navItems = const [
-    NavItemInfo(label: 'Dashboard', route: '/briefing', icon: Icons.grid_view_rounded),
-    NavItemInfo(label: 'AI Chat', route: '/chat', icon: Icons.chat_bubble_outline_rounded),
-    NavItemInfo(label: 'Documents', route: '/documents', icon: Icons.folder_copy_outlined),
-    NavItemInfo(label: 'Forex Calendar', route: '/forex-calendar', icon: Icons.show_chart_rounded),
-    NavItemInfo(label: 'Vault', route: '/vault', icon: Icons.account_balance_wallet_outlined),
-    NavItemInfo(label: 'Image Studio', route: '/image-studio', icon: Icons.auto_awesome_rounded),
-    NavItemInfo(label: 'Workflows', route: '/workflows', icon: Icons.all_inclusive_rounded),
-    NavItemInfo(label: 'Settings', route: '/settings', icon: Icons.settings_outlined),
+  final List<({String key, String label, String route, IconData icon})> _localizedNavDefs = const [
+    (key: 'nav_briefing', label: 'Dashboard', route: '/briefing', icon: Icons.grid_view_rounded),
+    (key: 'nav_chat', label: 'AI Chat', route: '/chat', icon: Icons.chat_bubble_outline_rounded),
+    (key: 'nav_documents', label: 'Documents', route: '/documents', icon: Icons.folder_copy_outlined),
+    (key: 'nav_forex', label: 'Forex Calendar', route: '/forex-calendar', icon: Icons.show_chart_rounded),
+    (key: 'nav_vault', label: 'Vault', route: '/vault', icon: Icons.account_balance_wallet_outlined),
+    (key: 'nav_image_studio', label: 'Image Studio', route: '/image-studio', icon: Icons.auto_awesome_rounded),
+    (key: 'nav_workflows', label: 'Workflows', route: '/workflows', icon: Icons.all_inclusive_rounded),
+    (key: 'nav_settings', label: 'Settings', route: '/settings', icon: Icons.settings_outlined),
   ];
 
   int _getSelectedIndex(String currentPath) {
-    for (int i = 0; i < _navItems.length; i++) {
-      if (currentPath.startsWith(_navItems[i].route)) {
+    for (int i = 0; i < _localizedNavDefs.length; i++) {
+      if (currentPath.startsWith(_localizedNavDefs[i].route)) {
         return i;
       }
     }
@@ -76,6 +78,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     final selectedIndex = _getSelectedIndex(currentPath);
     final unreadCount = ref.watch(unreadNotificationsCountProvider);
     final reduced = MotionHelper.isReduced(context, ref);
+    final langCode = ref.watch(settingsControllerProvider.select((s) => s.language));
+    final loc = AppLocalizations.of(context, settingCode: langCode);
+    final localizedNavItems = _localizedNavDefs
+        .map((d) => NavItemInfo(label: loc.tr(d.key), route: d.route, icon: d.icon))
+        .toList();
 
     final orbPrimary = appTheme.orbColors.isNotEmpty ? appTheme.orbColors.first : appTheme.primary;
     final orbSecondary = appTheme.orbColors.length > 1 ? appTheme.orbColors[1] : appTheme.secondary;
@@ -141,7 +148,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           child: widget.child ?? _buildDefaultGlassDashboard(context),
                         ),
                         const SizedBox(height: 8),
-                        _buildMobileBottomNav(context, selectedIndex, appTheme),
+                        _buildMobileBottomNav(context, selectedIndex, appTheme, localizedNavItems),
                       ],
                     ),
                   )
@@ -151,7 +158,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // Floating Left Navigation Sidebar Dock
-                        _buildFloatingSidebar(context, selectedIndex, unreadCount, appTheme),
+                        _buildFloatingSidebar(context, selectedIndex, unreadCount, appTheme, localizedNavItems),
                         const SizedBox(width: 20),
 
                         // Website Main Content Canvas
@@ -179,6 +186,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     BuildContext context,
     int selectedIndex,
     AppThemeExtension appTheme,
+    List<NavItemInfo> navItems,
   ) {
     return ObsidianGlassCard(
       height: 60,
@@ -188,7 +196,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         scrollDirection: Axis.horizontal,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: _navItems.asMap().entries.map((entry) {
+          children: navItems.asMap().entries.map((entry) {
           final index = entry.key;
           final item = entry.value;
           final isSelected = selectedIndex == index;
@@ -232,6 +240,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     int selectedIndex,
     int unreadCount,
     AppThemeExtension appTheme,
+    List<NavItemInfo> navItems,
   ) {
     return ObsidianGlassCard(
       width: 76,
@@ -262,10 +271,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           // Navigation Pill Icons (single Settings item included here)
           Expanded(
             child: ListView.separated(
-              itemCount: _navItems.length,
+              itemCount: navItems.length,
               separatorBuilder: (_, __) => const SizedBox(height: 14),
               itemBuilder: (context, index) {
-                final item = _navItems[index];
+                final item = navItems[index];
                 final isSelected = selectedIndex == index;
 
                 return Tooltip(

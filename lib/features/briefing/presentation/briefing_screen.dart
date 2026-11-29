@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/localization/app_localizations.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
@@ -28,6 +29,7 @@ import 'package:hitech/features/briefing/state/notifications_controller.dart';
 import 'package:hitech/features/chat/presentation/widgets/quick_ask_dialog.dart';
 import 'package:hitech/features/chat/state/briefing_chat_context.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
+import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/features/vault/state/vault_controller.dart';
 import 'package:hitech/shared/widgets/floating_stats_capsule.dart';
 import 'package:hitech/shared/widgets/geometric_clover_logo.dart';
@@ -902,7 +904,11 @@ class BriefingScreen extends ConsumerWidget {
                           ),
                           CapsuleMetric(
                             value: '${state.pendingTasksCount}',
-                            label: 'Pending Tasks',
+                            label: AppLocalizations.of(
+                              context,
+                              settingCode: ref.watch(
+                                  settingsControllerProvider.select((s) => s.language)),
+                            ).tr('briefing_pending_tasks'),
                             dotColor: appTheme.warning,
                             onTap: () => PendingTasksSheet.show(context),
                             tooltip: 'Manage Pending Tasks',

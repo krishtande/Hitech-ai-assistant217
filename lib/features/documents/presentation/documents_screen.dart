@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
 import 'package:hitech/core/localization/app_localizations.dart';
+import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/documents/models/attached_document.dart';
 import 'package:hitech/features/documents/state/document_controller.dart';
@@ -241,16 +242,20 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                     children: [
                       Text(
                         loc.tr('docs_title'),
-                        style: GoogleFonts.playfairDisplay(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          color: appTheme.text,
+                        style: AppTheme.withDevanagariFallback(
+                          GoogleFonts.playfairDisplay(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: appTheme.text,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         loc.tr('docs_subtitle'),
-                        style: GoogleFonts.inter(fontSize: 13.5, color: appTheme.mutedText),
+                        style: AppTheme.withDevanagariFallback(
+                          GoogleFonts.inter(fontSize: 13.5, color: appTheme.mutedText),
+                        ),
                       ),
                     ],
                   ),

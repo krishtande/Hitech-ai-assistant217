@@ -142,6 +142,7 @@ class VoiceService extends StateNotifier<VoiceState> {
   /// Starts microphone speech recognition with locale (`hi-IN`, `en-IN`, `en-US`).
   Future<void> startListening({
     required void Function(String text) onTranscript,
+    void Function(String finalText)? onFinalResult,
     String? localeOverride,
   }) async {
     await stopSpeaking();
@@ -181,6 +182,9 @@ class VoiceService extends StateNotifier<VoiceState> {
           }
           if (result.finalResult) {
             stopListening();
+            if (words.isNotEmpty) {
+              onFinalResult?.call(words);
+            }
           }
         },
         onSoundLevelChange: (level) {
@@ -305,9 +309,11 @@ class VoiceService extends StateNotifier<VoiceState> {
     _speechTimeoutTimer = null;
     _amplitudeTimer?.cancel();
     _pendingOnDone = null;
-    try {
-      await _tts.stop();
-    } catch (_) {}
+    if (_ttsInitialized || state.isSpeaking) {
+      try {
+        await _tts.stop();
+      } catch (_) {}
+    }
     if (mounted) {
       state = state.copyWith(
         isSpeaking: false,

@@ -200,6 +200,7 @@ class InputBar extends StatefulWidget {
   final VoidCallback? onAttach;
   final VoidCallback? onVoice;
   final VoidCallback? onImageStudio;
+  final String? hintText;
 
   const InputBar({
     super.key,
@@ -210,6 +211,7 @@ class InputBar extends StatefulWidget {
     this.onAttach,
     this.onVoice,
     this.onImageStudio,
+    this.hintText,
   });
 
   @override
@@ -386,7 +388,7 @@ class _InputBarState extends State<InputBar> {
                     child: LuxuryTextField(
                       controller: _controller,
                       focusNode: _focusNode,
-                      hintText: 'Message HiTech or type / for commands…',
+                      hintText: widget.hintText ?? 'Message HiTech or type / for commands…',
                       maxLines: 6,
                       minLines: 1,
                       keyboardType: TextInputType.multiline,

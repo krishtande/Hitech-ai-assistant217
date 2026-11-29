@@ -51,6 +51,11 @@ class AppLocalizations {
       'hi': 'डैशबोर्ड',
       'hinglish': 'Dashboard',
     },
+    'nav_forex': {
+      'en': 'Forex Calendar',
+      'hi': 'फॉरेक्स कैलेंडर',
+      'hinglish': 'Forex Calendar',
+    },
     'nav_chat': {
       'en': 'AI Chat',
       'hi': 'एआई चैट',
@@ -66,10 +71,35 @@ class AppLocalizations {
       'hi': 'वॉल्ट',
       'hinglish': 'Vault',
     },
+    'nav_image_studio': {
+      'en': 'Image Studio',
+      'hi': 'इमेज स्टूडियो',
+      'hinglish': 'Image Studio',
+    },
+    'nav_workflows': {
+      'en': 'Workflows',
+      'hi': 'वर्कफ़्लो',
+      'hinglish': 'Workflows',
+    },
     'nav_settings': {
       'en': 'Settings',
       'hi': 'सेटिंग्स',
       'hinglish': 'Settings',
+    },
+    'chat_new': {
+      'en': 'New Conversation',
+      'hi': 'नई बातचीत',
+      'hinglish': 'Nayi Chat',
+    },
+    'chat_input_hint': {
+      'en': 'Ask HiTech anything... (try "/" for commands)',
+      'hi': 'HiTech से कुछ भी पूछें... (कमांड के लिए "/" लिखें)',
+      'hinglish': 'HiTech se kuch bhi poochein... (commands ke liye "/" likhein)',
+    },
+    'briefing_pending_tasks': {
+      'en': 'Pending Tasks',
+      'hi': 'पेंडिंग टास्क',
+      'hinglish': 'Pending Tasks',
     },
     'docs_title': {
       'en': 'Documents Library',
@@ -101,15 +131,30 @@ class AppLocalizations {
       'hi': 'अभी कोई दस्तावेज़ सहेजा नहीं गया है। शुरू करने के लिए PDF, TXT फ़ाइल या नोट अपलोड करें।',
       'hinglish': 'Abhi koi document saved nahi hai. Start karne ke liye PDF, TXT file ya note upload karein.',
     },
+    'settings_title': {
+      'en': 'Executive Preferences & Sovereign Settings',
+      'hi': 'सेटिंग्स और प्राथमिकताएँ',
+      'hinglish': 'Executive Preferences & Settings',
+    },
+    'settings_subtitle': {
+      'en': 'Personalize design atmosphere, neural voices, and zero-knowledge privacy',
+      'hi': 'थीम, भाषा, वॉइस और प्राइवेसी सेटिंग्स कस्टमाइज़ करें',
+      'hinglish': 'Theme, language, voice aur privacy settings customize karein',
+    },
     'settings_language_title': {
-      'en': 'Language & Localization',
+      'en': 'Language & Executive Localization',
       'hi': 'भाषा और स्थानीयकरण',
       'hinglish': 'Language & Localization',
     },
     'settings_language_subtitle': {
-      'en': 'Choose Auto detection or pin English, Hindi, or Hinglish responses.',
+      'en': 'Select Auto to automatically reply in Hindi, Hinglish, or English, or pin a specific language.',
       'hi': 'ऑटो पहचान चुनें या अंग्रेज़ी, हिन्दी या हिंग्लिश भाषा सेट करें।',
       'hinglish': 'Auto detect rakhein ya English, Hindi, Hinglish select karein.',
+    },
+    'settings_voice_title': {
+      'en': 'Neural Voice Synthesis',
+      'hi': 'वॉइस और स्पीच सेटिंग्स',
+      'hinglish': 'Voice & Speech Settings',
     },
     'reminder_confirm_title': {
       'en': 'Confirm Smart Reminder',
@@ -121,10 +166,50 @@ class AppLocalizations {
       'hi': 'टास्क सहेजें और याद दिलाएँ',
       'hinglish': 'Task Save Karein & Remind Karein',
     },
+    'reminder_task_title': {
+      'en': 'TASK TITLE',
+      'hi': 'टास्क शीर्षक',
+      'hinglish': 'TASK TITLE',
+    },
+    'reminder_edit': {
+      'en': 'Edit',
+      'hi': 'बदलें',
+      'hinglish': 'Edit',
+    },
+    'reminder_cancel': {
+      'en': 'Cancel',
+      'hi': 'रद्द करें',
+      'hinglish': 'Cancel',
+    },
+    'reminder_today': {
+      'en': 'Today',
+      'hi': 'आज',
+      'hinglish': 'Aaj',
+    },
+    'reminder_tomorrow': {
+      'en': 'Tomorrow',
+      'hi': 'कल',
+      'hinglish': 'Kal',
+    },
     'voice_title': {
-      'en': 'HiTech Voice Assistant',
+      'en': 'HiTech Voice Consultation',
       'hi': 'हाईटेक वॉइस असिस्टेंट',
-      'hinglish': 'HiTech Voice Assistant',
+      'hinglish': 'HiTech Voice Consultation',
+    },
+    'voice_stop_listening': {
+      'en': 'Stop Listening',
+      'hi': 'सुनना रोकें',
+      'hinglish': 'Stop Listening',
+    },
+    'voice_stop_speaking': {
+      'en': 'Stop Speaking',
+      'hi': 'बोलना रोकें',
+      'hinglish': 'Stop Speaking',
+    },
+    'voice_send_chat': {
+      'en': 'Send to Chat',
+      'hi': 'चैट में भेजें',
+      'hinglish': 'Send to Chat',
     },
   };
 }

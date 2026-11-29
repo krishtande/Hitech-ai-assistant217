@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 
 /// Zero-key OpenAI-compatible AI provider backed by Pollinations Text AI.
@@ -140,7 +141,10 @@ class PollinationsTextAiProvider implements AiProvider {
     final firstUser =
         history.where((m) => m.role == MessageRole.user).firstOrNull?.text ??
             'Conversation';
-    final words = firstUser.trim().split(RegExp(r'\s+'));
-    return words.length <= 5 ? firstUser.trim() : '${words.take(5).join(' ')}...';
+    final docName = DocumentLibraryController.extractDocumentNameFromPrompt(firstUser);
+    final query = DocumentLibraryController.extractUserQueryFromPrompt(firstUser);
+    final clean = (docName != null ? '$docName: $query' : query).trim();
+    final words = clean.split(RegExp(r'\s+'));
+    return words.length <= 5 ? clean : '${words.take(5).join(' ')}...';
   }
 }

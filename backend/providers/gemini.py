@@ -79,6 +79,10 @@ class GeminiProvider(LlmProvider):
         if not raw:
             return None
 
+        # Never hijack grounded Document Q&A prompts with math/market shortcuts
+        if "=== attached document context ===" in q:
+            return None
+
         # 1. Exact pure arithmetic / unit math & live IST date/time
         math_res = _try_extract_math(raw)
         if math_res:

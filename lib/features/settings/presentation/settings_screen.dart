@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/localization/app_localizations.dart';
 import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/core/theme/app_palette.dart';
+import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/core/theme/app_theme_id.dart';
 import 'package:hitech/core/theme/theme_provider.dart';
@@ -357,6 +359,7 @@ class SettingsScreen extends ConsumerWidget {
     final goldColor = appTheme.primary;
     final textColor = appTheme.text;
     final subtextColor = appTheme.mutedText;
+    final loc = AppLocalizations.of(context, settingCode: settings.language);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
@@ -366,9 +369,9 @@ class SettingsScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SectionHeader(
-                title: 'Executive Preferences & Sovereign Settings',
-                subtitle: 'Personalize design atmosphere, neural voices, and zero-knowledge privacy',
+              SectionHeader(
+                title: loc.tr('settings_title'),
+                subtitle: loc.tr('settings_subtitle'),
               ),
               const SizedBox(height: AppSpacing.lg),
 
@@ -985,19 +988,23 @@ class SettingsScreen extends ConsumerWidget {
                         Icon(Icons.translate_rounded, color: goldColor, size: 22.0),
                         const SizedBox(width: AppSpacing.sm),
                         Text(
-                          'Language & Executive Localization',
-                          style: GoogleFonts.playfairDisplay(
-                            fontSize: 18.0,
-                            fontWeight: FontWeight.w700,
-                            color: textColor,
+                          loc.tr('settings_language_title'),
+                          style: AppTheme.withDevanagariFallback(
+                            GoogleFonts.playfairDisplay(
+                              fontSize: 18.0,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Select Auto to automatically reply in Hindi, Hinglish, or English, or pin a specific language.',
-                      style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
+                      loc.tr('settings_language_subtitle'),
+                      style: AppTheme.withDevanagariFallback(
+                        GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
@@ -1051,11 +1058,13 @@ class SettingsScreen extends ConsumerWidget {
                         Icon(Icons.record_voice_over_outlined, color: goldColor, size: 22.0),
                         const SizedBox(width: AppSpacing.sm),
                         Text(
-                          'Neural Voice Synthesis',
-                          style: GoogleFonts.playfairDisplay(
-                            fontSize: 18.0,
-                            fontWeight: FontWeight.w700,
-                            color: textColor,
+                          loc.tr('settings_voice_title'),
+                          style: AppTheme.withDevanagariFallback(
+                            GoogleFonts.playfairDisplay(
+                              fontSize: 18.0,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
                           ),
                         ),
                       ],

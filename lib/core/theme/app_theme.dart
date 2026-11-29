@@ -16,6 +16,32 @@ class AppTheme {
   static const Color textMain = Color(0xFFF3F4F6);
   static const Color textMuted = Color(0xFF8E95A5);
 
+  static List<String>? _cachedDevanagariFallback;
+
+  /// Shared font fallback list ensuring Devanagari (Hindi) renders cleanly across Web/Desktop/Mobile.
+  static List<String> get devanagariFallback {
+    if (_cachedDevanagariFallback != null) return _cachedDevanagariFallback!;
+    String? devanagariFamily;
+    if (GoogleFonts.config.allowRuntimeFetching) {
+      try {
+        devanagariFamily = GoogleFonts.notoSansDevanagari().fontFamily;
+      } catch (_) {}
+    }
+    _cachedDevanagariFallback = <String>[
+      if (devanagariFamily != null) devanagariFamily,
+      'Noto Sans Devanagari',
+      'Nirmala UI',
+      'Mangal',
+    ];
+    return _cachedDevanagariFallback!;
+  }
+
+  /// Appends [devanagariFallback] to any [TextStyle] so Hindi glyphs never render as missing boxes.
+  static TextStyle withDevanagariFallback(TextStyle style) {
+    final existing = style.fontFamilyFallback ?? const <String>[];
+    return style.copyWith(fontFamilyFallback: [...existing, ...devanagariFallback]);
+  }
+
   /// Builds a ThemeData fully wired with HiTech's 16 luxury palettes and AppThemeExtension
   static ThemeData buildTheme(
     AppThemeId themeId,
@@ -37,23 +63,10 @@ class AppTheme {
     final baseTextTheme = textThemeOverride ?? GoogleFonts.interTextTheme(
       isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
     );
-    String? devanagariFamily;
-    if (GoogleFonts.config.allowRuntimeFetching) {
-      try {
-        devanagariFamily = GoogleFonts.notoSansDevanagari().fontFamily;
-      } catch (_) {}
-    }
-    final devanagariFallback = <String>[
-      if (devanagariFamily != null) devanagariFamily,
-      'Noto Sans Devanagari',
-      'Nirmala UI',
-      'Mangal',
-    ];
 
     TextStyle? withFallback(TextStyle? s) {
       if (s == null) return null;
-      final existing = s.fontFamilyFallback ?? const <String>[];
-      return s.copyWith(fontFamilyFallback: [...existing, ...devanagariFallback]);
+      return withDevanagariFallback(s);
     }
 
     final resolvedTextTheme = baseTextTheme.copyWith(

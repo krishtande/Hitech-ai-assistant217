@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/localization/app_localizations.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/core/theme/theme_provider.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
+import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/shared/widgets/luxury_text_field.dart';
 import 'package:hitech/shared/widgets/wordmark.dart';
 
@@ -160,6 +162,19 @@ class DesktopSidebar extends ConsumerWidget {
     final bgColor = appTheme.surface;
     final borderColor = appTheme.border;
     final goldColor = appTheme.primary;
+    final langCode = ref.watch(settingsControllerProvider.select((s) => s.language));
+    final loc = AppLocalizations.of(context, settingCode: langCode);
+
+    const routeLocKeys = <String, String>{
+      '/briefing': 'nav_briefing',
+      '/forex-calendar': 'nav_forex',
+      '/documents': 'nav_documents',
+      '/vault': 'nav_vault',
+      '/image-studio': 'nav_image_studio',
+      '/workflows': 'nav_workflows',
+      '/chat': 'nav_chat',
+      '/settings': 'nav_settings',
+    };
 
     final actualWidth = isCollapsed ? 74.0 : width;
 
@@ -234,7 +249,7 @@ class DesktopSidebar extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                   child: GoldButton(
-                    text: 'New Conversation',
+                    text: loc.tr('chat_new'),
                     icon: Icons.add_rounded,
                     width: double.infinity,
                     height: 40.0,
@@ -253,10 +268,21 @@ class DesktopSidebar extends ConsumerWidget {
                 child: Column(
                   children: kNavItems.map((item) {
                     final isActive = currentRoute.startsWith(item.route);
+                    final key = routeLocKeys[item.route];
+                    final localizedItem = key == null
+                        ? item
+                        : NavItemData(
+                            label: key == 'nav_briefing' && langCode == 'auto'
+                                ? 'Briefing'
+                                : loc.tr(key),
+                            route: item.route,
+                            icon: item.icon,
+                            activeIcon: item.activeIcon,
+                          );
                     return Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                       child: _SidebarItem(
-                        data: item,
+                        data: localizedItem,
                         isActive: isActive,
                         isCollapsed: isCollapsed,
                         onTap: () => context.go(item.route),

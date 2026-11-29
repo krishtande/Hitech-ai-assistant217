@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/localization/app_localizations.dart';
 import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
@@ -33,6 +34,7 @@ import 'dart:convert';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/features/tools/services/local_tools_service.dart';
 import 'package:hitech/features/voice/services/voice_command_router.dart';
+import 'package:hitech/features/voice/services/voice_service.dart';
 import 'package:hitech/features/prompts/presentation/prompt_library_dialog.dart';
 import 'package:hitech/features/capture/presentation/quick_capture_dialog.dart';
 import 'package:hitech/features/chat/presentation/widgets/conversation_export_dialog.dart';
@@ -335,90 +337,120 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                         label: const Text('Manage Saved Documents Library'),
                       ),
                     ),
-                    if (ref.read(documentLibraryProvider).documents.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        'SAVED DOCUMENTS LIBRARY:',
-                        style: GoogleFonts.inter(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                          color: goldColor,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 140),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: ref.read(documentLibraryProvider).documents.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 6.0),
-                          itemBuilder: (_, idx) {
-                            final savedDoc =
-                                ref.read(documentLibraryProvider).documents[idx];
-                            return Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                borderRadius: AppRadius.smBorderRadius,
-                                onTap: () {
-                                  Navigator.of(ctx).pop();
-                                  ref
-                                      .read(documentLibraryProvider.notifier)
-                                      .selectDocumentForChat(savedDoc.id);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                          'Selected "${savedDoc.name}" (${savedDoc.pageCount} pages) for Q&A'),
-                                      behavior: SnackBarBehavior.floating,
-                                      duration: const Duration(seconds: 2),
+                    Consumer(
+                      builder: (cCtx, cRef, _) {
+                        final savedDocs = cRef.watch(documentLibraryProvider).documents;
+                        final activeSaved = cRef.watch(activeAttachedDocumentProvider);
+                        if (savedDocs.isEmpty) return const SizedBox.shrink();
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              'SAVED DOCUMENTS LIBRARY:',
+                              style: GoogleFonts.inter(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: goldColor,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 150),
+                              child: ListView.separated(
+                                shrinkWrap: true,
+                                itemCount: savedDocs.length,
+                                separatorBuilder: (_, __) => const SizedBox(height: 6.0),
+                                itemBuilder: (_, idx) {
+                                  final savedDoc = savedDocs[idx];
+                                  final isCurrent = activeSaved?.id == savedDoc.id;
+                                  return Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      borderRadius: AppRadius.smBorderRadius,
+                                      onTap: () {
+                                        Navigator.of(ctx).pop();
+                                        cRef
+                                            .read(documentLibraryProvider.notifier)
+                                            .selectDocumentForChat(savedDoc.id);
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                                'Selected "${savedDoc.name}" (${savedDoc.pageCount} pages) for Q&A'),
+                                            behavior: SnackBarBehavior.floating,
+                                            duration: const Duration(seconds: 2),
+                                          ),
+                                        );
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.md, vertical: 8.0),
+                                        decoration: BoxDecoration(
+                                          color: (isCurrent
+                                                  ? goldColor.withValues(alpha: 0.14)
+                                                  : (isDark
+                                                          ? AppColors.onyxBackground
+                                                          : AppColors.pearlBackground)
+                                                      .withValues(alpha: 0.5)),
+                                          borderRadius: AppRadius.smBorderRadius,
+                                          border: Border.all(
+                                            color: isCurrent
+                                                ? goldColor
+                                                : (isDark
+                                                    ? AppColors.goldBorderDark
+                                                    : AppColors.goldBorderLight),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              isCurrent
+                                                  ? Icons.check_circle_rounded
+                                                  : Icons.article_outlined,
+                                              size: 18,
+                                              color: goldColor,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                '${savedDoc.name} · ${savedDoc.pageCount}p (${savedDoc.chunks.length} sections)',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: isDark
+                                                      ? AppColors.ivoryText
+                                                      : AppColors.darkCharcoalText,
+                                                ),
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Delete document',
+                                              icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                                              color: Colors.redAccent.withValues(alpha: 0.85),
+                                              padding: EdgeInsets.zero,
+                                              constraints: const BoxConstraints(),
+                                              onPressed: () {
+                                                cRef
+                                                    .read(documentLibraryProvider.notifier)
+                                                    .deleteDocument(savedDoc.id);
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   );
                                 },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: AppSpacing.md, vertical: 8.0),
-                                  decoration: BoxDecoration(
-                                    color: (isDark
-                                            ? AppColors.onyxBackground
-                                            : AppColors.pearlBackground)
-                                        .withValues(alpha: 0.5),
-                                    borderRadius: AppRadius.smBorderRadius,
-                                    border: Border.all(
-                                      color: isDark
-                                          ? AppColors.goldBorderDark
-                                          : AppColors.goldBorderLight,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.article_outlined,
-                                          size: 18, color: goldColor),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          '${savedDoc.name} · ${savedDoc.pageCount}p (${savedDoc.chunks.length} sections)',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: GoogleFonts.inter(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: isDark
-                                                ? AppColors.ivoryText
-                                                : AppColors.darkCharcoalText,
-                                          ),
-                                        ),
-                                      ),
-                                      Icon(Icons.check_circle_outline_rounded,
-                                          size: 18, color: goldColor),
-                                    ],
-                                  ),
-                                ),
                               ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                     const SizedBox(height: AppSpacing.md),
                     const Divider(height: 1),
                     const SizedBox(height: AppSpacing.sm),
@@ -1466,13 +1498,82 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                 ),
                               );
                             }),
+                            Consumer(builder: (ctx, cRef, _) {
+                              final isSpeakingVoice =
+                                  cRef.watch(voiceServiceProvider.select((s) => s.isSpeaking));
+                              if (!isSpeakingVoice) return const SizedBox.shrink();
+                              final langCode =
+                                  cRef.watch(settingsControllerProvider.select((s) => s.language));
+                              final loc = AppLocalizations.of(ctx, settingCode: langCode);
+                              final appTheme = ctx.appTheme;
+                              return Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.md, AppSpacing.xs, AppSpacing.md, 0),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFF10B981).withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.volume_up_rounded,
+                                          size: 16, color: Color(0xFF10B981)),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'HiTech Voice Assistant is speaking...',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: appTheme.text,
+                                          ),
+                                        ),
+                                      ),
+                                      ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: appTheme.error,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 4),
+                                          minimumSize: const Size(0, 28),
+                                        ),
+                                        onPressed: () => cRef
+                                            .read(voiceServiceProvider.notifier)
+                                            .stopSpeaking(),
+                                        icon: const Icon(Icons.stop_rounded, size: 15),
+                                        label: Text(
+                                          loc.tr('voice_stop_speaking'),
+                                          style: GoogleFonts.inter(
+                                              fontSize: 11, fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
                             InputBar(
                               isBusy: chatState.isBusy,
                               isStreaming: chatState.isStreaming,
+                              hintText: AppLocalizations.of(
+                                context,
+                                settingCode: ref.watch(
+                                    settingsControllerProvider.select((s) => s.language)),
+                              ).tr('chat_input_hint'),
                               onAttach: () => _showAttachmentPicker(context),
                               onVoice: () => VoiceConsultationDialog.show(
                                 context,
                                 onSend: (text) => chatCtrl.sendMessage(text),
+                                onVoiceExchange: (userQ, assistantReply) =>
+                                    chatCtrl.sendLocalToolResult(
+                                  userText: userQ,
+                                  answerMarkdown: assistantReply,
+                                ),
                                 onCommandResult: (result, rawQuery) {
                                   if (result.type ==
                                           VoiceCommandType.createTaskOrReminder &&
@@ -1684,6 +1785,11 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                   VoiceConsultationDialog.show(
                                     context,
                                     onSend: (t) => chatCtrl.sendMessage(t),
+                                    onVoiceExchange: (userQ, assistantReply) =>
+                                        chatCtrl.sendLocalToolResult(
+                                      userText: userQ,
+                                      answerMarkdown: assistantReply,
+                                    ),
                                     onCommandResult: (result, rawQuery) {
                                       if (result.type ==
                                               VoiceCommandType.createTaskOrReminder &&

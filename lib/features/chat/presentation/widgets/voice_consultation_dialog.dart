@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hitech/core/ai/ai_provider_provider.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/localization/app_localizations.dart';
 import 'package:hitech/core/localization/language_service.dart';
+import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/state/briefing_controller.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
@@ -12,6 +16,7 @@ import 'package:hitech/features/briefing/state/calendar_meetings_controller.dart
 import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/features/voice/services/voice_command_router.dart';
 import 'package:hitech/features/voice/services/voice_service.dart';
+import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/shared/widgets/ghost_button.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/gold_button.dart';
@@ -22,17 +27,20 @@ import 'package:hitech/shared/widgets/gold_button.dart';
 class VoiceConsultationDialog extends StatefulWidget {
   final void Function(String text)? onSendToChat;
   final void Function(VoiceCommandResult result, String rawQuery)? onCommandResult;
+  final void Function(String userText, String assistantMarkdown)? onVoiceExchange;
 
   const VoiceConsultationDialog({
     super.key,
     this.onSendToChat,
     this.onCommandResult,
+    this.onVoiceExchange,
   });
 
   static Future<void> show(
     BuildContext context, {
     void Function(String text)? onSend,
     void Function(VoiceCommandResult result, String rawQuery)? onCommandResult,
+    void Function(String userText, String assistantMarkdown)? onVoiceExchange,
   }) {
     return showDialog(
       context: context,
@@ -41,6 +49,7 @@ class VoiceConsultationDialog extends StatefulWidget {
       builder: (context) => VoiceConsultationDialog(
         onSendToChat: onSend,
         onCommandResult: onCommandResult,
+        onVoiceExchange: onVoiceExchange,
       ),
     );
   }
@@ -63,6 +72,8 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
   String _languageSettingCode = 'auto';
   double _speechRate = 1.0;
   String? _assistantReplyPreview;
+  bool _isGeneratingReply = false;
+  StreamSubscription<String>? _aiReplySub;
   final bool _autoReadCommandReplies = true;
   bool _engineStarted = false;
 
@@ -159,10 +170,19 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
           _transcriptController.text = text;
         });
       },
+      onFinalResult: (finalText) {
+        if (!mounted) return;
+        _runCommandText(finalText);
+      },
     );
   }
 
   Future<void> _stopListeningOrSpeaking() async {
+    await _aiReplySub?.cancel();
+    _aiReplySub = null;
+    if (mounted && _isGeneratingReply) {
+      setState(() => _isGeneratingReply = false);
+    }
     await _ownedVoiceService?.stopAll();
   }
 
@@ -179,6 +199,7 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
     if (clean.isEmpty) return;
 
     await _ownedVoiceService?.stopListening();
+    await _aiReplySub?.cancel();
 
     BriefingState briefingState = const BriefingState();
     String? meetingsSummary;
@@ -199,6 +220,7 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
 
     if (routed.type != VoiceCommandType.generalChat) {
       setState(() {
+        _isGeneratingReply = false;
         _assistantReplyPreview = routed.displayMarkdown;
       });
       if (_autoReadCommandReplies && routed.speechText.isNotEmpty) {
@@ -213,6 +235,69 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
       }
       widget.onCommandResult?.call(routed, clean);
       return;
+    }
+
+    // Answer & speak general voice questions directly via AI provider + TTS
+    if (container != null) {
+      try {
+        final ai = container.read(aiProviderProvider);
+        final langInstruction = LanguageService.buildLanguageInstruction(
+          settingCode: _languageSettingCode,
+          latestUserInput: clean,
+        );
+        setState(() {
+          _isGeneratingReply = true;
+          _assistantReplyPreview = '...';
+        });
+        final buffer = StringBuffer();
+        final completer = Completer<void>();
+        _aiReplySub = ai.streamReply(
+          [
+            ChatMessage(
+              id: 'voice-q-${DateTime.now().microsecondsSinceEpoch}',
+              role: MessageRole.user,
+              text: clean,
+              createdAt: DateTime.now(),
+              status: MessageStatus.done,
+            ),
+          ],
+          persona: 'Executive Voice Assistant\n$langInstruction',
+        ).listen(
+          (chunk) {
+            buffer.write(chunk);
+            if (mounted) {
+              setState(() => _assistantReplyPreview = buffer.toString());
+            }
+          },
+          onDone: () {
+            if (!completer.isCompleted) completer.complete();
+          },
+          onError: (_) {
+            if (!completer.isCompleted) completer.complete();
+          },
+          cancelOnError: true,
+        );
+        await completer.future;
+        final fullReply = buffer.toString().trim();
+        if (!mounted) return;
+        setState(() => _isGeneratingReply = false);
+        if (fullReply.isNotEmpty) {
+          widget.onVoiceExchange?.call(clean, fullReply);
+          if (_autoReadCommandReplies) {
+            await _ownedVoiceService?.speak(
+              fullReply,
+              localeOverride: LanguageService.resolveSpeechLocale(
+                settingCode: _languageSettingCode,
+                sampleText: fullReply,
+              ),
+              rateOverride: _speechRate,
+            );
+          }
+          return;
+        }
+      } catch (_) {
+        if (mounted) setState(() => _isGeneratingReply = false);
+      }
     }
 
     if (mounted) {
@@ -276,6 +361,7 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
 
   @override
   void dispose() {
+    _aiReplySub?.cancel();
     _removeVoiceListener?.call();
     _ownedVoiceService?.dispose();
     _transcriptController.dispose();
@@ -291,10 +377,14 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
     final textColor = appTheme.text;
     final orbPrimary = appTheme.orbColors.first;
     final orbSecondary = appTheme.orbColors.last;
+    final loc = AppLocalizations(
+      Locale(LanguageService.resolveAppLocaleCode(_languageSettingCode)),
+      settingCode: _languageSettingCode,
+    );
 
     final isListening = _voiceState.isListening;
     final isSpeaking = _voiceState.isSpeaking;
-    final isActiveAudio = isListening || isSpeaking;
+    final isActiveAudio = isListening || isSpeaking || _isGeneratingReply;
     final hasText = _transcriptController.text.trim().isNotEmpty;
 
     return Center(
@@ -327,11 +417,13 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'HiTech Voice Consultation',
-                              style: GoogleFonts.playfairDisplay(
-                                fontSize: 18.0,
-                                fontWeight: FontWeight.w700,
-                                color: textColor,
+                              loc.tr('voice_title'),
+                              style: AppTheme.withDevanagariFallback(
+                                GoogleFonts.playfairDisplay(
+                                  fontSize: 18.0,
+                                  fontWeight: FontWeight.w700,
+                                  color: textColor,
+                                ),
                               ),
                             ),
                             Text(
@@ -536,13 +628,15 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
                         child: Text(
                           isSpeaking
                               ? 'SPEAKING RESPONSE...'
-                              : isListening
-                                  ? 'LISTENING ($_selectedLocale)...'
-                                  : hasText
-                                      ? 'VOICE READY'
-                                      : _voiceState.isSpeechSupported
-                                          ? 'TAP MIC OR PICK COMMAND'
-                                          : 'VOICE RECOGNITION UNSUPPORTED',
+                              : _isGeneratingReply
+                                  ? 'SYNTHESIZING VOICE REPLY...'
+                                  : isListening
+                                      ? 'LISTENING ($_selectedLocale)...'
+                                      : hasText
+                                          ? 'VOICE READY'
+                                          : _voiceState.isSpeechSupported
+                                              ? 'TAP MIC OR PICK COMMAND'
+                                              : 'VOICE RECOGNITION UNSUPPORTED',
                           style: GoogleFonts.inter(
                             fontSize: 10.0,
                             fontWeight: FontWeight.w700,
@@ -567,8 +661,12 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
                           onPressed: _stopListeningOrSpeaking,
                           icon: const Icon(Icons.stop_rounded, size: 16),
                           label: Text(
-                            isSpeaking ? 'Stop Speaking' : 'Stop Listening',
-                            style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w700),
+                            (isSpeaking || _isGeneratingReply)
+                                ? loc.tr('voice_stop_speaking')
+                                : loc.tr('voice_stop_listening'),
+                            style: AppTheme.withDevanagariFallback(
+                              GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w700),
+                            ),
                           ),
                         ),
                     ],
@@ -693,10 +791,12 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
                       ),
                       child: Text(
                         _assistantReplyPreview!.replaceAll('### ', '').replaceAll('**', ''),
-                        style: GoogleFonts.inter(
-                          fontSize: 12.5,
-                          height: 1.45,
-                          color: textColor,
+                        style: AppTheme.withDevanagariFallback(
+                          GoogleFonts.inter(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            color: textColor,
+                          ),
                         ),
                       ),
                     ),
@@ -745,7 +845,7 @@ class _VoiceConsultationDialogState extends State<VoiceConsultationDialog>
                         onPressed: hasText ? _copyTranscript : null,
                       ),
                       GoldButton(
-                        text: 'Send to Chat',
+                        text: loc.tr('voice_send_chat'),
                         icon: Icons.send_rounded,
                         onPressed: hasText ? _sendToChat : null,
                       ),

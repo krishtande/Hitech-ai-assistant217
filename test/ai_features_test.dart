@@ -223,6 +223,33 @@ void main() {
       const loc = AppLocalizations(Locale('hi'), settingCode: 'hi');
       expect(loc.tr('docs_title'), equals('दस्तावेज़ लाइब्रेरी'));
       expect(loc.tr('reminder_confirm_title'), equals('स्मार्ट रिमाइंडर कन्फर्म करें'));
+      expect(loc.tr('nav_documents'), equals('दस्तावेज़'));
+      expect(loc.tr('briefing_pending_tasks'), equals('पेंडिंग टास्क'));
+    });
+
+    test('DocumentLibraryController rejects invalid/corrupt DOCX and extracts prompt metadata cleanly',
+        () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(documentLibraryProvider.notifier);
+      final corruptDocx = await ctrl.uploadBytes(
+        name: 'corrupt.docx',
+        bytes: Uint8List.fromList([1, 2, 3, 4, 5]),
+      );
+      expect(corruptDocx, isNull);
+      expect(container.read(documentLibraryProvider).errorMessage, isNotNull);
+      expect(container.read(documentLibraryProvider).documents, isEmpty);
+
+      final doc = await ctrl.uploadBytes(
+        name: 'Policy.txt',
+        bytes: Uint8List.fromList(utf8.encode('Page 1: Reserve minimum is \$5M.')),
+      );
+      final prompt = ctrl.buildGroundedPrompt(doc: doc!, userPrompt: 'What is reserve minimum?');
+      expect(DocumentLibraryController.isGroundedPrompt(prompt), isTrue);
+      expect(DocumentLibraryController.extractDocumentNameFromPrompt(prompt), equals('Policy.txt'));
+      expect(DocumentLibraryController.extractUserQueryFromPrompt(prompt),
+          equals('What is reserve minimum?'));
     });
   });
 
@@ -234,6 +261,16 @@ void main() {
       expect(kal5, isNotNull);
       expect(kal5!.scheduledAt, DateTime(2026, 11, 27, 17, 0));
       expect(kal5.title.toLowerCase(), contains('meeting'));
+
+      final hindiKal5 = ReminderParserService.parse('कल 5 बजे मीटिंग याद दिलाना', now: now);
+      expect(hindiKal5, isNotNull);
+      expect(hindiKal5!.scheduledAt, DateTime(2026, 11, 27, 17, 0));
+      expect(hindiKal5.title, contains('मीटिंग'));
+
+      final hindiNextMonday =
+          ReminderParserService.parse('अगले सोमवार सुबह 9 बजे ऑडिट याद दिलाना', now: now);
+      expect(hindiNextMonday, isNotNull);
+      expect(hindiNextMonday!.scheduledAt, DateTime(2026, 11, 30, 9, 0));
 
       final aajShaam6 = ReminderParserService.parse('aaj shaam 6 baje client call yaad dilana', now: now);
       expect(aajShaam6, isNotNull);
