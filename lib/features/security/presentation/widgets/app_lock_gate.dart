@@ -49,58 +49,58 @@ class AppLockGate extends ConsumerWidget {
           child,
           if (shouldShowLockScreen)
             Positioned.fill(
-              child: Overlay(
-                initialEntries: [
-                  OverlayEntry(
-                    builder: (_) => Scaffold(
-                      backgroundColor: appTheme.bg,
-                      body: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // Ambient theme radial gradient orb matching HiTech shell theme
-                          Positioned(
-                            top: size.height * 0.08,
-                            left: size.width * 0.25,
-                            child: Container(
-                              width: 480,
-                              height: 480,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: RadialGradient(
-                                  colors: [
-                                    orbPrimary.withValues(alpha: appTheme.isDark ? 0.22 : 0.14),
-                                    orbSecondary.withValues(alpha: 0.06),
-                                    Colors.transparent,
-                                  ],
-                                ),
+              child: PopScope(
+                canPop: false,
+                child: FocusScope(
+                  autofocus: true,
+                  child: Scaffold(
+                    backgroundColor: appTheme.bg,
+                    body: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Ambient theme radial gradient orb matching HiTech shell theme
+                        Positioned(
+                          top: size.height * 0.08,
+                          left: size.width * 0.25,
+                          child: Container(
+                            width: 480,
+                            height: 480,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  orbPrimary.withValues(alpha: appTheme.isDark ? 0.22 : 0.14),
+                                  orbSecondary.withValues(alpha: 0.06),
+                                  Colors.transparent,
+                                ],
                               ),
                             ),
                           ),
-                          SafeArea(
-                            child: SecurityPinLockCard(
-                              badgeText: 'HITECH SECURITY SHIELD · APP LOCK',
-                              title: 'HiTech Locked',
-                              subtitle:
-                                  'Enter your ${appTheme.brightness == Brightness.dark ? lockState.pinLength : lockState.pinLength}-digit PIN or use Biometrics to resume.',
-                              pinLength: lockState.pinLength,
-                              allowLengthSelector: false,
-                              onSubmitPin: (pin) => lockNotifier.unlockWithPin(pin),
-                              isSetupMode: false,
-                              showBiometrics: lockState.showBiometricOption,
-                              biometricsUnsupported: !lockState.canBiometrics,
-                              biometricsDisabledInSettings:
-                                  lockState.canBiometrics && !lockState.biometricsEnabled,
-                              onBiometricPressed: () => lockNotifier.unlockWithBiometrics(),
-                              errorMessage: lockState.errorMessage,
-                              lockoutRemainingSeconds: lockState.lockoutRemainingSeconds,
-                              failedAttempts: lockState.failedAttempts,
-                            ),
+                        ),
+                        SafeArea(
+                          child: SecurityPinLockCard(
+                            badgeText: 'HITECH SECURITY SHIELD · APP LOCK',
+                            title: 'HiTech Locked',
+                            subtitle:
+                                'Enter your ${lockState.pinLength}-digit PIN or use Biometrics to resume.',
+                            pinLength: lockState.pinLength,
+                            allowLengthSelector: false,
+                            onSubmitPin: (pin) => lockNotifier.unlockWithPin(pin),
+                            isSetupMode: false,
+                            showBiometrics: lockState.showBiometricOption,
+                            biometricsUnsupported: !lockState.canBiometrics,
+                            biometricsDisabledInSettings:
+                                lockState.canBiometrics && !lockState.biometricsEnabled,
+                            onBiometricPressed: () => lockNotifier.unlockWithBiometrics(),
+                            errorMessage: lockState.errorMessage,
+                            lockoutRemainingSeconds: lockState.lockoutRemainingSeconds,
+                            failedAttempts: lockState.failedAttempts,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
         ],

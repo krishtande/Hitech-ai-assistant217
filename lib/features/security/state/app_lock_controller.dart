@@ -6,6 +6,7 @@ import 'package:hitech/features/settings/state/settings_state.dart';
 import 'package:hitech/features/vault/services/vault_auth_service.dart';
 import 'package:hitech/features/vault/services/vault_crypto_service.dart';
 import 'package:hitech/features/vault/state/vault_controller.dart';
+import 'package:hitech/features/vault/state/vault_state.dart';
 
 class AppLockState {
   final bool isEnabled;
@@ -80,7 +81,15 @@ final appLockControllerProvider =
   final controller = AppLockController(auth, initialSettings: initialSettings);
 
   ref.listen<SettingsState>(settingsControllerProvider, (prev, next) {
-    controller.syncSettings(next);
+    final isInitialLoad = !(prev?.isLoaded ?? false) && next.isLoaded;
+    controller.syncSettings(next, isInitialLoad: isInitialLoad);
+  });
+
+  ref.listen<VaultState>(vaultControllerProvider, (prev, next) {
+    if (prev?.isPinConfigured != next.isPinConfigured ||
+        prev?.pinLength != next.pinLength) {
+      controller.refreshAuthState(keepUnlocked: true);
+    }
   });
 
   return controller;
@@ -145,15 +154,18 @@ class AppLockController extends StateNotifier<AppLockState> with WidgetsBindingO
     }
   }
 
-  void syncSettings(SettingsState settings) {
+  void syncSettings(SettingsState settings, {bool isInitialLoad = false}) {
     final wasEnabled = state.isEnabled;
+    final nextLocked = !settings.appLockEnabled
+        ? false
+        : (isInitialLoad && state.isPinConfigured ? true : state.isLocked);
     state = state.copyWith(
       isEnabled: settings.appLockEnabled,
       biometricsEnabled: settings.biometricUnlockEnabled,
       autoLockSeconds: settings.autoLockSeconds,
-      // Only unlock if user explicitly turned off App Lock; never suddenly lock mid-interaction
-      // when newly toggling ON while unlocked — next background/idle or manual Lock triggers lock.
-      isLocked: settings.appLockEnabled ? state.isLocked : false,
+      // Lock on initial persisted load if App Lock is already configured;
+      // otherwise avoid interrupting user mid-toggle in Settings.
+      isLocked: nextLocked,
       lastActivity: (!wasEnabled && settings.appLockEnabled) ? DateTime.now() : state.lastActivity,
     );
   }

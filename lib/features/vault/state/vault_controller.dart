@@ -12,6 +12,7 @@ import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/models/conversation.dart';
 
 import 'package:hitech/features/settings/state/settings_controller.dart';
+import 'package:hitech/features/settings/state/settings_state.dart';
 
 final vaultCryptoServiceProvider = Provider<VaultCryptoService>((ref) {
   return VaultCryptoService();
@@ -41,7 +42,26 @@ final vaultControllerProvider =
   final crypto = ref.watch(vaultCryptoServiceProvider);
   final repo = ref.watch(conversationRepositoryProvider);
   final ai = ref.watch(vaultAiProvider);
-  return VaultController(auth, crypto, repo, ai);
+  final initialSettings = ref.read(settingsControllerProvider);
+  final controller = VaultController(
+    auth,
+    crypto,
+    repo,
+    ai,
+    initialBiometricsEnabled: initialSettings.biometricUnlockEnabled,
+    initialAutoLockSeconds: initialSettings.autoLockSeconds,
+  );
+
+  ref.listen<SettingsState>(settingsControllerProvider, (prev, next) {
+    if (prev?.biometricUnlockEnabled != next.biometricUnlockEnabled) {
+      controller.setBiometricsEnabled(next.biometricUnlockEnabled);
+    }
+    if (prev?.autoLockSeconds != next.autoLockSeconds) {
+      controller.setAutoLockSeconds(next.autoLockSeconds);
+    }
+  });
+
+  return controller;
 });
 
 class VaultController extends StateNotifier<VaultState> with WidgetsBindingObserver {
@@ -63,7 +83,17 @@ class VaultController extends StateNotifier<VaultState> with WidgetsBindingObser
     this._repo,
     this._ai, {
     bool enableInactivityTimer = true,
-  }) : super(const VaultState()) {
+    bool initialBiometricsEnabled = true,
+    int initialAutoLockSeconds = 60,
+  }) : super(
+          VaultState(
+            biometricsEnabled: initialBiometricsEnabled,
+            autoLockTimeoutSeconds: initialAutoLockSeconds < 0 ? 0 : initialAutoLockSeconds,
+            autoLockTimeoutMinutes: initialAutoLockSeconds <= 0
+                ? 0
+                : (initialAutoLockSeconds / 60).ceil(),
+          ),
+        ) {
     WidgetsBinding.instance.addObserver(this);
     _init(enableInactivityTimer);
   }
@@ -312,7 +342,8 @@ class VaultController extends StateNotifier<VaultState> with WidgetsBindingObser
     );
   }
 
-  /// Changes the stored PIN after verifying current PIN. Returns error string or null.
+  /// Changes the stored PIN after verifying current PIN (with brute-force lockout protection).
+  /// Returns error string or null.
   Future<String?> changePin({
     required String currentPin,
     required String newPin,
@@ -320,10 +351,25 @@ class VaultController extends StateNotifier<VaultState> with WidgetsBindingObser
     if (!VaultCryptoService.isValidPinFormat(newPin)) {
       return 'New PIN must be 4 to 6 numeric digits.';
     }
-    final ok = await _auth.changePin(currentPin: currentPin, newPin: newPin);
-    if (!ok) {
-      return 'Current PIN is incorrect.';
+    final outcome = await _auth.verifyPinWithLockout(currentPin);
+    if (outcome.isLockedOut) {
+      if (mounted) {
+        state = state.copyWith(
+          failedAttempts: outcome.failedAttempts,
+          lockoutUntil: outcome.lockoutUntil,
+          lockoutRemainingSeconds: outcome.lockoutRemainingSeconds,
+          errorMessage:
+              'Too many wrong PIN attempts. Try again in ${outcome.lockoutRemainingSeconds}s.',
+        );
+        _startCooldownTimer();
+      }
+      return 'Too many wrong PIN attempts. Try again in ${outcome.lockoutRemainingSeconds}s.';
     }
+    if (!outcome.isSuccess) {
+      return 'Current PIN is incorrect (${outcome.remainingAttempts} attempts remaining).';
+    }
+
+    await _auth.setupPin(newPin);
     if (mounted) {
       _cooldownTimer?.cancel();
       state = state.copyWith(
@@ -339,8 +385,30 @@ class VaultController extends StateNotifier<VaultState> with WidgetsBindingObser
     return null;
   }
 
-  /// Removes the stored PIN hash & salt after verifying current PIN. Returns error or null.
+  /// Removes the stored PIN hash & salt after verifying current PIN (with brute-force lockout protection).
+  /// Returns error or null.
   Future<String?> removePin({required String currentPin}) async {
+    final hasPin = await _auth.isPinConfigured();
+    if (!hasPin) return null;
+
+    final outcome = await _auth.verifyPinWithLockout(currentPin);
+    if (outcome.isLockedOut) {
+      if (mounted) {
+        state = state.copyWith(
+          failedAttempts: outcome.failedAttempts,
+          lockoutUntil: outcome.lockoutUntil,
+          lockoutRemainingSeconds: outcome.lockoutRemainingSeconds,
+          errorMessage:
+              'Too many wrong PIN attempts. Try again in ${outcome.lockoutRemainingSeconds}s.',
+        );
+        _startCooldownTimer();
+      }
+      return 'Too many wrong PIN attempts. Try again in ${outcome.lockoutRemainingSeconds}s.';
+    }
+    if (!outcome.isSuccess) {
+      return 'Current PIN is incorrect (${outcome.remainingAttempts} attempts remaining).';
+    }
+
     final ok = await _auth.removePin(currentPin: currentPin);
     if (!ok) {
       return 'Current PIN is incorrect.';

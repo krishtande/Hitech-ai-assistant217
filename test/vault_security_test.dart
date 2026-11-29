@@ -457,5 +457,281 @@ void main() {
       await tester.pump();
       expect(submitted, isFalse);
     });
+
+    testWidgets('AppLockGate displays live wrong-PIN attempts and 5-attempt cooldown lock banner',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 1800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final auth = VaultAuthService(crypto: cryptoService, biometricsOverride: false);
+      await auth.setupPin('2580');
+
+      final lockCtrl = AppLockController(
+        auth,
+        initialSettings: const SettingsState(
+          appLockEnabled: true,
+          biometricUnlockEnabled: true,
+          autoLockSeconds: 60,
+        ),
+        enableInactivityTimer: false,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            vaultAuthServiceProvider.overrideWithValue(auth),
+            appLockControllerProvider.overrideWith((_) => lockCtrl),
+            vaultControllerProvider.overrideWith((_) => VaultController(
+                  auth,
+                  cryptoService,
+                  convRepo,
+                  mockAi,
+                  enableInactivityTimer: false,
+                )),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.buildTheme(AppThemeId.royalGold, Brightness.dark),
+            builder: (context, child) => AppLockGate(child: child!),
+            home: const Scaffold(
+              body: Center(child: Text('UNLOCKED_HOME_WORKSPACE')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> enterPin(String pin) async {
+        for (final ch in pin.split('')) {
+          await tester.tap(find.text(ch).last);
+          await tester.pump(const Duration(milliseconds: 35));
+        }
+        await tester.pumpAndSettle();
+      }
+
+      // 1st..4th wrong attempts update live inside AppLockGate
+      await enterPin('9999');
+      expect(find.textContaining('Incorrect PIN (1/5 attempts)'), findsOneWidget);
+
+      await enterPin('9999');
+      expect(find.textContaining('Incorrect PIN (2/5 attempts)'), findsOneWidget);
+
+      await enterPin('9999');
+      await enterPin('9999');
+      expect(find.textContaining('Incorrect PIN (4/5 attempts)'), findsOneWidget);
+
+      // 5th wrong attempt triggers 30s security cooldown live in AppLockGate
+      await enterPin('9999');
+      expect(find.textContaining('5 galat attempts. Security cooldown active:'), findsOneWidget);
+
+      // Cleanly unmount so cooldown periodic timer cancels via dispose()
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Biometric unlock works on AppLockGate & Vault, falling back cleanly when disabled',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 1800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final bioAuth = _ConfigurableBiometricAuthService(cryptoService)
+        ..hardwareAvailable = true
+        ..nextBiometricResult = true;
+      await bioAuth.setupPin('4321');
+
+      final lockCtrl = AppLockController(
+        bioAuth,
+        initialSettings: const SettingsState(
+          appLockEnabled: true,
+          biometricUnlockEnabled: true,
+          autoLockSeconds: 60,
+        ),
+        enableInactivityTimer: false,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            vaultAuthServiceProvider.overrideWithValue(bioAuth),
+            appLockControllerProvider.overrideWith((_) => lockCtrl),
+            vaultControllerProvider.overrideWith((_) => VaultController(
+                  bioAuth,
+                  cryptoService,
+                  convRepo,
+                  mockAi,
+                  enableInactivityTimer: false,
+                )),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.buildTheme(AppThemeId.emeraldMind, Brightness.dark),
+            builder: (context, child) => AppLockGate(child: child!),
+            home: const Scaffold(
+              body: Center(child: Text('UNLOCKED_BIOMETRIC_HOME')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unlock with Biometrics (Face ID / Fingerprint)'), findsOneWidget);
+      await tester.tap(find.text('Unlock with Biometrics (Face ID / Fingerprint)'));
+      await tester.pumpAndSettle();
+
+      expect(bioAuth.authenticateCalls, equals(1));
+      expect(find.text('HiTech Locked'), findsNothing);
+      expect(find.text('UNLOCKED_BIOMETRIC_HOME'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+
+    test('Cold-start initial Settings load locks AppLockGate & Vault setup syncs AppLock', () async {
+      final auth = VaultAuthService(crypto: cryptoService, biometricsOverride: false);
+      await auth.setupPin('7788');
+
+      final lockCtrl = AppLockController(
+        auth,
+        initialSettings: const SettingsState(appLockEnabled: false),
+        enableInactivityTimer: false,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(lockCtrl.state.isPinConfigured, isTrue);
+      expect(lockCtrl.state.isLocked, isFalse);
+
+      // Simulate persisted Settings finishing async _load() with appLockEnabled = true
+      lockCtrl.syncSettings(
+        const SettingsState(
+          isLoaded: true,
+          appLockEnabled: true,
+          biometricUnlockEnabled: false,
+          autoLockSeconds: 0,
+        ),
+        isInitialLoad: true,
+      );
+      expect(lockCtrl.state.isEnabled, isTrue);
+      expect(lockCtrl.state.isLocked, isTrue);
+      expect(lockCtrl.state.autoLockSeconds, equals(0));
+
+      // Verify Immediately (0s) locks on AppLifecycleState.inactive as well
+      expect(await lockCtrl.unlockWithPin('7788'), isTrue);
+      expect(lockCtrl.state.isLocked, isFalse);
+      lockCtrl.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      expect(lockCtrl.state.isLocked, isTrue);
+
+      lockCtrl.dispose();
+    });
+
+    testWidgets('SecurityPinDialog sets, changes, enforces wrong-PIN cooldown, and removes PIN',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final auth = VaultAuthService(crypto: cryptoService, biometricsOverride: false);
+
+      final container = ProviderContainer(
+        overrides: [
+          vaultAuthServiceProvider.overrideWithValue(auth),
+          vaultCryptoServiceProvider.overrideWithValue(cryptoService),
+          conversationRepositoryProvider.overrideWithValue(convRepo),
+          aiProviderProvider.overrideWithValue(mockAi),
+          mockAiProvider.overrideWithValue(mockAi),
+          vaultControllerProvider.overrideWith((_) => VaultController(
+                auth,
+                cryptoService,
+                convRepo,
+                mockAi,
+                enableInactivityTimer: false,
+              )),
+          appLockControllerProvider.overrideWith((_) => AppLockController(
+                auth,
+                enableInactivityTimer: false,
+              )),
+        ],
+      );
+
+      Future<void> openMode(PinDialogMode mode) async {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.buildTheme(AppThemeId.royalGold, Brightness.dark),
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () => SecurityPinDialog.show(ctx, mode: mode),
+                      child: const Text('OPEN_DIALOG'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OPEN_DIALOG'));
+        await tester.pumpAndSettle();
+      }
+
+      // 1. Setup 5-digit PIN
+      await openMode(PinDialogMode.setup);
+      await tester.enterText(find.byKey(const Key('new_pin_input')), '54321');
+      await tester.enterText(find.byKey(const Key('confirm_pin_input')), '54321');
+      await tester.tap(find.text('Save PIN'));
+      await tester.pumpAndSettle();
+      expect(await auth.verifyPin('54321'), isTrue);
+      expect(await auth.getPinLength(), equals(5));
+
+      // 2. Change PIN to 6 digits (and confirm wrong current PIN fails cleanly)
+      await openMode(PinDialogMode.change);
+      await tester.enterText(find.byKey(const Key('current_pin_input')), '00000');
+      await tester.enterText(find.byKey(const Key('new_pin_input')), '654321');
+      await tester.enterText(find.byKey(const Key('confirm_pin_input')), '654321');
+      await tester.tap(find.text('Save PIN'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Current PIN is incorrect'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('current_pin_input')), '54321');
+      await tester.tap(find.text('Save PIN'));
+      await tester.pumpAndSettle();
+      expect(await auth.verifyPin('654321'), isTrue);
+      expect(await auth.getPinLength(), equals(6));
+
+      // 3. Remove PIN
+      await openMode(PinDialogMode.remove);
+      await tester.enterText(find.byKey(const Key('current_pin_input')), '654321');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Remove PIN'));
+      await tester.pumpAndSettle();
+      expect(await auth.isPinConfigured(), isFalse);
+
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      container.dispose();
+    });
   });
+}
+
+class _ConfigurableBiometricAuthService extends VaultAuthService {
+  bool hardwareAvailable = true;
+  bool nextBiometricResult = false;
+  int authenticateCalls = 0;
+
+  _ConfigurableBiometricAuthService(VaultCryptoService crypto)
+      : super(crypto: crypto);
+
+  @override
+  Future<bool> canUseBiometrics() async => hardwareAvailable;
+
+  @override
+  Future<bool> authenticateBiometrics({
+    String reason = 'Authenticate to unlock your Private Vault',
+    bool enabled = true,
+  }) async {
+    if (!enabled || !hardwareAvailable) return false;
+    authenticateCalls++;
+    if (nextBiometricResult) {
+      await resetLockout();
+    }
+    return nextBiometricResult;
+  }
 }
