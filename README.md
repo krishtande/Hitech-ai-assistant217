@@ -100,13 +100,14 @@ Open `http://localhost:8080/#/briefing`.
 
 ### 3. (Optional) Start the FastAPI Backend Proxy
 ```bash
-cd backend
-python -m venv venv
-# Windows PowerShell: .\venv\Scripts\Activate.ps1
-# macOS/Linux: source venv/bin/activate
-pip install -r requirements.txt
-copy .env.example .env   # Add your GEMINI_API_KEY / provider keys locally (never commit .env)
-uvicorn main:app --host 0.0.0.0 --port 8000
+# From the repository root:
+python -m venv backend/venv
+# Windows PowerShell: .\backend\venv\Scripts\Activate.ps1
+# macOS/Linux: source backend/venv/bin/activate
+pip install -r backend/requirements.txt
+# Windows: copy backend\.env.example backend\.env   (macOS/Linux: cp backend/.env.example backend/.env)
+# Add your GEMINI_API_KEY / provider keys locally (never commit .env)
+uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
 API docs will be available at `http://localhost:8000/docs`.
 
