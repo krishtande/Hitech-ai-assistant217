@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
@@ -39,72 +38,64 @@ class FloatingStatsCapsule extends StatelessWidget {
     final appTheme = context.appTheme;
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(28.0),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18.0, sigmaY: 18.0),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
-          decoration: BoxDecoration(
-            color: appTheme.surfaceHigh.withValues(alpha: appTheme.isDark ? 0.78 : 0.90),
-            borderRadius: BorderRadius.circular(28.0),
-            border: Border.all(
-              color: appTheme.border,
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: appTheme.isDark ? 0.35 : 0.08),
-                blurRadius: 24.0,
-                offset: const Offset(0, 10),
-              ),
-            ],
+      borderRadius: BorderRadius.circular(appTheme.isDark ? 24.0 : 16.0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12.0),
+        decoration: BoxDecoration(
+          color: appTheme.surfaceHigh.withValues(alpha: appTheme.isDark ? 0.80 : 1.0),
+          borderRadius: BorderRadius.circular(appTheme.isDark ? 24.0 : 16.0),
+          border: Border.all(
+            color: appTheme.border,
+            width: 1.0,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (int i = 0; i < metrics.length; i++) ...[
-                if (i > 0) _verticalDivider(appTheme),
-                _metricItem(metrics[i], appTheme),
-              ],
-              if (onActionTap != null) ...[
-                const SizedBox(width: 14.0),
-                Tooltip(
-                  message: tooltip ?? '',
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: onActionTap,
-                      child: Container(
-                        width: 36.0,
-                        height: 36.0,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: appTheme.brandGradient,
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                            width: 1.0,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: appTheme.primary.withValues(alpha: 0.35),
-                              blurRadius: 8.0,
-                            ),
-                          ],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: appTheme.isDark ? 0.25 : 0.03),
+              blurRadius: appTheme.isDark ? 16.0 : 8.0,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int i = 0; i < metrics.length; i++) ...[
+              if (i > 0) _verticalDivider(appTheme),
+              _metricItem(metrics[i], appTheme),
+            ],
+            if (onActionTap != null) ...[
+              const SizedBox(width: 14.0),
+              Tooltip(
+                message: tooltip ?? '',
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: onActionTap,
+                    child: Container(
+                      width: 34.0,
+                      height: 34.0,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: !appTheme.isDark ? appTheme.primary : null,
+                        gradient: appTheme.isDark ? appTheme.brandGradient : null,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.22),
+                          width: 1.0,
                         ),
-                        child: Icon(
-                          actionIcon,
-                          color: appTheme.primary.computeLuminance() > 0.45
-                              ? const Color(0xFF0A0A0C)
-                              : Colors.white,
-                          size: 20.0,
-                        ),
+                      ),
+                      child: Icon(
+                        actionIcon,
+                        color: appTheme.primary.computeLuminance() > 0.45
+                            ? const Color(0xFF0A0A0C)
+                            : Colors.white,
+                        size: 20.0,
                       ),
                     ),
                   ),
                 ),
-              ],
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );

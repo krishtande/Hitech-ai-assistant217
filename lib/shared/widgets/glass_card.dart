@@ -34,17 +34,15 @@ class GlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final appTheme = context.appTheme;
     final reduced = MotionHelper.isReduced(context);
-    final radius = borderRadius ?? BorderRadius.circular(26.0);
+    final radius = borderRadius ?? BorderRadius.circular(appTheme.isDark ? 24.0 : 18.0);
     final defaultBorderColor = appTheme.isDark
         ? Colors.white.withValues(alpha: 0.08)
         : appTheme.border;
-    final defaultBgColor = reduced
-        ? (appTheme.isDark
+    final defaultBgColor = !appTheme.isDark
+        ? appTheme.surface
+        : (reduced
             ? const Color(0xFF16171E).withValues(alpha: 0.96)
-            : appTheme.surface)
-        : (appTheme.isDark
-            ? const Color(0xFF16171E).withValues(alpha: 0.75)
-            : appTheme.glassFill);
+            : const Color(0xFF16171E).withValues(alpha: 0.75));
 
     final innerSurface = Container(
       padding: padding,
@@ -61,7 +59,7 @@ class GlassCard extends StatelessWidget {
 
     Widget cardBody = ClipRRect(
       borderRadius: radius,
-      child: (reduced || blur <= 0)
+      child: (reduced || blur <= 0 || !appTheme.isDark)
           ? innerSurface
           : BackdropFilter(
               filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
@@ -76,8 +74,8 @@ class GlassCard extends StatelessWidget {
         child: InkWell(
           borderRadius: radius,
           onTap: onTap,
-          splashColor: appTheme.primary.withValues(alpha: 0.14),
-          highlightColor: appTheme.primary.withValues(alpha: 0.07),
+          splashColor: appTheme.primary.withValues(alpha: 0.12),
+          highlightColor: appTheme.primary.withValues(alpha: 0.06),
           child: cardBody,
         ),
       );
@@ -90,9 +88,9 @@ class GlassCard extends StatelessWidget {
         boxShadow: shadows ??
             [
               BoxShadow(
-                color: Colors.black.withValues(alpha: appTheme.isDark ? 0.35 : 0.08),
-                blurRadius: 24.0,
-                offset: const Offset(0, 10),
+                color: Colors.black.withValues(alpha: appTheme.isDark ? 0.30 : 0.04),
+                blurRadius: appTheme.isDark ? 20.0 : 12.0,
+                offset: Offset(0, appTheme.isDark ? 8 : 3),
               ),
             ],
       ),

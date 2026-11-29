@@ -142,26 +142,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned(
-            top: -40,
-            right: size.width * 0.12,
-            child: RepaintBoundary(
-              child: Container(
-                width: 460,
-                height: 460,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      orbPrimary.withValues(alpha: appTheme.isDark ? 0.18 : 0.12),
-                      orbSecondary.withValues(alpha: 0.05),
-                      Colors.transparent,
-                    ],
+          if (appTheme.isDark)
+            Positioned(
+              top: -40,
+              right: size.width * 0.12,
+              child: RepaintBoundary(
+                child: Container(
+                  width: 460,
+                  height: 460,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        orbPrimary.withValues(alpha: 0.18),
+                        orbSecondary.withValues(alpha: 0.05),
+                        Colors.transparent,
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
           SafeArea(
             child: Center(
               child: ConstrainedBox(

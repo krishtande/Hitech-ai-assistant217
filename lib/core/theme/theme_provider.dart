@@ -22,7 +22,7 @@ class ThemeState {
 
   const ThemeState({
     this.themeId = AppThemeId.auroraMidnight,
-    this.mode = ThemeMode.dark,
+    this.mode = ThemeMode.light,
     this.accentIntensity = 1.0,
     this.personaTint = false,
     this.ambientGlow = true,
@@ -69,9 +69,9 @@ class ThemeController extends StateNotifier<ThemeState> {
 
       final themeId = AppThemeId.fromJsonString(savedIdStr);
 
-      var mode = ThemeMode.dark;
-      if (savedModeStr == 'light') {
-        mode = ThemeMode.light;
+      var mode = ThemeMode.light;
+      if (savedModeStr == 'dark') {
+        mode = ThemeMode.dark;
       } else if (savedModeStr == 'system') {
         mode = ThemeMode.system;
       }
@@ -151,7 +151,7 @@ class ThemeController extends StateNotifier<ThemeState> {
     _hasMutated = true;
     state = const ThemeState(
       themeId: AppThemeId.auroraMidnight,
-      mode: ThemeMode.dark,
+      mode: ThemeMode.light,
       accentIntensity: 1.0,
       personaTint: false,
       ambientGlow: true,
@@ -191,7 +191,7 @@ final themeModeProvider =
 /// Backward-compatible ThemeModeNotifier
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   final ThemeController? _controller;
-  ThemeModeNotifier([super.initial = ThemeMode.dark, this._controller]);
+  ThemeModeNotifier([super.initial = ThemeMode.light, this._controller]);
 
   Future<void> setThemeMode(ThemeMode mode) async {
     state = mode;

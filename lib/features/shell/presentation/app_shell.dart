@@ -91,8 +91,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       backgroundColor: appTheme.bg,
       body: Stack(
         children: [
-          // 1. Dynamic Theme Ambient Radial Glow (disabled on Reduce Motion for low-end savings)
-          if (!reduced) ...[
+          // 1. Dynamic Theme Ambient Radial Glow (only in Dark mode with Reduce Motion off)
+          if (!reduced && appTheme.isDark) ...[
             Positioned(
               top: size.height * 0.08,
               left: size.width * 0.32,
@@ -235,7 +235,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  /// Floating Pill Sidebar adapted to active theme without duplicate settings icon
+  /// Responsive Sidebar: crisp labeled navigation on wide desktop (>=1080px),
+  /// compact icon rail on tablet/small desktop (680-1079px).
   Widget _buildFloatingSidebar(
     BuildContext context,
     int selectedIndex,
@@ -244,63 +245,156 @@ class _AppShellState extends ConsumerState<AppShell> {
     List<NavItemInfo> navItems,
   ) {
     final reduced = MotionHelper.isReduced(context, ref);
+    final isExpandedDesktop = MediaQuery.of(context).size.width >= 1080;
+
     return ObsidianGlassCard(
-      width: 76,
-      borderRadius: BorderRadius.circular(28),
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
+      width: isExpandedDesktop ? 212 : 76,
+      borderRadius: BorderRadius.circular(appTheme.isDark ? 28 : 20),
+      padding: EdgeInsets.symmetric(
+        vertical: 18,
+        horizontal: isExpandedDesktop ? 12 : 10,
+      ),
       child: Column(
+        crossAxisAlignment:
+            isExpandedDesktop ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
         children: [
-          // Logo / Brand Icon
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: appTheme.primary.withValues(alpha: 0.12),
-              border: Border.all(
-                color: appTheme.primary.withValues(alpha: 0.35),
-                width: 1,
+          // Brand Header
+          if (isExpandedDesktop)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: appTheme.primary.withValues(alpha: 0.12),
+                      border: Border.all(
+                        color: appTheme.primary.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.auto_awesome_mosaic_rounded,
+                      color: appTheme.primary,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'HiTech',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        color: appTheme.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: appTheme.primary.withValues(alpha: 0.12),
+                border: Border.all(
+                  color: appTheme.primary.withValues(alpha: 0.30),
+                  width: 1,
+                ),
+              ),
+              child: Icon(
+                Icons.auto_awesome_mosaic_rounded,
+                color: appTheme.primary,
+                size: 22,
               ),
             ),
-            child: Icon(
-              Icons.auto_awesome_mosaic_rounded,
-              color: appTheme.primary,
-              size: 22,
-            ),
-          ),
-          const SizedBox(height: 28),
+          SizedBox(height: isExpandedDesktop ? 18 : 26),
 
-          // Navigation Pill Icons (single Settings item included here)
+          // Navigation Items
           Expanded(
             child: ListView.separated(
               itemCount: navItems.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 14),
+              separatorBuilder: (_, __) => SizedBox(height: isExpandedDesktop ? 6 : 12),
               itemBuilder: (context, index) {
                 final item = navItems[index];
                 final isSelected = selectedIndex == index;
+                final tileRadius = BorderRadius.circular(isExpandedDesktop ? 12 : 18);
+
+                if (isExpandedDesktop) {
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: tileRadius,
+                      onTap: () => context.go(item.route),
+                      child: AnimatedContainer(
+                        duration: MotionHelper.duration(reduced, const Duration(milliseconds: 180)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          borderRadius: tileRadius,
+                          color: isSelected
+                              ? appTheme.primary.withValues(alpha: appTheme.isDark ? 0.18 : 0.10)
+                              : Colors.transparent,
+                          border: Border.all(
+                            color: isSelected
+                                ? appTheme.primary.withValues(alpha: appTheme.isDark ? 0.40 : 0.22)
+                                : Colors.transparent,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              item.icon,
+                              size: 19,
+                              color: isSelected ? appTheme.primary : appTheme.mutedText,
+                            ),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 13.5,
+                                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                  color: isSelected ? appTheme.primary : appTheme.text,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
 
                 return Tooltip(
                   message: item.label,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () {
-                      context.go(item.route);
-                    },
+                    borderRadius: tileRadius,
+                    onTap: () => context.go(item.route),
                     child: AnimatedContainer(
                       duration: MotionHelper.duration(reduced, const Duration(milliseconds: 200)),
                       width: 50,
                       height: 50,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: tileRadius,
                         color: isSelected
-                            ? appTheme.primary.withValues(alpha: 0.18)
+                            ? appTheme.primary.withValues(alpha: 0.16)
                             : Colors.transparent,
-                        border: isSelected
-                            ? Border.all(
-                                color: appTheme.primary.withValues(alpha: 0.45),
-                                width: 1,
-                              )
-                            : Border.all(color: Colors.transparent),
+                        border: Border.all(
+                          color: isSelected
+                              ? appTheme.primary.withValues(alpha: 0.40)
+                              : Colors.transparent,
+                          width: 1,
+                        ),
                       ),
                       child: Icon(
                         item.icon,
@@ -314,52 +408,102 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
           ),
 
-          // Notification Bell with Live Unread Badge (opens NotificationsPanel)
-          Tooltip(
-            message: unreadCount > 0
-                ? 'Notifications ($unreadCount unread)'
-                : 'Notifications',
-            child: Stack(
-              children: [
-                IconButton(
-                  onPressed: () => NotificationsPanel.show(context),
-                  icon: Icon(
-                    Icons.notifications_none_rounded,
-                    color: unreadCount > 0 ? appTheme.primary : appTheme.mutedText,
-                    size: 22,
+          // Notification Alerts button
+          if (isExpandedDesktop)
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => NotificationsPanel.show(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: appTheme.surfaceHigh.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: appTheme.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.notifications_none_rounded,
+                        color: unreadCount > 0 ? appTheme.primary : appTheme.mutedText,
+                        size: 19,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Alerts',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: appTheme.text,
+                          ),
+                        ),
+                      ),
+                      if (unreadCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            color: appTheme.primary,
+                          ),
+                          child: Text(
+                            unreadCount > 9 ? '9+' : '$unreadCount',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: appTheme.primary.computeLuminance() > 0.45
+                                  ? Colors.black
+                                  : Colors.white,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                if (unreadCount > 0)
-                  Positioned(
-                    right: 8,
-                    top: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        color: appTheme.primary,
-                        boxShadow: [
-                          BoxShadow(
-                            color: appTheme.primary.withValues(alpha: 0.6),
-                            blurRadius: 6,
+              ),
+            )
+          else
+            Tooltip(
+              message: unreadCount > 0
+                  ? 'Notifications ($unreadCount unread)'
+                  : 'Notifications',
+              child: Stack(
+                children: [
+                  IconButton(
+                    onPressed: () => NotificationsPanel.show(context),
+                    icon: Icon(
+                      Icons.notifications_none_rounded,
+                      color: unreadCount > 0 ? appTheme.primary : appTheme.mutedText,
+                      size: 22,
+                    ),
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      right: 8,
+                      top: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          color: appTheme.primary,
+                        ),
+                        child: Text(
+                          unreadCount > 9 ? '9+' : '$unreadCount',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            color: appTheme.primary.computeLuminance() > 0.45
+                                ? Colors.black
+                                : Colors.white,
                           ),
-                        ],
-                      ),
-                      child: Text(
-                        unreadCount > 9 ? '9+' : '$unreadCount',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          color: appTheme.primary.computeLuminance() > 0.45
-                              ? Colors.black
-                              : Colors.white,
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -950,7 +1094,9 @@ class ObsidianGlassCard extends StatelessWidget {
       height: height,
       padding: padding,
       decoration: BoxDecoration(
-        color: reduced ? appTheme.surface : appTheme.glassFill,
+        color: !appTheme.isDark
+            ? appTheme.surface
+            : (reduced ? appTheme.surface : appTheme.glassFill),
         borderRadius: borderRadius,
         border: Border.all(
           color: appTheme.border,
@@ -958,9 +1104,9 @@ class ObsidianGlassCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: appTheme.isDark ? 0.35 : 0.08),
-            blurRadius: reduced ? 12 : 30,
-            offset: const Offset(0, 10),
+            color: Colors.black.withValues(alpha: appTheme.isDark ? 0.30 : 0.04),
+            blurRadius: !appTheme.isDark || reduced ? 12 : 24,
+            offset: Offset(0, appTheme.isDark ? 8 : 3),
           ),
         ],
       ),
@@ -969,7 +1115,7 @@ class ObsidianGlassCard extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: borderRadius,
-      child: reduced
+      child: (reduced || !appTheme.isDark)
           ? surface
           : BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),

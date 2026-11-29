@@ -126,15 +126,15 @@ void main() {
   });
 
   group('HiTech Theme Management', () {
-    test('ThemeModeNotifier toggles between dark and light', () async {
+    test('ThemeModeNotifier toggles between light and dark', () async {
       final notifier = ThemeModeNotifier();
-      expect(notifier.state, equals(ThemeMode.dark));
-
-      await notifier.setThemeMode(ThemeMode.light);
       expect(notifier.state, equals(ThemeMode.light));
 
       await notifier.setThemeMode(ThemeMode.dark);
       expect(notifier.state, equals(ThemeMode.dark));
+
+      await notifier.setThemeMode(ThemeMode.light);
+      expect(notifier.state, equals(ThemeMode.light));
     });
   });
 }

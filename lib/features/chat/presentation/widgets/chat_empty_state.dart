@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/chat/presentation/widgets/gemini_sparkle.dart';
 
 class GeminiPromptCardItem {
@@ -106,7 +106,6 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final goldColor = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
 
     final filteredCards = _selectedCategory == 'All'
         ? _cards
@@ -158,30 +157,41 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
                 const SizedBox(height: 16.0),
 
                 // 2. Main Greeting Headline
-                ShaderMask(
-                  shaderCallback: (bounds) => LinearGradient(
-                    colors: isDark
-                        ? [
-                            const Color(0xFFE8EAED),
-                            const Color(0xFFBDC1C6),
-                            const Color(0xFFD4AF37),
-                          ]
-                        : [
-                            const Color(0xFF202124),
-                            const Color(0xFF3C4043),
-                            const Color(0xFFB8860B),
-                          ],
-                  ).createShader(bounds),
-                  child: Text(
-                    '${_greeting()}, Executive',
-                    style: GoogleFonts.inter(
-                      fontSize: 34.0,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.8,
-                      color: Colors.white,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
+                Builder(
+                  builder: (context) {
+                    final appTheme = context.appTheme;
+                    if (!isDark) {
+                      return Text(
+                        '${_greeting()}, Executive',
+                        style: GoogleFonts.inter(
+                          fontSize: 32.0,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.7,
+                          color: appTheme.text,
+                        ),
+                        textAlign: TextAlign.center,
+                      );
+                    }
+                    return ShaderMask(
+                      shaderCallback: (bounds) => const LinearGradient(
+                        colors: [
+                          Color(0xFFE8EAED),
+                          Color(0xFFBDC1C6),
+                          Color(0xFFD4AF37),
+                        ],
+                      ).createShader(bounds),
+                      child: Text(
+                        '${_greeting()}, Executive',
+                        style: GoogleFonts.inter(
+                          fontSize: 34.0,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.8,
+                          color: Colors.white,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 8.0),
@@ -191,53 +201,52 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
                   style: GoogleFonts.inter(
                     fontSize: 14.5,
                     height: 1.5,
-                    color: isDark ? const Color(0xFF9AA0A6) : const Color(0xFF5F6368),
+                    color: isDark ? const Color(0xFF9AA0A6) : const Color(0xFF64748B),
                   ),
                   textAlign: TextAlign.center,
                 ),
 
-                const SizedBox(height: 24.0),
+                const SizedBox(height: 22.0),
 
-                // 3. Category Filter Tabs
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: ['All', 'Creative', 'Coding', 'Science', 'Hindi'].map((cat) {
-                      final isSelected = _selectedCategory == cat;
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                        child: ChoiceChip(
-                          label: Text(
-                            cat == 'All' ? '✨ All' : (cat == 'Creative' ? '🎨 Creative' : (cat == 'Coding' ? '💻 Coding' : (cat == 'Science' ? '🔬 Science' : '🇮🇳 Hindi'))),
-                            style: GoogleFonts.inter(
-                              fontSize: 12.5,
-                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                              color: isSelected
-                                  ? (isDark ? Colors.white : Colors.black)
-                                  : (isDark ? Colors.grey[400] : Colors.grey[700]),
-                            ),
-                          ),
-                          selected: isSelected,
-                          selectedColor: isDark
-                              ? const Color(0xFF2D2E3C)
-                              : const Color(0xFFE8EAED),
-                          backgroundColor: isDark
-                              ? const Color(0xFF1B1B24).withValues(alpha: 0.6)
-                              : const Color(0xFFF1F3F4),
-                          side: BorderSide(
-                            color: isSelected
-                                ? goldColor
-                                : (isDark ? const Color(0xFF333344) : const Color(0xFFDADCE0)),
-                            width: isSelected ? 1.2 : 0.8,
-                          ),
-                          onSelected: (val) {
-                            if (val) setState(() => _selectedCategory = cat);
-                          },
+                // 3. Category Filter Tabs (Wrap prevents chip label clipping on any viewport)
+                Wrap(
+                  spacing: 8.0,
+                  runSpacing: 8.0,
+                  alignment: WrapAlignment.center,
+                  children: ['All', 'Creative', 'Coding', 'Science', 'Hindi'].map((cat) {
+                    final isSelected = _selectedCategory == cat;
+                    final appTheme = context.appTheme;
+                    return ChoiceChip(
+                      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                      label: Text(
+                        cat == 'All'
+                            ? '✨ All'
+                            : (cat == 'Creative'
+                                ? '🎨 Creative'
+                                : (cat == 'Coding'
+                                    ? '💻 Coding'
+                                    : (cat == 'Science' ? '🔬 Science' : '🇮🇳 Hindi'))),
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                          color: isSelected ? appTheme.primary : appTheme.mutedText,
                         ),
-                      );
-                    }).toList(),
-                  ),
+                      ),
+                      selected: isSelected,
+                      showCheckmark: false,
+                      selectedColor: appTheme.primary.withValues(alpha: isDark ? 0.18 : 0.10),
+                      backgroundColor: isDark
+                          ? const Color(0xFF1B1B24).withValues(alpha: 0.6)
+                          : appTheme.surface,
+                      side: BorderSide(
+                        color: isSelected ? appTheme.primary : appTheme.border,
+                        width: isSelected ? 1.2 : 1.0,
+                      ),
+                      onSelected: (val) {
+                        if (val) setState(() => _selectedCategory = cat);
+                      },
+                    );
+                  }).toList(),
                 ),
 
                 const SizedBox(height: 24.0),

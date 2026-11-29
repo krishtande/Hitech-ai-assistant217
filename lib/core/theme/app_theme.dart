@@ -58,6 +58,10 @@ class AppTheme {
     }
 
     final isDark = brightness == Brightness.dark;
+    final onPrimaryColor =
+        ThemeData.estimateBrightnessForColor(palette.primary) == Brightness.dark
+            ? Colors.white
+            : const Color(0xFF0F172A);
     final extension = AppThemeExtension.fromPalette(palette);
 
     final baseTextTheme = textThemeOverride ?? GoogleFonts.interTextTheme(
@@ -94,7 +98,7 @@ class AppTheme {
       colorScheme: ColorScheme(
         brightness: brightness,
         primary: palette.primary,
-        onPrimary: isDark ? Colors.white : Colors.black,
+        onPrimary: onPrimaryColor,
         secondary: palette.secondary,
         onSecondary: Colors.white,
         error: palette.error,
@@ -129,12 +133,12 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          backgroundColor: palette.primary,
+          foregroundColor: onPrimaryColor,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
@@ -161,5 +165,5 @@ class AppTheme {
   }
 
   static ThemeData get darkTheme => buildTheme(AppThemeId.auroraMidnight, Brightness.dark);
-  static ThemeData get lightTheme => darkTheme;
+  static ThemeData get lightTheme => buildTheme(AppThemeId.auroraMidnight, Brightness.light);
 }

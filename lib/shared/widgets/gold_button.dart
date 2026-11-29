@@ -77,22 +77,29 @@ class _GoldButtonState extends State<GoldButton> {
             ),
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
             decoration: BoxDecoration(
-              gradient: isEnabled
-                  ? appTheme.brandGradient
-                  : LinearGradient(
-                      colors: [
-                        appTheme.primary.withValues(alpha: 0.35),
-                        appTheme.secondary.withValues(alpha: 0.25),
-                      ],
-                    ),
-              borderRadius: AppRadius.pillBorderRadius,
+              color: !appTheme.isDark && isEnabled ? appTheme.primary : null,
+              gradient: appTheme.isDark || !isEnabled
+                  ? (isEnabled
+                      ? appTheme.brandGradient
+                      : LinearGradient(
+                          colors: [
+                            appTheme.primary.withValues(alpha: 0.35),
+                            appTheme.secondary.withValues(alpha: 0.25),
+                          ],
+                        ))
+                  : null,
+              borderRadius: BorderRadius.circular(12.0),
               boxShadow: isEnabled
                   ? [
                       BoxShadow(
-                        color: appTheme.glowColor.withValues(alpha: _isHovered ? 0.40 : 0.22),
-                        blurRadius: _isHovered ? 20.0 : 12.0,
-                        spreadRadius: _isHovered ? 1.0 : 0.0,
-                        offset: const Offset(0, 4),
+                        color: (appTheme.isDark ? appTheme.glowColor : appTheme.primary)
+                            .withValues(
+                          alpha: appTheme.isDark
+                              ? (_isHovered ? 0.32 : 0.18)
+                              : (_isHovered ? 0.20 : 0.10),
+                        ),
+                        blurRadius: appTheme.isDark ? (_isHovered ? 18.0 : 10.0) : 8.0,
+                        offset: const Offset(0, 2),
                       ),
                     ]
                   : null,

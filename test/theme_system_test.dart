@@ -157,7 +157,7 @@ void main() {
       await controller.initialized;
 
       expect(controller.state.themeId, AppThemeId.auroraMidnight);
-      expect(controller.state.mode, ThemeMode.dark);
+      expect(controller.state.mode, ThemeMode.light);
       expect(controller.state.accentIntensity, 1.0);
       expect(controller.state.ambientGlow, isTrue);
       expect(controller.state.personaTint, isFalse);
@@ -206,7 +206,7 @@ void main() {
       await controller.resetToDefaults();
 
       expect(controller.state.themeId, AppThemeId.auroraMidnight);
-      expect(controller.state.mode, ThemeMode.dark);
+      expect(controller.state.mode, ThemeMode.light);
       expect(controller.state.accentIntensity, 1.0);
       expect(controller.state.personaTint, isFalse);
       expect(controller.state.ambientGlow, isTrue);

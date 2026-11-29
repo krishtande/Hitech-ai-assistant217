@@ -75,10 +75,12 @@ class _GhostButtonState extends State<GhostButton> {
             ),
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
             decoration: BoxDecoration(
-              color: _isHovered ? hoverBg : Colors.transparent,
-              borderRadius: AppRadius.pillBorderRadius,
+              color: _isHovered
+                  ? hoverBg
+                  : (appTheme.isDark ? Colors.transparent : appTheme.surface),
+              borderRadius: BorderRadius.circular(12.0),
               border: Border.all(
-                color: _isHovered ? appTheme.primary.withValues(alpha: 0.8) : borderColor,
+                color: _isHovered ? appTheme.primary.withValues(alpha: 0.7) : borderColor,
                 width: 1.0,
               ),
             ),

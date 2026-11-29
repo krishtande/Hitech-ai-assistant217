@@ -731,199 +731,185 @@ class BriefingScreen extends ConsumerWidget {
         : Colors.white;
     final orbPrimary = appTheme.orbColors.isNotEmpty ? appTheme.orbColors.first : appTheme.primary;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28.0),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20.0, sigmaY: 20.0),
-        child: Container(
-          decoration: BoxDecoration(
-            color: appTheme.glassFill,
-            borderRadius: BorderRadius.circular(28.0),
-            border: Border.all(color: appTheme.border, width: 1.0),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: appTheme.isDark ? 0.40 : 0.08),
-                blurRadius: 30.0,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: Stack(
-            children: [
-              Positioned(
-                top: -30.0,
-                right: 40.0,
-                child: Container(
-                  width: 280.0,
-                  height: 280.0,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        orbPrimary.withValues(alpha: 0.24),
-                        appTheme.secondary.withValues(alpha: 0.08),
-                        Colors.transparent,
-                      ],
-                      stops: const [0.0, 0.45, 1.0],
-                    ),
+    return GlassCard(
+      borderRadius: BorderRadius.circular(appTheme.isDark ? 24.0 : 18.0),
+      padding: EdgeInsets.all(compact ? 20.0 : 26.0),
+      child: Stack(
+        children: [
+          if (appTheme.isDark)
+            Positioned(
+              top: -30.0,
+              right: 40.0,
+              child: Container(
+                width: 240.0,
+                height: 240.0,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      orbPrimary.withValues(alpha: 0.18),
+                      appTheme.secondary.withValues(alpha: 0.06),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
                   ),
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.all(compact ? 22.0 : 32.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 5.0),
-                      decoration: BoxDecoration(
-                        color: appTheme.surfaceHigh.withValues(alpha: 0.75),
-                        borderRadius: BorderRadius.circular(20.0),
-                        border: Border.all(color: appTheme.border, width: 1.0),
-                      ),
-                      child: Text(
-                        'SOVEREIGN INTELLIGENCE • ${digest.dateString}',
-                        style: GoogleFonts.inter(
-                          fontSize: 11.0,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.8,
-                          color: appTheme.primary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20.0),
+            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
+                decoration: BoxDecoration(
+                  color: appTheme.surfaceHigh,
+                  borderRadius: BorderRadius.circular(8.0),
+                  border: Border.all(color: appTheme.border, width: 1.0),
+                ),
+                child: Text(
+                  'SOVEREIGN INTELLIGENCE • ${digest.dateString}',
+                  style: GoogleFonts.inter(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.6,
+                    color: appTheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14.0),
 
-                    Text(
-                      'Command Your\nIntelligence',
-                      style: GoogleFonts.inter(
-                        fontSize: compact ? 28.0 : 38.0,
-                        fontWeight: FontWeight.w800,
-                        height: 1.15,
-                        letterSpacing: -1.0,
-                        color: appTheme.text,
-                      ),
-                    ),
-                    const SizedBox(height: 12.0),
+              Text(
+                'Command Your Intelligence',
+                style: GoogleFonts.inter(
+                  fontSize: compact ? 24.0 : 30.0,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                  letterSpacing: -0.7,
+                  color: appTheme.text,
+                ),
+              ),
+              const SizedBox(height: 8.0),
 
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460.0),
-                      child: Text(
-                        'Real-time autonomous intelligence synthesizing macro markets, private biometric vault, and executive agenda.',
-                        style: GoogleFonts.inter(
-                          fontSize: 14.0,
-                          height: 1.5,
-                          color: appTheme.mutedText,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22.0),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 540.0),
+                child: Text(
+                  'Real-time autonomous intelligence synthesizing macro markets, private biometric vault, and executive agenda.',
+                  style: GoogleFonts.inter(
+                    fontSize: 13.5,
+                    height: 1.45,
+                    color: appTheme.mutedText,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18.0),
 
-                    Wrap(
-                      spacing: 12.0,
-                      runSpacing: 10.0,
-                      children: [
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: () => _consultAssistant(context, ref, state),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 13.0),
-                              decoration: BoxDecoration(
-                                gradient: appTheme.brandGradient,
-                                borderRadius: BorderRadius.circular(999.0),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: appTheme.primary.withValues(alpha: 0.30),
-                                    blurRadius: 16.0,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
+              Wrap(
+                spacing: 12.0,
+                runSpacing: 10.0,
+                children: [
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () => _consultAssistant(context, ref, state),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 12.0),
+                        decoration: BoxDecoration(
+                          color: !appTheme.isDark ? appTheme.primary : null,
+                          gradient: appTheme.isDark ? appTheme.brandGradient : null,
+                          borderRadius: BorderRadius.circular(12.0),
+                          boxShadow: [
+                            BoxShadow(
+                              color: appTheme.primary.withValues(
+                                alpha: appTheme.isDark ? 0.24 : 0.14,
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.auto_awesome_rounded, size: 16.0, color: ctaFg),
-                                  const SizedBox(width: 8.0),
-                                  Text(
-                                    'Consult Assistant',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 14.0,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.2,
-                                      color: ctaFg,
-                                    ),
-                                  ),
-                                ],
+                              blurRadius: 10.0,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.auto_awesome_rounded, size: 16.0, color: ctaFg),
+                            const SizedBox(width: 8.0),
+                            Text(
+                              'Consult Assistant',
+                              style: GoogleFonts.inter(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.1,
+                                color: ctaFg,
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () => PendingTasksSheet.show(context),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: appTheme.text,
-                            side: BorderSide(color: appTheme.border),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999.0),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 13.0),
-                          ),
-                          icon: Icon(Icons.checklist_rounded, size: 17.0, color: appTheme.primary),
-                          label: Text(
-                            'Tasks (${state.pendingTasksCount})',
-                            style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 13.0),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 28.0),
-
-                    // Interactive Floating Stats Capsule Bar
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: FloatingStatsCapsule(
-                        metrics: [
-                          CapsuleMetric(
-                            value: '99.8%',
-                            label: 'System Pulse',
-                            dotColor: appTheme.secondary,
-                          ),
-                          CapsuleMetric(
-                            value: '${digest.signals.length} Live',
-                            label: 'Signals',
-                            dotColor: appTheme.primary,
-                            onTap: () => NotificationsPanel.show(context),
-                            tooltip: 'Open Intelligence Alerts',
-                          ),
-                          CapsuleMetric(
-                            value: vaultUnlocked ? 'Unlocked' : 'Secured',
-                            label: 'Vault Status',
-                            dotColor: appTheme.success,
-                            onTap: () => context.go('/vault'),
-                            tooltip: 'Open Private Vault',
-                          ),
-                          CapsuleMetric(
-                            value: '${state.pendingTasksCount}',
-                            label: AppLocalizations.of(
-                              context,
-                              settingCode: ref.watch(
-                                  settingsControllerProvider.select((s) => s.language)),
-                            ).tr('briefing_pending_tasks'),
-                            dotColor: appTheme.warning,
-                            onTap: () => PendingTasksSheet.show(context),
-                            tooltip: 'Manage Pending Tasks',
-                          ),
-                        ],
-                        tooltip: 'Consult Assistant with Briefing Context',
-                        onActionTap: () => _consultAssistant(context, ref, state),
                       ),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => PendingTasksSheet.show(context),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: appTheme.text,
+                      backgroundColor: appTheme.isDark ? Colors.transparent : appTheme.surface,
+                      side: BorderSide(color: appTheme.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.0),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+                    ),
+                    icon: Icon(Icons.checklist_rounded, size: 17.0, color: appTheme.primary),
+                    label: Text(
+                      'Tasks (${state.pendingTasksCount})',
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13.0),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20.0),
+
+              // Interactive Floating Stats Capsule Bar
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: FloatingStatsCapsule(
+                  metrics: [
+                    CapsuleMetric(
+                      value: '99.8%',
+                      label: 'System Pulse',
+                      dotColor: appTheme.secondary,
+                    ),
+                    CapsuleMetric(
+                      value: '${digest.signals.length} Live',
+                      label: 'Signals',
+                      dotColor: appTheme.primary,
+                      onTap: () => NotificationsPanel.show(context),
+                      tooltip: 'Open Intelligence Alerts',
+                    ),
+                    CapsuleMetric(
+                      value: vaultUnlocked ? 'Unlocked' : 'Secured',
+                      label: 'Vault Status',
+                      dotColor: appTheme.success,
+                      onTap: () => context.go('/vault'),
+                      tooltip: 'Open Private Vault',
+                    ),
+                    CapsuleMetric(
+                      value: '${state.pendingTasksCount}',
+                      label: AppLocalizations.of(
+                        context,
+                        settingCode: ref.watch(
+                            settingsControllerProvider.select((s) => s.language)),
+                      ).tr('briefing_pending_tasks'),
+                      dotColor: appTheme.warning,
+                      onTap: () => PendingTasksSheet.show(context),
+                      tooltip: 'Manage Pending Tasks',
                     ),
                   ],
+                  tooltip: 'Consult Assistant with Briefing Context',
+                  onActionTap: () => _consultAssistant(context, ref, state),
                 ),
               ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
