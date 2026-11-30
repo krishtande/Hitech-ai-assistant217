@@ -33,7 +33,7 @@ class LocalNotificationService {
       const darwinInit = DarwinInitializationSettings();
       const linuxInit = LinuxInitializationSettings(defaultActionName: 'Open Reminder');
       const windowsInit = WindowsInitializationSettings(
-        appName: 'HiTech AI',
+        appName: 'HiTech',
         appUserModelId: 'com.hitech.assistant',
         guid: 'd49b0314-ee7a-4626-bf79-97cdb8a991bb',
       );

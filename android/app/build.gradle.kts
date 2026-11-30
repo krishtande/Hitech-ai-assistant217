@@ -1,5 +1,6 @@
-import java.util.Properties
+import java.io.File
 import java.io.FileInputStream
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -10,8 +11,30 @@ plugins {
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    FileInputStream(keystorePropertiesFile).use { stream ->
+        keystoreProperties.load(stream)
+    }
 }
+
+fun resolveKeystoreFile(rawPath: String): File {
+    val appRelative = file(rawPath)
+    if (appRelative.exists()) return appRelative
+    val rootRelative = rootProject.file(rawPath)
+    if (rootRelative.exists()) return rootRelative
+    return appRelative
+}
+
+val keyAliasProp = keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
+val keyPasswordProp = keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
+val storeFileProp = keystoreProperties.getProperty("storeFile")?.trim().orEmpty()
+val storePasswordProp = keystoreProperties.getProperty("storePassword")?.trim().orEmpty()
+val resolvedStoreFile = if (storeFileProp.isNotEmpty()) resolveKeystoreFile(storeFileProp) else null
+val hasReleaseSigning = keystorePropertiesFile.exists() &&
+    keyAliasProp.isNotEmpty() &&
+    keyPasswordProp.isNotEmpty() &&
+    storePasswordProp.isNotEmpty() &&
+    resolvedStoreFile != null &&
+    resolvedStoreFile.exists()
 
 android {
     namespace = "com.hitech.hitech"
@@ -25,11 +48,11 @@ android {
 
     signingConfigs {
         create("release") {
-            if (keystorePropertiesFile.exists()) {
-                keyAlias = keystoreProperties["keyAlias"] as String
-                keyPassword = keystoreProperties["keyPassword"] as String
-                storeFile = file(keystoreProperties["storeFile"] as String)
-                storePassword = keystoreProperties["storePassword"] as String
+            if (hasReleaseSigning) {
+                keyAlias = keyAliasProp
+                keyPassword = keyPasswordProp
+                storeFile = resolvedStoreFile
+                storePassword = storePasswordProp
             }
         }
     }
@@ -50,7 +73,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (keystorePropertiesFile.exists()) {
+            signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

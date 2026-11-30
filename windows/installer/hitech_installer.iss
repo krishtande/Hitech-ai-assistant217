@@ -1,7 +1,7 @@
 ; Inno Setup Script for HiTech AI Assistant
 ; Generates single-file standalone installer for Windows 10/11 (x64)
 
-#define MyAppName "HiTech AI Assistant"
+#define MyAppName "HiTech"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "HiTech Intelligence Systems Inc."
 #define MyAppURL "https://hitech-intelligence.internal"

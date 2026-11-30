@@ -95,7 +95,7 @@ BEGIN
             VALUE "InternalName", "hitech" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 HiTech Intelligence Systems Inc. All rights reserved." "\0"
             VALUE "OriginalFilename", "hitech.exe" "\0"
-            VALUE "ProductName", "HiTech AI Assistant" "\0"
+            VALUE "ProductName", "HiTech" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
