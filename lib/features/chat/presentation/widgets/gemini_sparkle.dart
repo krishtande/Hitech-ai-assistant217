@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Iconic 4-pointed sparkle icon reminiscent of Google Gemini,
 /// rendered with an iridescent multi-color gradient and subtle pulse.

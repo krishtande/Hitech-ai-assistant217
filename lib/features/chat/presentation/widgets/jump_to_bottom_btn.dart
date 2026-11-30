@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 
 /// Animated "jump to latest" FAB shown when user has scrolled up

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 
 /// Three staggered pulsing dots shown while the AI is "thinking", matching active theme primary

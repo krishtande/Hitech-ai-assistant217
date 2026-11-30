@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hitech/core/theme/app_palette.dart';
 import 'package:hitech/core/theme/app_theme_id.dart';
 

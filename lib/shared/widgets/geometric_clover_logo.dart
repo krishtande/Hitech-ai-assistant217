@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Geometric 4-petal clover/aperture emblem seen in executive luxury analytics.
 class GeometricCloverLogo extends StatelessWidget {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Represents a redaction area drawn over a screen capture to conceal sensitive data.
 /// Uses normalized coordinates (0.0 to 1.0) so it scales perfectly across preview and render resolutions.

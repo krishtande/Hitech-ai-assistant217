@@ -2,9 +2,7 @@ name: HiTech Quality Assurance & Continuous Integration
 
 on:
   push:
-    branches: [ main, master ]
   pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 concurrency:
@@ -18,20 +16,14 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+        uses: actions/checkout@v6
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
-          cache-key: 'flutter-:os:-:channel:-:version:-:arch:'
+          pub-cache: true
 
       - name: Verify Flutter Installation
         run: flutter --version
@@ -42,13 +34,5 @@ jobs:
       - name: Static Code Analysis (Zero Warnings)
         run: flutter analyze --fatal-infos --fatal-warnings
 
-      - name: Run Test Suite with Code Coverage
-        run: flutter test --coverage
-
-      - name: Upload Coverage Report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: code-coverage-report
-          path: coverage/lcov.info
-          retention-days: 14
+      - name: Run Test Suite
+        run: flutter test

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Preset filter types for the creative image editor.
 enum StudioImageFilter {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Legacy AppColors alias class for backwards compatibility during migration.
 /// All primary UI colors should now be retrieved dynamically via `Theme.of(context)`

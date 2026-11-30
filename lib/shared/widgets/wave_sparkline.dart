@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Sleek animated or static sparkline wave used in cards and table rows.
 class WaveSparkline extends StatelessWidget {

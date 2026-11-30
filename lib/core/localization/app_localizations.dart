@@ -1,5 +1,4 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hitech/core/localization/language_service.dart';
 
 /// Application localization strings across English, Hindi (Devanagari), and Hinglish.
@@ -14,11 +13,7 @@ class AppLocalizations {
     Locale('hi'),
   ];
 
-  static const localizationsDelegates = <LocalizationsDelegate<dynamic>>[
-    GlobalMaterialLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-  ];
+  static const localizationsDelegates = GlobalMaterialLocalizations.delegates;
 
   static AppLocalizations of(BuildContext context, {String settingCode = 'auto'}) {
     final locale = Localizations.maybeLocaleOf(context) ?? const Locale('en');

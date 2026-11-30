@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hitech/core/desktop/desktop_service.dart';
 import 'package:hitech/core/localization/app_localizations.dart';
@@ -85,8 +85,12 @@ class HiTechApp extends ConsumerWidget {
       themeAnimationDuration: const Duration(milliseconds: 350),
       themeAnimationCurve: Curves.easeInOutCubic,
       routerConfig: appRouter,
-      builder: (context, child) => AppLockGate(
-        child: child ?? const SizedBox.shrink(),
+      builder: (context, child) =>
+          // ignore: deprecated_member_use
+          MaterialUiCompatibilityBridge(
+        child: AppLockGate(
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

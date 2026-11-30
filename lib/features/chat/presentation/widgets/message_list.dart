@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
 import 'package:hitech/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:hitech/features/chat/state/chat_state.dart';
