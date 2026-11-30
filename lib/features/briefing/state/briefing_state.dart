@@ -17,6 +17,10 @@ class BriefingState {
   final List<ExecutiveTask> tasks;
   final List<BriefingWidgetConfig> widgetConfigs;
   final String? errorMessage;
+  final bool isSignalsLoading;
+  final bool signalsUsingDemoData;
+  final bool signalsFromOfflineCache;
+  final String? signalsErrorMessage;
 
   const BriefingState({
     this.status = BriefingStatus.loading,
@@ -32,6 +36,10 @@ class BriefingState {
     this.tasks = const [],
     this.widgetConfigs = const [],
     this.errorMessage,
+    this.isSignalsLoading = false,
+    this.signalsUsingDemoData = false,
+    this.signalsFromOfflineCache = false,
+    this.signalsErrorMessage,
   });
 
   int get pendingTasksCount => tasks.where((t) => !t.isCompleted).length;
@@ -76,6 +84,11 @@ class BriefingState {
     List<ExecutiveTask>? tasks,
     List<BriefingWidgetConfig>? widgetConfigs,
     String? errorMessage,
+    bool? isSignalsLoading,
+    bool? signalsUsingDemoData,
+    bool? signalsFromOfflineCache,
+    String? signalsErrorMessage,
+    bool clearSignalsError = false,
   }) {
     return BriefingState(
       status: status ?? this.status,
@@ -91,6 +104,13 @@ class BriefingState {
       tasks: tasks ?? this.tasks,
       widgetConfigs: widgetConfigs ?? this.widgetConfigs,
       errorMessage: errorMessage ?? this.errorMessage,
+      isSignalsLoading: isSignalsLoading ?? this.isSignalsLoading,
+      signalsUsingDemoData: signalsUsingDemoData ?? this.signalsUsingDemoData,
+      signalsFromOfflineCache:
+          signalsFromOfflineCache ?? this.signalsFromOfflineCache,
+      signalsErrorMessage: clearSignalsError
+          ? null
+          : (signalsErrorMessage ?? this.signalsErrorMessage),
     );
   }
 }

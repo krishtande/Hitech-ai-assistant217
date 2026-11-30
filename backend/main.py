@@ -27,6 +27,8 @@ from backend.models import (
     HealthResponse,
     KeyStatusResponse,
     SetApiKeyRequest,
+    SignalItemSchema,
+    SignalsResponse,
     TitleRequest,
     TitleResponse,
     ImageGenerateRequest,
@@ -60,6 +62,7 @@ from backend.services.limiter import (
 from backend.services.economic_calendar import fetch_economic_calendar
 from backend.services.market import fetch_live_market_quotes
 from backend.services.security import install_log_redaction, redact_secrets
+from backend.services.signals import SignalsFetchError, fetch_signals
 from backend.services.transcribe import transcribe_audio_bytes
 from backend.services.magic_prompt import expand_magic_prompt
 from backend.services.intent_router import classify_intent
@@ -362,6 +365,38 @@ async def get_economic_calendar(request: Request, refresh: bool = False):
     """Returns high-impact economic calendar events."""
     events = await fetch_economic_calendar(force_refresh=refresh)
     return {"status": "ok", "timestamp": time.time(), "events": events}
+
+
+@app.get("/signals", response_model=SignalsResponse)
+@limiter.limit(ai_rate_limit)
+async def get_executive_signals(
+    request: Request,
+    refresh: bool = False,
+    category: Optional[str] = Query(default=None, max_length=64),
+    impact: Optional[str] = Query(default=None, max_length=16),
+):
+    """Returns deduplicated, categorized, impact-scored executive signals from RSS feeds."""
+    try:
+        payload = await fetch_signals(
+            force_refresh=refresh,
+            category=category,
+            impact=impact,
+        )
+        return SignalsResponse(
+            status=payload["status"],
+            timestamp=payload["timestamp"],
+            cached=payload["cached"],
+            cache_ttl_seconds=payload["cache_ttl_seconds"],
+            feeds_total=payload["feeds_total"],
+            feeds_succeeded=payload["feeds_succeeded"],
+            failed_feeds=payload["failed_feeds"],
+            signals=[SignalItemSchema(**item) for item in payload["signals"]],
+        )
+    except SignalsFetchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=redact_secrets(str(exc)),
+        )
 
 
 @app.post("/v1/auth/register", response_model=AuthRegisterResponse)

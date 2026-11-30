@@ -46,6 +46,7 @@ class BriefingController extends StateNotifier<BriefingState> {
   bool _hasMutatedPins = false;
   bool _hasMutatedWidgets = false;
   bool _hasLiveDigest = false;
+  bool _hasLiveSignals = false;
 
   static List<ExecutiveTask> _defaultTasks() {
     final now = DateTime.now();
@@ -113,10 +114,33 @@ class BriefingController extends StateNotifier<BriefingState> {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // 0. Restore cached last BriefingDigest immediately for offline resilience
-      if (!_hasLiveDigest) {
-        final cachedDigest = await BriefingLocalCache.loadDigest();
-        if (cachedDigest != null && !_hasLiveDigest && mounted) {
+      // 0. Restore cached last BriefingDigest & Signals immediately for offline resilience
+      final cachedDigest = await BriefingLocalCache.loadDigest();
+      final cachedSignals = await BriefingLocalCache.loadSignals();
+      if (!_hasLiveDigest && mounted) {
+        final effectiveDigest = cachedDigest ?? state.digest;
+        if (effectiveDigest != null &&
+            cachedSignals != null &&
+            cachedSignals.isNotEmpty &&
+            !_hasLiveSignals) {
+          final merged = BriefingDigest(
+            greeting: effectiveDigest.greeting,
+            dateString: effectiveDigest.dateString,
+            executiveSummary: effectiveDigest.executiveSummary,
+            keyTakeaways: effectiveDigest.keyTakeaways,
+            markets: effectiveDigest.markets,
+            agenda: effectiveDigest.agenda,
+            signals: cachedSignals,
+            recommendedActions: effectiveDigest.recommendedActions,
+            economicEvents: effectiveDigest.economicEvents,
+          );
+          state = state.copyWith(
+            status: BriefingStatus.ready,
+            digest: merged,
+            signalsFromOfflineCache: true,
+            signalsUsingDemoData: false,
+          );
+        } else if (cachedDigest != null) {
           state = state.copyWith(
             status: BriefingStatus.ready,
             digest: cachedDigest,
@@ -210,9 +234,11 @@ class BriefingController extends StateNotifier<BriefingState> {
       state = state.copyWith(
         status: BriefingStatus.ready,
         digest: digest,
+        signalsUsingDemoData: true,
+        signalsFromOfflineCache: false,
       );
       BriefingLocalCache.saveDigest(digest);
-      // Seamlessly fetch real-time live market quotes immediately
+      // Seamlessly fetch real-time live market quotes and signals immediately
       refreshBriefing();
       _startPeriodicRefresh();
     } catch (e) {
@@ -246,14 +272,82 @@ class BriefingController extends StateNotifier<BriefingState> {
     }
   }
 
+  String _resolveCategorySelection(
+    String currentCategory,
+    List<IntelligenceSignal> signals,
+  ) {
+    if (currentCategory == 'All') return 'All';
+    return signals.any((s) => s.category == currentCategory)
+        ? currentCategory
+        : 'All';
+  }
+
+  BriefingDigest _withSignals(
+    BriefingDigest base,
+    List<IntelligenceSignal> signals,
+  ) {
+    return BriefingDigest(
+      greeting: base.greeting,
+      dateString: base.dateString,
+      executiveSummary: base.executiveSummary,
+      keyTakeaways: base.keyTakeaways,
+      markets: base.markets,
+      agenda: base.agenda,
+      signals: signals,
+      recommendedActions: base.recommendedActions,
+      economicEvents: base.economicEvents,
+    );
+  }
+
+  Future<void> refreshSignals({bool userInitiated = true}) async {
+    state = state.copyWith(
+      isSignalsLoading: true,
+      clearSignalsError: true,
+    );
+    final result = await _repo.resolveSignals(
+      forceRefresh: userInitiated,
+      isOffline: _isOfflineNow,
+    );
+    if (!mounted) return;
+    _hasLiveSignals = !result.isDemoData && !result.isFromOfflineCache;
+    final currentDigest = state.digest ?? _repo.getExecutiveBriefing();
+    final updatedDigest = _withSignals(currentDigest, result.signals);
+    await BriefingLocalCache.saveDigest(updatedDigest);
+    if (!mounted) return;
+    state = state.copyWith(
+      digest: updatedDigest,
+      selectedCategory: _resolveCategorySelection(
+        state.selectedCategory,
+        result.signals,
+      ),
+      isSignalsLoading: false,
+      signalsUsingDemoData: result.isDemoData,
+      signalsFromOfflineCache: result.isFromOfflineCache,
+      signalsErrorMessage: result.errorMessage,
+      clearSignalsError: result.errorMessage == null,
+    );
+  }
+
   Future<void> refreshBriefing({bool userInitiated = false}) async {
     if (_isOfflineNow) {
-      final cached = await BriefingLocalCache.loadDigest();
+      final cachedDigest = await BriefingLocalCache.loadDigest();
+      final cachedSignals = await BriefingLocalCache.loadSignals();
       if (!mounted) return;
+      final base = cachedDigest ?? state.digest ?? _repo.getExecutiveBriefing();
+      final hasCachedLive = cachedSignals != null && cachedSignals.isNotEmpty;
+      final merged = hasCachedLive ? _withSignals(base, cachedSignals) : base;
       state = state.copyWith(
         status: BriefingStatus.ready,
         isManualRefreshing: false,
-        digest: cached ?? state.digest ?? _repo.getExecutiveBriefing(),
+        isSignalsLoading: false,
+        digest: merged,
+        selectedCategory: _resolveCategorySelection(
+          state.selectedCategory,
+          merged.signals,
+        ),
+        signalsFromOfflineCache: hasCachedLive,
+        signalsUsingDemoData: !hasCachedLive,
+        clearSignalsError: true,
       );
       return;
     }
@@ -261,29 +355,58 @@ class BriefingController extends StateNotifier<BriefingState> {
     state = state.copyWith(
       status: BriefingStatus.refreshing,
       isManualRefreshing: userInitiated,
+      isSignalsLoading: true,
+      clearSignalsError: true,
     );
     try {
       if (userInitiated) {
         await Future<void>.delayed(const Duration(milliseconds: 350));
       }
-      final digest = await _repo.fetchLiveBriefing(forceRefresh: true);
+      final results = await Future.wait([
+        _repo.fetchLiveBriefing(forceRefresh: true),
+        _repo.resolveSignals(forceRefresh: true, isOffline: false),
+      ]);
       if (!mounted) return;
+
+      final liveBriefing = results[0] as BriefingDigest;
+      final signalsResult = results[1] as SignalsFetchResult;
+      final digest = _withSignals(liveBriefing, signalsResult.signals);
+
       _hasLiveDigest = true;
+      _hasLiveSignals =
+          !signalsResult.isDemoData && !signalsResult.isFromOfflineCache;
       await BriefingLocalCache.saveDigest(digest);
       if (!mounted) return;
       state = state.copyWith(
         status: BriefingStatus.ready,
         isManualRefreshing: false,
+        isSignalsLoading: false,
         digest: digest,
+        selectedCategory: _resolveCategorySelection(
+          state.selectedCategory,
+          digest.signals,
+        ),
+        signalsUsingDemoData: signalsResult.isDemoData,
+        signalsFromOfflineCache: signalsResult.isFromOfflineCache,
+        signalsErrorMessage: signalsResult.errorMessage,
+        clearSignalsError: signalsResult.errorMessage == null,
       );
     } catch (e) {
       if (!mounted) return;
       final cached = state.digest ?? await BriefingLocalCache.loadDigest();
+      final cachedSignals = await BriefingLocalCache.loadSignals();
       if (!mounted) return;
+      final base = cached ?? _repo.getExecutiveBriefing();
+      final hasCachedLive = cachedSignals != null && cachedSignals.isNotEmpty;
+      final merged = hasCachedLive ? _withSignals(base, cachedSignals) : base;
       state = state.copyWith(
         status: cached != null ? BriefingStatus.ready : BriefingStatus.error,
         isManualRefreshing: false,
-        digest: cached,
+        isSignalsLoading: false,
+        digest: merged,
+        signalsUsingDemoData: !hasCachedLive,
+        signalsFromOfflineCache: hasCachedLive,
+        signalsErrorMessage: 'Unable to refresh signals feed.',
         errorMessage: cached != null ? null : 'Unable to refresh briefing: $e',
       );
     }

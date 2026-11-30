@@ -1,19 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
+import 'package:hitech/core/utils/external_link_opener.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/features/briefing/presentation/widgets/signal_detail_sheet.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
+import 'package:hitech/shared/widgets/skeleton_shimmer.dart';
 import 'package:hitech/shared/widgets/wave_sparkline.dart';
 
 /// Interactive Priority Signals Feed with Search, High/Medium/Low Impact Filter,
-/// Persistent Pinning, and Bottom-Sheet Detail Viewer.
+/// Persistent Pinning, Pull/Retry state, Skeleton Loader, and Bottom-Sheet Detail Viewer.
 class PrioritySignalsBentoCard extends StatefulWidget {
   final List<IntelligenceSignal> signals;
   final Set<String> pinnedIds;
   final String selectedImpact; // 'All' | 'High' | 'Medium' | 'Low'
   final String searchQuery;
   final bool showPinnedOnly;
+  final bool isLoading;
+  final bool isDemoData;
+  final bool isFromOfflineCache;
+  final String? errorMessage;
+  final VoidCallback? onRetry;
   final ValueChanged<String> onSelectImpact;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onToggleShowPinned;
@@ -27,6 +34,11 @@ class PrioritySignalsBentoCard extends StatefulWidget {
     required this.selectedImpact,
     required this.searchQuery,
     required this.showPinnedOnly,
+    this.isLoading = false,
+    this.isDemoData = false,
+    this.isFromOfflineCache = false,
+    this.errorMessage,
+    this.onRetry,
     required this.onSelectImpact,
     required this.onSearchChanged,
     required this.onToggleShowPinned,
@@ -101,20 +113,68 @@ class _PrioritySignalsBentoCardState extends State<PrioritySignalsBentoCard> {
           LayoutBuilder(
             builder: (context, constraints) {
               final narrow = constraints.maxWidth < 680;
-              final titleRow = Row(
+              final titleRow = Wrap(
+                spacing: 8.0,
+                runSpacing: 6.0,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Icon(Icons.bolt_rounded, color: appTheme.primary, size: 20.0),
-                  const SizedBox(width: 8.0),
-                  Expanded(
-                    child: Text(
-                      'Strategic Intelligence Signals & Priority Feed',
-                      style: GoogleFonts.inter(
-                        fontSize: 16.0,
-                        fontWeight: FontWeight.w700,
-                        color: appTheme.text,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.bolt_rounded, color: appTheme.primary, size: 20.0),
+                      const SizedBox(width: 8.0),
+                      Flexible(
+                        child: Text(
+                          'Strategic Intelligence Signals & Priority Feed',
+                          style: GoogleFonts.inter(
+                            fontSize: 16.0,
+                            fontWeight: FontWeight.w700,
+                            color: appTheme.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (widget.isDemoData)
+                    Container(
+                      key: const Key('signals_demo_data_badge'),
+                      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+                      decoration: BoxDecoration(
+                        color: appTheme.warning.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999.0),
+                        border: Border.all(
+                          color: appTheme.warning.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        'Demo data',
+                        style: GoogleFonts.inter(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: appTheme.warning,
+                        ),
+                      ),
+                    )
+                  else if (widget.isFromOfflineCache)
+                    Container(
+                      key: const Key('signals_cached_badge'),
+                      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+                      decoration: BoxDecoration(
+                        color: appTheme.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999.0),
+                        border: Border.all(
+                          color: appTheme.primary.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Text(
+                        'Offline Cache',
+                        style: GoogleFonts.inter(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: appTheme.primary,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               );
 
@@ -242,7 +302,65 @@ class _PrioritySignalsBentoCardState extends State<PrioritySignalsBentoCard> {
           ),
           const SizedBox(height: 16.0),
 
-          if (widget.signals.isEmpty)
+          if (widget.errorMessage != null && !widget.isLoading) ...[
+            Container(
+              key: const Key('signals_error_banner'),
+              margin: const EdgeInsets.only(bottom: 12.0),
+              padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 9.0),
+              decoration: BoxDecoration(
+                color: appTheme.warning.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12.0),
+                border: Border.all(color: appTheme.warning.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: appTheme.warning, size: 17.0),
+                  const SizedBox(width: 8.0),
+                  Expanded(
+                    child: Text(
+                      widget.errorMessage!,
+                      style: GoogleFonts.inter(
+                        fontSize: 12.0,
+                        fontWeight: FontWeight.w600,
+                        color: appTheme.text,
+                      ),
+                    ),
+                  ),
+                  if (widget.onRetry != null)
+                    TextButton(
+                      key: const Key('signals_retry_button'),
+                      onPressed: widget.onRetry,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'Retry',
+                        style: GoogleFonts.inter(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w700,
+                          color: appTheme.warning,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+
+          if (widget.isLoading)
+            const Column(
+              key: Key('signals_loading_skeleton'),
+              children: [
+                SkeletonListItem(),
+                SizedBox(height: 8.0),
+                SkeletonListItem(),
+                SizedBox(height: 8.0),
+                SkeletonListItem(),
+              ],
+            )
+          else if (widget.signals.isEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(22.0),
@@ -370,6 +488,38 @@ class _PrioritySignalsBentoCardState extends State<PrioritySignalsBentoCard> {
                         color: appTheme.mutedText,
                       ),
                     ),
+                    if (isSafeHttpUrl(sig.url)) ...[
+                      const SizedBox(height: 4.0),
+                      InkWell(
+                        key: Key('signal_source_link_${sig.id}'),
+                        onTap: () => openExternalSignalUrl(context, sig.url),
+                        borderRadius: BorderRadius.circular(6.0),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.open_in_new_rounded,
+                              size: 12.0,
+                              color: appTheme.primary,
+                            ),
+                            const SizedBox(width: 4.0),
+                            Flexible(
+                              child: Text(
+                                formatSignalUrlDomain(sig.url),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 11.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: appTheme.primary,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

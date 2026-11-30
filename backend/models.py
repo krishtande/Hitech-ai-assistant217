@@ -93,6 +93,36 @@ class KeyStatusResponse(BaseModel):
     chat_model: str = Field(..., description="Active model name")
 
 
+class SignalItemSchema(BaseModel):
+    """Normalized intelligence signal item aggregated from RSS feeds."""
+    id: str
+    category: Literal["Business", "Finance", "Technology"]
+    headline: str
+    summary: str
+    source: str
+    url: str
+    impact: str
+    impactLevel: Literal["High", "Medium", "Low"]
+    impactScore: float
+    confidencePercent: int
+    trendPoints: List[float]
+    timeAgo: str
+    readDuration: str
+    publishedAt: Optional[str] = None
+
+
+class SignalsResponse(BaseModel):
+    """Response payload for GET /signals RSS feed endpoint."""
+    status: str = "ok"
+    timestamp: float
+    cached: bool = False
+    cache_ttl_seconds: int
+    feeds_total: int
+    feeds_succeeded: int
+    failed_feeds: List[str] = Field(default_factory=list)
+    signals: List[SignalItemSchema]
+
+
 # ==============================================================================
 # Image Studio Models
 # ==============================================================================

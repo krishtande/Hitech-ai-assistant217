@@ -1,0 +1,44 @@
+{
+  "cache_ttl_seconds": 720,
+  "request_timeout_seconds": 8.0,
+  "max_items_per_feed": 15,
+  "max_total_items": 30,
+  "feeds": [
+    {
+      "id": "bbc-business",
+      "name": "BBC Business",
+      "category": "Business",
+      "url": "https://feeds.bbci.co.uk/news/business/rss.xml"
+    },
+    {
+      "id": "cnbc-business",
+      "name": "CNBC Business",
+      "category": "Business",
+      "url": "https://www.cnbc.com/id/10001147/device/rss/rss.html"
+    },
+    {
+      "id": "cnbc-finance",
+      "name": "CNBC Finance",
+      "category": "Finance",
+      "url": "https://www.cnbc.com/id/10000664/device/rss/rss.html"
+    },
+    {
+      "id": "yahoo-finance",
+      "name": "Yahoo Finance",
+      "category": "Finance",
+      "url": "https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC&region=US&lang=en-US"
+    },
+    {
+      "id": "bbc-tech",
+      "name": "BBC Technology",
+      "category": "Technology",
+      "url": "https://feeds.bbci.co.uk/news/technology/rss.xml"
+    },
+    {
+      "id": "ars-tech",
+      "name": "Ars Technica",
+      "category": "Technology",
+      "url": "https://feeds.arstechnica.com/arstechnica/technology-lab"
+    }
+  ]
+}

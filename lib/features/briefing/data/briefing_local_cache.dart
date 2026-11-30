@@ -9,6 +9,46 @@ class BriefingLocalCache {
 
   static const String _kDigestCacheKey = 'hitech_cached_briefing_v1';
   static const String _kCachedTimestampKey = 'hitech_cached_briefing_ts_v1';
+  static const String _kLiveSignalsCacheKey = 'hitech_cached_live_signals_v1';
+  static const String _kLiveSignalsTsKey = 'hitech_cached_live_signals_ts_v1';
+
+  static Future<void> saveSignals(List<IntelligenceSignal> signals) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(signals.map((s) => s.toJson()).toList());
+      await prefs.setString(_kLiveSignalsCacheKey, encoded);
+      await prefs.setString(_kLiveSignalsTsKey, DateTime.now().toIso8601String());
+    } catch (_) {
+      // Non-fatal offline cache write
+    }
+  }
+
+  static Future<List<IntelligenceSignal>?> loadSignals() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kLiveSignalsCacheKey);
+      if (raw == null || raw.trim().isEmpty) return null;
+      final list = jsonDecode(raw) as List<dynamic>;
+      final parsed = list
+          .whereType<Map<String, dynamic>>()
+          .map(IntelligenceSignal.fromJson)
+          .where((s) => s.headline.isNotEmpty)
+          .toList();
+      return parsed.isEmpty ? null : parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<DateTime?> getSignalsLastCachedAt() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kLiveSignalsTsKey);
+      return raw != null ? DateTime.tryParse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   static Future<void> saveDigest(BriefingDigest digest) async {
     try {
@@ -69,22 +109,7 @@ class BriefingLocalCache {
                   'preparationNote': a.preparationNote,
                 })
             .toList(),
-        'signals': d.signals
-            .map((s) => {
-                  'id': s.id,
-                  'category': s.category,
-                  'headline': s.headline,
-                  'summary': s.summary,
-                  'source': s.source,
-                  'impact': s.impact,
-                  'impactLevel': s.impactLevel,
-                  'impactScore': s.impactScore,
-                  'confidencePercent': s.confidencePercent,
-                  'trendPoints': s.trendPoints,
-                  'timeAgo': s.timeAgo,
-                  'readDuration': s.readDuration,
-                })
-            .toList(),
+        'signals': d.signals.map((s) => s.toJson()).toList(),
         'economicEvents': d.economicEvents
             .map((e) => {
                   'id': e.id,
@@ -148,25 +173,10 @@ class BriefingLocalCache {
           preparationNote: a['preparationNote'] as String? ?? '',
         );
       }).toList(),
-      signals: signalsRaw.map((item) {
-        final s = item as Map<String, dynamic>;
-        return IntelligenceSignal(
-          id: s['id'] as String? ?? '',
-          category: s['category'] as String? ?? '',
-          headline: s['headline'] as String? ?? '',
-          summary: s['summary'] as String? ?? '',
-          source: s['source'] as String? ?? '',
-          impact: s['impact'] as String? ?? 'High Impact',
-          impactLevel: s['impactLevel'] as String? ?? 'High',
-          impactScore: (s['impactScore'] as num?)?.toDouble() ?? 8.0,
-          confidencePercent: (s['confidencePercent'] as num?)?.toInt() ?? 90,
-          trendPoints: (s['trendPoints'] as List<dynamic>? ?? const [0.4, 0.6, 0.8])
-              .map((v) => (v as num).toDouble())
-              .toList(),
-          timeAgo: s['timeAgo'] as String? ?? '',
-          readDuration: s['readDuration'] as String? ?? '',
-        );
-      }).toList(),
+      signals: signalsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(IntelligenceSignal.fromJson)
+          .toList(),
       economicEvents: eventsRaw.map((item) {
         final e = item as Map<String, dynamic>;
         return EconomicEventItem(

@@ -2,12 +2,36 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
+import 'package:hitech/features/briefing/data/briefing_local_cache.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
+
+class SignalsFetchResult {
+  final List<IntelligenceSignal> signals;
+  final bool isDemoData;
+  final bool isFromOfflineCache;
+  final String? errorMessage;
+
+  const SignalsFetchResult({
+    required this.signals,
+    this.isDemoData = false,
+    this.isFromOfflineCache = false,
+    this.errorMessage,
+  });
+}
 
 class BriefingRepository {
   final String? backendUrl;
+  final http.Client _client;
 
-  BriefingRepository({this.backendUrl});
+  BriefingRepository({this.backendUrl, http.Client? client})
+      : _client = client ?? http.Client();
+
+  String _resolvedBackendBase() {
+    final raw = backendUrl;
+    if (raw == null) return AppBackendConfig.defaultBackendUrl;
+    if (raw.trim().isEmpty) return '';
+    return AppBackendConfig.normalizeAndValidateUrl(raw) ?? '';
+  }
 
   BriefingDigest getExecutiveBriefing() {
     final now = DateTime.now();
@@ -146,6 +170,7 @@ class BriefingRepository {
           summary:
               'New 2nm lithography packaging architecture yields 38% reduction in inference thermal throttling, radically lowering enterprise datacenter footprint.',
           source: 'Bloomberg Technology',
+          url: 'https://www.bloomberg.com/technology',
           impact: 'High Impact',
           impactLevel: 'High',
           impactScore: 9.6,
@@ -161,6 +186,7 @@ class BriefingRepository {
           summary:
               'A coalition of G10 monetary authorities initiated pilot live testing of instantaneous tokenized treasury settlements and overnight liquidity corridors.',
           source: 'Financial Times Global',
+          url: 'https://www.ft.com/markets',
           impact: 'High Impact',
           impactLevel: 'High',
           impactScore: 9.2,
@@ -176,6 +202,7 @@ class BriefingRepository {
           summary:
               'Tier-1 infrastructure conglomerate signs \$6.2B definitive agreement to acquire leading identity graph security provider.',
           source: 'Wall Street Journal Intelligence',
+          url: 'https://www.wsj.com/business',
           impact: 'Medium Impact',
           impactLevel: 'Medium',
           impactScore: 7.4,
@@ -191,6 +218,7 @@ class BriefingRepository {
           summary:
               'Autonomous container shipping routes demonstrate a 19% improvement in port turnaround times across Asia-Pacific logistics hubs.',
           source: 'Nikkei Asian Review',
+          url: 'https://asia.nikkei.com/Business/Transportation',
           impact: 'Medium Impact',
           impactLevel: 'Medium',
           impactScore: 6.8,
@@ -206,6 +234,7 @@ class BriefingRepository {
           summary:
               '4-bit mixed-precision kernels cut local inference RAM requirements in half while preserving coding and reasoning accuracy.',
           source: 'MIT Technology Review',
+          url: 'https://www.technologyreview.com',
           impact: 'Low Impact',
           impactLevel: 'Low',
           impactScore: 5.4,
@@ -221,6 +250,7 @@ class BriefingRepository {
           summary:
               'Grid reserve buffers rose above five-year seasonal medians, keeping industrial manufacturing energy spreads contained.',
           source: 'Reuters Markets Desk',
+          url: 'https://www.reuters.com/markets',
           impact: 'Low Impact',
           impactLevel: 'Low',
           impactScore: 4.9,
@@ -557,6 +587,89 @@ class BriefingRepository {
   DateTime? _lastFetchTime;
   BriefingDigest? _cachedDigest;
 
+  /// Fetches live RSS-aggregated signals from backend `GET /signals`.
+  Future<List<IntelligenceSignal>> fetchRemoteSignals({
+    bool forceRefresh = false,
+  }) async {
+    final baseBackend = _resolvedBackendBase();
+    if (baseBackend.isEmpty) {
+      throw StateError('Backend URL is not configured.');
+    }
+
+    final uri = Uri.parse(
+      '$baseBackend/signals${forceRefresh ? '?refresh=true' : ''}',
+    );
+    final response = await _client.get(uri).timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) {
+      throw Exception('Signals backend returned HTTP ${response.statusCode}');
+    }
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final rawList = decoded['signals'] as List<dynamic>? ?? const [];
+    final parsed = rawList
+        .whereType<Map<String, dynamic>>()
+        .map(IntelligenceSignal.fromJson)
+        .where((s) => s.headline.isNotEmpty)
+        .toList();
+
+    if (parsed.isEmpty) {
+      throw StateError('Signals feed returned empty results.');
+    }
+    return parsed;
+  }
+
+  /// Resolves signals from live backend `/signals`, saving successful responses to
+  /// offline cache. Falls back to offline cache when disconnected or demo mock data
+  /// with explicit [SignalsFetchResult.isDemoData] & error state when unavailable.
+  Future<SignalsFetchResult> resolveSignals({
+    bool forceRefresh = false,
+    bool isOffline = false,
+  }) async {
+    if (isOffline) {
+      final cached = await BriefingLocalCache.loadSignals();
+      if (cached != null && cached.isNotEmpty) {
+        return SignalsFetchResult(
+          signals: cached,
+          isFromOfflineCache: true,
+          isDemoData: false,
+        );
+      }
+      return SignalsFetchResult(
+        signals: getExecutiveBriefing().signals,
+        isDemoData: true,
+        isFromOfflineCache: false,
+      );
+    }
+
+    try {
+      final liveSignals = await fetchRemoteSignals(forceRefresh: forceRefresh);
+      await BriefingLocalCache.saveSignals(liveSignals);
+      return SignalsFetchResult(
+        signals: liveSignals,
+        isDemoData: false,
+        isFromOfflineCache: false,
+      );
+    } catch (_) {
+      final cached = await BriefingLocalCache.loadSignals();
+      if (cached != null && cached.isNotEmpty) {
+        return SignalsFetchResult(
+          signals: cached,
+          isDemoData: false,
+          isFromOfflineCache: true,
+          errorMessage:
+              'Unable to reach live signals feed. Showing last cached signals.',
+        );
+      }
+      return SignalsFetchResult(
+        signals: getExecutiveBriefing().signals,
+        isDemoData: true,
+        isFromOfflineCache: false,
+        errorMessage:
+            'Unable to reach live signals feed. Showing demo data.',
+      );
+    }
+  }
+
   /// Fetches executive briefing with real live cryptocurrency/macro market quotes
   /// and economic calendar events (FOMC, CPI, NFP, GDP) backed by in-memory cache.
   Future<BriefingDigest> fetchLiveBriefing({bool forceRefresh = false}) async {
@@ -572,13 +685,13 @@ class BriefingRepository {
     List<MacroMarketItem>? liveMarkets;
     List<EconomicEventItem>? liveEvents;
 
-    final baseBackend = AppBackendConfig.resolveEffectiveUrl(backendUrl);
+    final baseBackend = _resolvedBackendBase();
 
     if (baseBackend.isNotEmpty) {
       // 1. Primary: Try HiTech FastAPI backend proxy (returns market quotes & economic calendar)
       try {
         final proxyUrl = Uri.parse('$baseBackend/v1/market/quotes${forceRefresh ? '?refresh=true' : ''}');
-        final response = await http.get(proxyUrl).timeout(const Duration(seconds: 4));
+        final response = await _client.get(proxyUrl).timeout(const Duration(seconds: 4));
         if (response.statusCode == 200) {
           final data = jsonDecode(response.body) as Map<String, dynamic>;
           final rawList = data['markets'] as List<dynamic>?;
@@ -603,7 +716,7 @@ class BriefingRepository {
       // 1b. Fetch Economic Calendar from Backend
       try {
         final calUrl = Uri.parse('$baseBackend/v1/market/economic-calendar${forceRefresh ? '?refresh=true' : ''}');
-        final calResp = await http.get(calUrl).timeout(const Duration(seconds: 4));
+        final calResp = await _client.get(calUrl).timeout(const Duration(seconds: 4));
         if (calResp.statusCode == 200) {
           final data = jsonDecode(calResp.body) as Map<String, dynamic>;
           final rawEvents = data['events'] as List<dynamic>?;
@@ -637,7 +750,7 @@ class BriefingRepository {
         final binanceUrl = Uri.parse(
           'https://api.binance.com/api/v3/ticker/24hr?symbols=["BTCUSDT","ETHUSDT","PAXGUSDT"]',
         );
-        final response = await http.get(binanceUrl).timeout(const Duration(seconds: 4));
+        final response = await _client.get(binanceUrl).timeout(const Duration(seconds: 4));
         if (response.statusCode == 200) {
           final list = jsonDecode(response.body) as List<dynamic>;
           final map = {for (var item in list) item['symbol']: item};

@@ -126,6 +126,11 @@ class Settings(BaseSettings):
     HUGGINGFACE_API_KEY: Optional[str] = None
     IMAGE_DAILY_QUOTA: int = 50
 
+    # Executive Briefing RSS Signals Configuration
+    SIGNALS_FEEDS_CONFIG: str = str(_BACKEND_DIR / "signals_feeds.json")
+    SIGNALS_CACHE_TTL_SECONDS: int = 720  # 12 minutes (within 10-15 min window)
+    SIGNALS_FETCH_TIMEOUT_SECONDS: float = 8.0
+
     model_config = SettingsConfigDict(
         env_file=str(_ENV_FILE_CANDIDATE) if _ENV_FILE_CANDIDATE.exists() else ".env",
         env_file_encoding="utf-8",

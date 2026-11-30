@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
+import 'package:hitech/core/utils/external_link_opener.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 
 /// Interactive Detail Bottom Sheet displayed when tapping any Intelligence Signal.
@@ -53,7 +54,7 @@ class SignalDetailSheet extends StatelessWidget {
         : Colors.white;
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22.0, 14.0, 22.0, 22.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -171,6 +172,31 @@ class SignalDetailSheet extends StatelessWidget {
                       color: appTheme.text,
                     ),
                   ),
+                  if (isSafeHttpUrl(signal.url)) ...[
+                    const SizedBox(height: 12.0),
+                    InkWell(
+                      onTap: () => openExternalSignalUrl(context, signal.url),
+                      child: Row(
+                        children: [
+                          Icon(Icons.link_rounded, size: 15.0, color: appTheme.primary),
+                          const SizedBox(width: 6.0),
+                          Expanded(
+                            child: Text(
+                              signal.url!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                fontSize: 12.0,
+                                fontWeight: FontWeight.w600,
+                                color: appTheme.primary,
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -181,6 +207,23 @@ class SignalDetailSheet extends StatelessWidget {
               spacing: 10.0,
               runSpacing: 10.0,
               children: [
+                if (isSafeHttpUrl(signal.url))
+                  OutlinedButton.icon(
+                    key: const Key('signal_detail_open_source_button'),
+                    onPressed: () => openExternalSignalUrl(context, signal.url),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: appTheme.primary,
+                      side: BorderSide(color: appTheme.primary),
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.0),
+                      ),
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 16.0),
+                    label: Text(
+                      'Open Original (${formatSignalUrlDomain(signal.url)})',
+                    ),
+                  ),
                 ElevatedButton.icon(
                   onPressed: () {
                     Navigator.of(context).pop();
