@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/localization/app_localizations.dart';
+import 'package:hitech/core/network/backend_health_controller.dart';
 import 'package:hitech/core/network/offline_banner.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/briefing/presentation/widgets/notifications_panel.dart';
 import 'package:hitech/features/briefing/state/notifications_controller.dart';
+import 'package:hitech/features/image_studio/services/image_generator_service.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 
 /// Design tokens inspired by the Obsidian Glassmorphism reference
@@ -50,6 +52,17 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (!mounted) return;
+      final url = ref.read(settingsControllerProvider).backendUrl;
+      ImageGeneratorService.setBackendUrl(url);
+      ref.read(backendHealthProvider.notifier).checkHealth(overrideUrl: url);
+    });
+  }
+
   final List<({String key, String label, String route, IconData icon})> _localizedNavDefs = const [
     (key: 'nav_briefing', label: 'Dashboard', route: '/briefing', icon: Icons.grid_view_rounded),
     (key: 'nav_chat', label: 'AI Chat', route: '/chat', icon: Icons.chat_bubble_outline_rounded),
@@ -72,6 +85,16 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String>(
+      settingsControllerProvider.select((s) => s.backendUrl),
+      (prev, next) {
+        if (prev != next) {
+          ImageGeneratorService.setBackendUrl(next);
+          ref.read(backendHealthProvider.notifier).checkHealth(overrideUrl: next);
+        }
+      },
+    );
+
     final size = MediaQuery.of(context).size;
     final appTheme = context.appTheme;
     final currentPath = widget.state?.uri.path ?? '/briefing';

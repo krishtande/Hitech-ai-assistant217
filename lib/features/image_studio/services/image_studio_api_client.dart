@@ -120,8 +120,19 @@ class ImageStudioApiClient {
   final http.Client _client;
 
   ImageStudioApiClient({String? baseUrl, http.Client? client})
-      : baseUrl = AppBackendConfig.resolveEffectiveUrl(baseUrl),
+      : baseUrl = baseUrl == null
+            ? AppBackendConfig.defaultBackendUrl
+            : (baseUrl.trim().isEmpty
+                ? ''
+                : (AppBackendConfig.normalizeAndValidateUrl(baseUrl) ?? '')),
         _client = client ?? http.Client();
+
+  Uri _endpoint(String path) {
+    if (baseUrl.isEmpty) {
+      throw StateError('Backend URL is not configured.');
+    }
+    return Uri.parse('$baseUrl$path');
+  }
 
   /// Generate image(s) via backend proxy
   Future<ImageStudioGenerateResult> generate({
@@ -133,7 +144,7 @@ class ImageStudioApiClient {
     bool magicPrompt = true,
     int variants = 1,
   }) async {
-    final uri = Uri.parse('$baseUrl/v1/image/generate');
+    final uri = _endpoint('/v1/image/generate');
     final payload = {
       'prompt': prompt,
       'style': style,
@@ -186,7 +197,7 @@ class ImageStudioApiClient {
     int? seed,
     String? preferredProvider,
   }) async {
-    final uri = Uri.parse('$baseUrl/v1/image/edit');
+    final uri = _endpoint('/v1/image/edit');
     final req = http.MultipartRequest('POST', uri);
 
     req.fields['instruction'] = instruction;
@@ -245,7 +256,7 @@ class ImageStudioApiClient {
     required Uint8List imageBytes,
     String? preferredProvider,
   }) async {
-    final uri = Uri.parse('$baseUrl/v1/image/describe');
+    final uri = _endpoint('/v1/image/describe');
     final req = http.MultipartRequest('POST', uri);
 
     if (preferredProvider != null) req.fields['preferred_provider'] = preferredProvider;
@@ -284,7 +295,7 @@ class ImageStudioApiClient {
     String style = 'photorealistic',
     String aspect = '1:1',
   }) async {
-    final uri = Uri.parse('$baseUrl/v1/image/magic-prompt');
+    final uri = _endpoint('/v1/image/magic-prompt');
     final resp = await _client.post(
       uri,
       headers: {'Content-Type': 'application/json'},
@@ -311,7 +322,7 @@ class ImageStudioApiClient {
     bool hasImage = false,
     bool hasPreviousImage = false,
   }) async {
-    final uri = Uri.parse('$baseUrl/v1/image/intent');
+    final uri = _endpoint('/v1/image/intent');
     final resp = await _client.post(
       uri,
       headers: {'Content-Type': 'application/json'},
@@ -337,7 +348,7 @@ class ImageStudioApiClient {
 
   /// Query available providers and quota
   Future<List<ImageProviderInfo>> getProviders() async {
-    final uri = Uri.parse('$baseUrl/v1/image/providers');
+    final uri = _endpoint('/v1/image/providers');
     final resp = await _client.get(uri).timeout(const Duration(seconds: 10));
     if (resp.statusCode != 200) return [];
 

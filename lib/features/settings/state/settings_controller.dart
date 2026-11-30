@@ -53,6 +53,7 @@ class SettingsController extends StateNotifier<SettingsState> {
   final Ref _ref;
   final ConversationRepository _repo;
   bool _geminiKeyMutated = false;
+  bool _backendUrlMutated = false;
 
   SettingsController(this._ref, this._repo)
       : super(SettingsState(
@@ -85,7 +86,15 @@ class SettingsController extends StateNotifier<SettingsState> {
       final useMemories = prefs.getBool(_kKeyUseMemories) ?? true;
       final dailyCap = prefs.getInt(_kKeyDailyCap) ?? 0;
       final useMockAi = prefs.getBool(_kKeyUseMockAi) ?? false;
-      final backendUrl = AppBackendConfig.resolveEffectiveUrl(prefs.getString(_kKeyBackendUrl));
+      final storedBackendOverride = AppBackendConfig.normalizeAndValidateUrl(
+        prefs.getString(_kKeyBackendUrl),
+      );
+      final backendUrl =
+          AppBackendConfig.resolveEffectiveUrl(storedBackendOverride);
+      final backendUrlOverride = storedBackendOverride != null &&
+              backendUrl == storedBackendOverride
+          ? storedBackendOverride
+          : '';
       final aiBrain = prefs.getString(_kKeyAiBrain) ?? 'gemini';
       final legacyPlainKey = (prefs.getString(_kKeyGeminiApiKey) ?? '').trim();
       final enableDocQa = prefs.getBool(_kKeyEnableDocQa) ?? true;
@@ -142,7 +151,9 @@ class SettingsController extends StateNotifier<SettingsState> {
         dailyMessageCap: dailyCap,
         dailyMessageCount: dailyCount,
         useMockAi: useMockAi,
-        backendUrl: backendUrl,
+        backendUrl: _backendUrlMutated ? state.backendUrl : backendUrl,
+        backendUrlOverride:
+            _backendUrlMutated ? state.backendUrlOverride : backendUrlOverride,
         aiBrain: aiBrain,
         geminiApiKey: legacyPlainKey,
         enableDocumentQa: enableDocQa,
@@ -393,13 +404,43 @@ class SettingsController extends StateNotifier<SettingsState> {
     } catch (_) {}
   }
 
-  Future<void> setBackendUrl(String url) async {
-    state = state.copyWith(backendUrl: url);
+  /// Validates and persists an optional Settings override for the backend URL.
+  /// Passing an empty string clears the override and reverts to [AppBackendConfig.defaultBackendUrl].
+  /// Returns a validation error message if invalid, or `null` on success.
+  Future<String?> setBackendUrl(String url) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) {
+      _backendUrlMutated = true;
+      final fallback = AppBackendConfig.defaultBackendUrl;
+      state = state.copyWith(
+        backendUrl: fallback,
+        backendUrlOverride: '',
+      );
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_kKeyBackendUrl);
+      } catch (_) {}
+      return null;
+    }
+
+    final normalized = AppBackendConfig.normalizeAndValidateUrl(trimmed);
+    if (normalized == null) {
+      return AppBackendConfig.validateOverrideInput(trimmed);
+    }
+
+    _backendUrlMutated = true;
+    state = state.copyWith(
+      backendUrl: normalized,
+      backendUrlOverride: normalized,
+    );
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kKeyBackendUrl, url);
+      await prefs.setString(_kKeyBackendUrl, normalized);
     } catch (_) {}
+    return null;
   }
+
+  Future<void> resetBackendUrlOverride() => setBackendUrl('');
 
   Future<void> setAiBrain(String brain) async {
     state = state.copyWith(aiBrain: brain);

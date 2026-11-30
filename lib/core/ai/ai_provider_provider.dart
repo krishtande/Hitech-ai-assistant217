@@ -19,6 +19,8 @@ import 'package:hitech/core/ai/providers/pollinations_text_ai_provider.dart';
 import 'package:hitech/core/ai/proxy_ai_provider.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/localization/language_service.dart';
+import 'package:hitech/core/network/backend_health_controller.dart';
+import 'package:hitech/features/image_studio/services/image_generator_service.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/models/chat_message.dart';
@@ -143,6 +145,12 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
   final rawBackendUrl = ref.watch(settingsControllerProvider.select((s) => s.backendUrl));
   final backendUrl = AppBackendConfig.resolveEffectiveUrl(rawBackendUrl);
   final aiBrain = ref.watch(settingsControllerProvider.select((s) => s.aiBrain));
+  final isBackendOfflineDemo = ref.watch(
+    backendHealthProvider.select((h) => h.isOfflineDemo),
+  );
+
+  // Keep singleton ImageGeneratorService synchronized with active backend URL
+  ImageGeneratorService.setBackendUrl(backendUrl);
 
   final effectiveGeminiKey = geminiKey.isNotEmpty
       ? geminiKey
@@ -166,6 +174,7 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
     useMemoriesChecker: () => ref.read(settingsControllerProvider).useMemoriesInReplies,
     dailyCapChecker: () => ref.read(settingsControllerProvider.notifier).canSendDailyMessage(),
     onMessageSent: () => ref.read(settingsControllerProvider.notifier).incrementDailyMessageCount(),
+    forceFallback: isBackendOfflineDemo || backendUrl.isEmpty,
   );
 });
 

@@ -23,6 +23,7 @@ class SettingsState {
   final int dailyMessageCount;
   final bool useMockAi;
   final String backendUrl;
+  final String backendUrlOverride;
   final String aiBrain; // 'gemini' | 'ollama' | 'mock'
   final String geminiApiKey;
   final bool enableDocumentQa;
@@ -55,6 +56,7 @@ class SettingsState {
     this.dailyMessageCount = 0,
     this.useMockAi = false,
     this.backendUrl = 'http://localhost:8000',
+    this.backendUrlOverride = '',
     this.aiBrain = 'gemini',
     this.geminiApiKey = '',
     this.enableDocumentQa = true,
@@ -88,6 +90,7 @@ class SettingsState {
     int? dailyMessageCount,
     bool? useMockAi,
     String? backendUrl,
+    String? backendUrlOverride,
     String? aiBrain,
     String? geminiApiKey,
     bool? enableDocumentQa,
@@ -120,6 +123,7 @@ class SettingsState {
       dailyMessageCount: dailyMessageCount ?? this.dailyMessageCount,
       useMockAi: useMockAi ?? this.useMockAi,
       backendUrl: backendUrl ?? this.backendUrl,
+      backendUrlOverride: backendUrlOverride ?? this.backendUrlOverride,
       aiBrain: aiBrain ?? this.aiBrain,
       geminiApiKey: geminiApiKey ?? this.geminiApiKey,
       enableDocumentQa: enableDocumentQa ?? this.enableDocumentQa,

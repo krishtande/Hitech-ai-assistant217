@@ -7,6 +7,7 @@ import 'package:hitech/core/ai/models/ai_provider_config.dart';
 import 'package:hitech/core/ai/services/api_key_vault_service.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/network/backend_health_controller.dart';
 import 'package:hitech/core/network/connectivity_controller.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/core/utils/log_redactor.dart';
@@ -31,6 +32,9 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
   String? _testResult;
   bool? _testSuccess;
   int? _testLatency;
+  String? _backendUrlError;
+  String? _backendUrlSaveMessage;
+  bool _hasLocalUrlEdit = false;
 
   bool _obscureKey = true;
   bool _isSavingKey = false;
@@ -42,7 +46,7 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
   void initState() {
     super.initState();
     final settings = ref.read(settingsControllerProvider);
-    _backendUrlController.text = settings.backendUrl;
+    _backendUrlController.text = settings.backendUrlOverride;
     _probeKeyStatus();
   }
 
@@ -70,7 +74,7 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
     } catch (_) {}
 
     // 2. Also probe backend if available
-    final url = _backendUrlController.text.trim().replaceAll(RegExp(r'/$'), '');
+    final url = _effectiveBackendUrl();
     if (url.isEmpty) return;
     try {
       final res = await http.get(Uri.parse('$url/v1/settings/key-status')).timeout(const Duration(seconds: 4));
@@ -87,7 +91,7 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
     final key = _geminiKeyController.text.trim();
     if (key.isEmpty) return;
 
-    final url = _backendUrlController.text.trim().replaceAll(RegExp(r'/$'), '');
+    final url = _effectiveBackendUrl();
     setState(() {
       _isSavingKey = true;
       _keySaveMessage = null;
@@ -151,9 +155,67 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
     }
   }
 
+  String _effectiveBackendUrl() {
+    final typed = _backendUrlController.text.trim();
+    if (typed.isNotEmpty) {
+      return AppBackendConfig.normalizeAndValidateUrl(typed) ?? '';
+    }
+    return ref.read(settingsControllerProvider).backendUrl;
+  }
+
+  Future<bool> _saveBackendUrl([String? rawValue]) async {
+    final raw = (rawValue ?? _backendUrlController.text).trim();
+    final err = await ref.read(settingsControllerProvider.notifier).setBackendUrl(raw);
+    if (!mounted) return err == null;
+    if (err != null) {
+      setState(() {
+        _backendUrlError = err;
+        _backendUrlSaveMessage = null;
+      });
+      return false;
+    }
+
+    _hasLocalUrlEdit = false;
+    final updated = ref.read(settingsControllerProvider);
+    _backendUrlController.text = updated.backendUrlOverride;
+    setState(() {
+      _backendUrlError = null;
+      _backendUrlSaveMessage = updated.backendUrlOverride.isEmpty
+          ? (updated.backendUrl.isEmpty
+              ? 'Override cleared — Offline/Demo mode active.'
+              : 'Override cleared — using default (${updated.backendUrl}).')
+          : 'Saved Backend URL override: ${updated.backendUrlOverride}';
+    });
+    await ref.read(backendHealthProvider.notifier).checkHealth(
+          overrideUrl: updated.backendUrl,
+        );
+    return true;
+  }
+
   Future<void> _runConnectionProbe() async {
-    final url = _backendUrlController.text.trim().replaceAll(RegExp(r'/$'), '');
-    if (url.isEmpty) return;
+    final typed = _backendUrlController.text.trim();
+    if (typed.isNotEmpty) {
+      final validationError = AppBackendConfig.validateOverrideInput(typed);
+      if (validationError != null) {
+        setState(() {
+          _backendUrlError = validationError;
+          _testSuccess = false;
+          _testResult = validationError;
+        });
+        return;
+      }
+    }
+
+    final url = _effectiveBackendUrl();
+    if (url.isEmpty) {
+      setState(() {
+        _isTesting = false;
+        _testSuccess = false;
+        _testLatency = 0;
+        _testResult = 'No backend URL configured — using Offline/Demo mode.';
+      });
+      return;
+    }
 
     if (ref.read(connectivityProvider).isOffline) {
       setState(() {
@@ -191,7 +253,13 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
             _testLatency = stopwatch.elapsedMilliseconds;
             _testResult = 'Online ($provider: $model) • ${_testLatency}ms latency';
           });
-          ref.read(settingsControllerProvider.notifier).setBackendUrl(url);
+          if (_backendUrlController.text.trim().isNotEmpty) {
+            await _saveBackendUrl(_backendUrlController.text);
+          } else {
+            await ref.read(backendHealthProvider.notifier).checkHealth(
+                  overrideUrl: url,
+                );
+          }
           _probeKeyStatus();
         }
       } else {
@@ -363,6 +431,15 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
     final settings = ref.watch(settingsControllerProvider);
     final notifier = ref.read(settingsControllerProvider.notifier);
 
+    ref.listen<String>(
+      settingsControllerProvider.select((s) => s.backendUrlOverride),
+      (prev, next) {
+        if (!_hasLocalUrlEdit && next != _backendUrlController.text) {
+          _backendUrlController.text = next;
+        }
+      },
+    );
+
     return GlassCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
@@ -430,32 +507,95 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
           ),
           const SizedBox(height: AppSpacing.lg),
 
-          // 2. Backend Proxy Configuration
-          Text(
-            'Backend Proxy URL:',
-            style: GoogleFonts.inter(fontSize: 12.0, fontWeight: FontWeight.w600, color: textColor),
-          ),
-          const SizedBox(height: AppSpacing.xs),
+          // 2. Backend Proxy Configuration (Optional Validated Override)
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  controller: _backendUrlController,
-                  decoration: InputDecoration(
-                    hintText: 'http://localhost:8000',
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.dns_rounded, size: 18),
-                    border: OutlineInputBorder(
-                      borderRadius: AppRadius.mdBorderRadius,
-                      borderSide: BorderSide(
-                        color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight,
-                      ),
-                    ),
+                child: Text(
+                  'Backend URL (Optional Override):',
+                  style: GoogleFonts.inter(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
                   ),
-                  onSubmitted: (val) => notifier.setBackendUrl(val.trim()),
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+                decoration: BoxDecoration(
+                  color: (settings.backendUrl.isNotEmpty ? Colors.green : Colors.amber)
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(6.0),
+                ),
+                child: Text(
+                  settings.backendUrlOverride.isNotEmpty
+                      ? 'CUSTOM'
+                      : (settings.backendUrl.isNotEmpty ? 'DEFAULT' : 'OFFLINE/DEMO'),
+                  style: GoogleFonts.inter(
+                    fontSize: 10.0,
+                    fontWeight: FontWeight.w700,
+                    color: settings.backendUrl.isNotEmpty ? Colors.green : Colors.amber,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            settings.backendUrl.isEmpty
+                ? 'Active endpoint: Offline/Demo (leave blank or enter your FastAPI URL)'
+                : 'Active endpoint: ${settings.backendUrl}',
+            style: GoogleFonts.inter(fontSize: 11.5, color: subtextColor),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          TextField(
+            key: const Key('backend_url_override_field'),
+            controller: _backendUrlController,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(
+              hintText: AppBackendConfig.defaultBackendUrl.isNotEmpty
+                  ? 'Default: ${AppBackendConfig.defaultBackendUrl}'
+                  : 'https://your-backend.onrender.com (optional)',
+              errorText: _backendUrlError,
+              isDense: true,
+              prefixIcon: const Icon(Icons.dns_rounded, size: 18),
+              border: OutlineInputBorder(
+                borderRadius: AppRadius.mdBorderRadius,
+                borderSide: BorderSide(
+                  color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight,
+                ),
+              ),
+            ),
+            onChanged: (_) {
+              _hasLocalUrlEdit = true;
+              if (_backendUrlError != null || _backendUrlSaveMessage != null) {
+                setState(() {
+                  _backendUrlError = null;
+                  _backendUrlSaveMessage = null;
+                });
+              }
+            },
+            onSubmitted: (val) => _saveBackendUrl(val),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              GoldButton(
+                key: const Key('save_backend_url_button'),
+                text: 'Save URL',
+                icon: Icons.check_rounded,
+                onPressed: () => _saveBackendUrl(),
+              ),
+              if (settings.backendUrlOverride.isNotEmpty ||
+                  _backendUrlController.text.trim().isNotEmpty)
+                GhostButton(
+                  key: const Key('reset_backend_url_button'),
+                  text: 'Reset Override',
+                  icon: Icons.restart_alt_rounded,
+                  onPressed: () => _saveBackendUrl(''),
+                ),
               GoldButton(
                 text: _isTesting ? 'Testing...' : 'Test Connection',
                 icon: Icons.wifi_tethering_rounded,
@@ -463,6 +603,17 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
               ),
             ],
           ),
+          if (_backendUrlSaveMessage != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              _backendUrlSaveMessage!,
+              style: GoogleFonts.inter(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.green,
+              ),
+            ),
+          ],
 
           // Test Feedback
           if (_testResult != null) ...[

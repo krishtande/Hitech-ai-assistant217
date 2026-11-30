@@ -5,6 +5,10 @@ import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 
 class BriefingRepository {
+  final String? backendUrl;
+
+  BriefingRepository({this.backendUrl});
+
   BriefingDigest getExecutiveBriefing() {
     final now = DateTime.now();
     final hour = now.hour;
@@ -568,61 +572,63 @@ class BriefingRepository {
     List<MacroMarketItem>? liveMarkets;
     List<EconomicEventItem>? liveEvents;
 
-    final baseBackend = AppBackendConfig.defaultBackendUrl;
+    final baseBackend = AppBackendConfig.resolveEffectiveUrl(backendUrl);
 
-    // 1. Primary: Try HiTech FastAPI backend proxy (returns market quotes & economic calendar)
-    try {
-      final proxyUrl = Uri.parse('$baseBackend/v1/market/quotes${forceRefresh ? '?refresh=true' : ''}');
-      final response = await http.get(proxyUrl).timeout(const Duration(seconds: 4));
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final rawList = data['markets'] as List<dynamic>?;
-        if (rawList != null && rawList.isNotEmpty) {
-          liveMarkets = rawList.map((item) {
-            final m = item as Map<String, dynamic>;
-            return MacroMarketItem(
-              symbol: m['symbol'] as String? ?? '',
-              name: m['name'] as String? ?? '',
-              price: m['price'] as String? ?? '',
-              changePercent: m['changePercent'] as String? ?? '',
-              isPositive: m['isPositive'] as bool? ?? true,
-              note: m['note'] as String? ?? 'Real-time Live Feed',
-            );
-          }).toList();
+    if (baseBackend.isNotEmpty) {
+      // 1. Primary: Try HiTech FastAPI backend proxy (returns market quotes & economic calendar)
+      try {
+        final proxyUrl = Uri.parse('$baseBackend/v1/market/quotes${forceRefresh ? '?refresh=true' : ''}');
+        final response = await http.get(proxyUrl).timeout(const Duration(seconds: 4));
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          final rawList = data['markets'] as List<dynamic>?;
+          if (rawList != null && rawList.isNotEmpty) {
+            liveMarkets = rawList.map((item) {
+              final m = item as Map<String, dynamic>;
+              return MacroMarketItem(
+                symbol: m['symbol'] as String? ?? '',
+                name: m['name'] as String? ?? '',
+                price: m['price'] as String? ?? '',
+                changePercent: m['changePercent'] as String? ?? '',
+                isPositive: m['isPositive'] as bool? ?? true,
+                note: m['note'] as String? ?? 'Real-time Live Feed',
+              );
+            }).toList();
+          }
         }
+      } catch (_) {
+        // Backend proxy quotes unreachable
       }
-    } catch (_) {
-      // Backend proxy quotes unreachable
-    }
 
-    // 1b. Fetch Economic Calendar from Backend
-    try {
-      final calUrl = Uri.parse('$baseBackend/v1/market/economic-calendar${forceRefresh ? '?refresh=true' : ''}');
-      final calResp = await http.get(calUrl).timeout(const Duration(seconds: 4));
-      if (calResp.statusCode == 200) {
-        final data = jsonDecode(calResp.body) as Map<String, dynamic>;
-        final rawEvents = data['events'] as List<dynamic>?;
-        if (rawEvents != null && rawEvents.isNotEmpty) {
-          liveEvents = rawEvents.map((item) {
-            final e = item as Map<String, dynamic>;
-            return EconomicEventItem(
-              id: e['id'] as String? ?? 'ev-${rawEvents.indexOf(item)}',
-              title: e['title'] as String? ?? '',
-              category: e['category'] as String? ?? 'EVENT',
-              country: e['country'] as String? ?? 'USD',
-              impact: e['impact'] as String? ?? 'High',
-              date: e['date'] as String? ?? '',
-              time: e['time'] as String? ?? '',
-              isoDatetime: e['isoDatetime'] as String? ?? '',
-              forecast: e['forecast'] as String? ?? '--',
-              previous: e['previous'] as String? ?? '--',
-              note: e['note'] as String? ?? 'Live Verified Release',
-            );
-          }).toList();
+      // 1b. Fetch Economic Calendar from Backend
+      try {
+        final calUrl = Uri.parse('$baseBackend/v1/market/economic-calendar${forceRefresh ? '?refresh=true' : ''}');
+        final calResp = await http.get(calUrl).timeout(const Duration(seconds: 4));
+        if (calResp.statusCode == 200) {
+          final data = jsonDecode(calResp.body) as Map<String, dynamic>;
+          final rawEvents = data['events'] as List<dynamic>?;
+          if (rawEvents != null && rawEvents.isNotEmpty) {
+            liveEvents = rawEvents.map((item) {
+              final e = item as Map<String, dynamic>;
+              return EconomicEventItem(
+                id: e['id'] as String? ?? 'ev-${rawEvents.indexOf(item)}',
+                title: e['title'] as String? ?? '',
+                category: e['category'] as String? ?? 'EVENT',
+                country: e['country'] as String? ?? 'USD',
+                impact: e['impact'] as String? ?? 'High',
+                date: e['date'] as String? ?? '',
+                time: e['time'] as String? ?? '',
+                isoDatetime: e['isoDatetime'] as String? ?? '',
+                forecast: e['forecast'] as String? ?? '--',
+                previous: e['previous'] as String? ?? '--',
+                note: e['note'] as String? ?? 'Live Verified Release',
+              );
+            }).toList();
+          }
         }
+      } catch (_) {
+        // Backend proxy calendar unreachable
       }
-    } catch (_) {
-      // Backend proxy calendar unreachable
     }
 
     // 2. Secondary fallback: Direct Binance Public Ticker (CORS-friendly for Web)

@@ -24,6 +24,7 @@ class ProxyAiProvider implements AiProvider {
   final bool Function()? useMemoriesChecker;
   final bool Function()? dailyCapChecker;
   final VoidCallback? onMessageSent;
+  final bool forceFallback;
   final http.Client _client;
 
   static const String _kKeyDeviceToken = 'hitech_proxy_device_token';
@@ -38,10 +39,15 @@ class ProxyAiProvider implements AiProvider {
     this.useMemoriesChecker,
     this.dailyCapChecker,
     this.onMessageSent,
+    this.forceFallback = false,
     http.Client? client,
   }) : _client = client ?? http.Client();
 
-  String get _cleanBaseUrl => AppBackendConfig.resolveEffectiveUrl(baseUrl);
+  String get _cleanBaseUrl {
+    final trimmed = baseUrl.trim();
+    if (trimmed.isEmpty) return '';
+    return AppBackendConfig.normalizeAndValidateUrl(trimmed) ?? '';
+  }
 
   // ---------------------------------------------------------------------------
   // Device Token Lifecycle
@@ -159,7 +165,24 @@ class ProxyAiProvider implements AiProvider {
         } catch (_) {}
       }
 
-      // 3. Acquire signed token
+      // 3. Fast-fallback when backend is unconfigured or marked Offline/Demo
+      if (forceFallback || _cleanBaseUrl.isEmpty) {
+        if (fallbackProvider != null && !isCancelled) {
+          await _delegateToFallback(controller, history, persona, isCancelled);
+          return;
+        }
+        if (!isCancelled) {
+          controller.addError(
+            const AiProviderException(
+              'Backend URL not configured. Operating in Offline/Demo mode.',
+            ),
+          );
+          await controller.close();
+        }
+        return;
+      }
+
+      // 4. Acquire signed token
       String token;
       try {
         token = await _getOrRegisterToken();
@@ -381,6 +404,15 @@ class ProxyAiProvider implements AiProvider {
 
   @override
   Future<String> generateTitle(List<ChatMessage> history) async {
+    if (forceFallback || _cleanBaseUrl.isEmpty) {
+      if (fallbackProvider != null) {
+        try {
+          return await fallbackProvider!.generateTitle(history);
+        } catch (_) {}
+      }
+      return _localHeuristicTitle(history);
+    }
+
     try {
       final token = await _getOrRegisterToken();
       final url = Uri.parse('$_cleanBaseUrl/v1/title');
@@ -418,7 +450,10 @@ class ProxyAiProvider implements AiProvider {
       }
     }
 
-    // Local heuristic fallback
+    return _localHeuristicTitle(history);
+  }
+
+  String _localHeuristicTitle(List<ChatMessage> history) {
     final firstUser = history.firstWhere((m) => m.isUser, orElse: () => history.first);
     final words = firstUser.text.trim().split(' ');
     return words.length <= 4 ? words.join(' ') : '${words.take(4).join(' ')}...';

@@ -30,7 +30,7 @@ jobs:
         run: flutter pub get
 
       - name: Build Web Bundle for GitHub Pages
-        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --dart-define=BACKEND_URL=${{ vars.BACKEND_URL }}
 
       - name: Add .nojekyll for Flutter assets
         run: touch build/web/.nojekyll

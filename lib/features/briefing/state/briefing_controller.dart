@@ -9,13 +9,17 @@ import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
 import 'package:hitech/features/briefing/services/briefing_speech_service.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
+import 'package:hitech/features/settings/state/settings_controller.dart';
 
 const String _kTasksPrefsKey = 'hitech_executive_tasks_v1';
 const String _kPinnedSignalsPrefsKey = 'hitech_pinned_signals_v1';
 const String _kWidgetConfigsPrefsKey = 'hitech_briefing_widgets_v1';
 
 final briefingRepositoryProvider = Provider<BriefingRepository>((ref) {
-  return BriefingRepository();
+  final backendUrl = ref.watch(
+    settingsControllerProvider.select((s) => s.backendUrl),
+  );
+  return BriefingRepository(backendUrl: backendUrl);
 });
 
 final briefingControllerProvider =
