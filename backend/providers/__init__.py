@@ -17,8 +17,10 @@ def get_llm_provider() -> LlmProvider:
     elif provider_type == "claude":
         return ClaudeProvider()
     else:
-        raise ValueError(
-            f"Unsupported LLM_PROVIDER '{provider_type}'. Must be 'gemini', 'ollama', or 'claude'."
+        raise LlmProviderError(
+            f"Unsupported LLM_PROVIDER '{provider_type}'. Must be 'gemini', 'ollama', or 'claude'.",
+            code="UNSUPPORTED_PROVIDER",
+            status_code=500,
         )
 
 

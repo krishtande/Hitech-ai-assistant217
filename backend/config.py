@@ -2,12 +2,11 @@ import logging
 import os
 import secrets
 from functools import lru_cache
-from typing import Optional
-from pydantic import model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
-
-
 from pathlib import Path
+from typing import Annotated, Any, Optional
+
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _logger = logging.getLogger("hitech.config")
 _BACKEND_DIR = Path(__file__).resolve().parent
@@ -20,10 +19,59 @@ _WEAK_JWT_DEFAULTS = {
     "your_random_jwt_secret_here",
     "change_me",
 }
+_DEV_DEFAULT_ORIGINS = [
+    "http://localhost",
+    "http://localhost:8080",
+    "http://127.0.0.1",
+    "http://127.0.0.1:8080",
+]
+_PROD_DEFAULT_ORIGINS = [
+    "https://krishtande.github.io",
+]
+_DEV_DEFAULT_ORIGIN_REGEX = (
+    r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$"
+)
+
+
+def _sanitize_secret(value: Optional[str]) -> Optional[str]:
+    """Returns stripped non-placeholder secret value or None if unset/placeholder."""
+    if not value:
+        return None
+    cleaned = value.strip()
+    if (
+        not cleaned
+        or cleaned.startswith("your_")
+        or "api_key_here" in cleaned
+        or "api_token_here" in cleaned
+        or "account_id_here" in cleaned
+        or "_key_here" in cleaned
+    ):
+        return None
+    return cleaned
+
+
+def _strip_wildcard_origins(origins: list[str]) -> list[str]:
+    filtered: list[str] = []
+    removed_wildcard = False
+    for origin in origins:
+        cleaned = origin.strip().rstrip("/")
+        if not cleaned:
+            continue
+        if cleaned == "*" or "://*." in cleaned and cleaned.endswith("*"):
+            removed_wildcard = True
+            continue
+        if cleaned not in filtered:
+            filtered.append(cleaned)
+    if removed_wildcard:
+        _logger.warning("Wildcard '*' removed from ALLOWED_ORIGINS; explicit origins are required.")
+    return filtered
 
 
 class Settings(BaseSettings):
     """Configuration settings for HiTech Sovereign Backend Proxy."""
+
+    # Runtime environment ("development" | "production")
+    ENVIRONMENT: str = "development"
 
     # Server Networking
     PORT: int = 8000
@@ -44,7 +92,7 @@ class Settings(BaseSettings):
     OLLAMA_ENDPOINT: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2"
 
-    # Anthropic Claude Configuration (Reserved for future paid integration)
+    # Anthropic Claude Configuration
     ANTHROPIC_API_KEY: Optional[str] = None
     CLAUDE_MODEL: str = "claude-3-5-sonnet-20241022"
 
@@ -55,23 +103,23 @@ class Settings(BaseSettings):
     JWT_SECRET: str = ""
     DEVICE_TOKEN_EXPIRY_MINUTES: int = 60
 
-    # Rate Limiting
+    # Rate Limiting (per-device and per-IP)
     RATE_LIMIT_PER_MINUTE: int = 15
+    AI_RATE_LIMIT_PER_MINUTE: Optional[int] = None
+    IMAGE_RATE_LIMIT_PER_MINUTE: int = 5
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 10
     CONCURRENCY_LIMIT: int = 2
 
-    # Allowed Origins for CORS (loopback + private LAN; override via ALLOWED_ORIGIN_REGEX if needed)
-    ALLOWED_ORIGINS: list[str] = [
-        "http://localhost",
-        "http://localhost:8080",
-        "http://127.0.0.1",
-        "http://127.0.0.1:8080",
-    ]
-    ALLOWED_ORIGIN_REGEX: str = (
-        r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$"
-    )
+    # Request Payload Size Limits
+    MAX_JSON_BODY_BYTES: int = 1 * 1024 * 1024
+    MAX_MEDIA_BODY_BYTES: int = 10 * 1024 * 1024
+
+    # Allowed Origins for CORS (comma-separated string or JSON list; wildcard '*' is rejected)
+    ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = list(_DEV_DEFAULT_ORIGINS)
+    ALLOWED_ORIGIN_REGEX: Optional[str] = None
 
     # Image Studio Generation & Editing Configuration
-    IMAGE_PROVIDER: str = "aihorde"  # "gemini" | "cloudflare" | "aihorde" | "pollinations" | "huggingface" | "mock"
+    IMAGE_PROVIDER: str = "aihorde"
     IMAGE_PROVIDER_FALLBACK_ORDER: str = "gemini,cloudflare,aihorde,pollinations,mock"
     CLOUDFLARE_ACCOUNT_ID: Optional[str] = None
     CLOUDFLARE_API_TOKEN: Optional[str] = None
@@ -84,42 +132,95 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @property
+    def is_production(self) -> bool:
+        return (
+            self.ENVIRONMENT.strip().lower() == "production"
+            or bool(os.environ.get("RENDER"))
+        )
+
+    @property
+    def effective_ai_rate_limit(self) -> int:
+        val = self.AI_RATE_LIMIT_PER_MINUTE
+        return max(1, val if val is not None else self.RATE_LIMIT_PER_MINUTE)
+
+    @property
+    def effective_image_rate_limit(self) -> int:
+        return max(1, self.IMAGE_RATE_LIMIT_PER_MINUTE)
+
+    @property
+    def effective_auth_rate_limit(self) -> int:
+        return max(1, self.AUTH_RATE_LIMIT_PER_MINUTE)
+
+    @field_validator("ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def _parse_allowed_origins(cls, value: Any) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                import json
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, list):
+                        return _strip_wildcard_origins([str(item) for item in parsed])
+                except Exception:
+                    pass
+            return _strip_wildcard_origins(raw.split(","))
+        if isinstance(value, (list, tuple, set)):
+            return _strip_wildcard_origins([str(item) for item in value])
+        return []
+
     @model_validator(mode="after")
-    def _ensure_strong_jwt_secret(self) -> "Settings":
+    def _finalize_security_settings(self) -> "Settings":
+        # 1. Strong JWT secret without crashing if omitted
         candidate = (self.JWT_SECRET or "").strip()
         if candidate in _WEAK_JWT_DEFAULTS or len(candidate) < 16:
             _logger.warning(
-                "Using ephemeral random JWT_SECRET for this process; set a strong >=16-char JWT_SECRET in backend/.env."
+                "Using ephemeral random JWT_SECRET for this process; set a >=16-char JWT_SECRET env var in production."
             )
             self.JWT_SECRET = _PROCESS_EPHEMERAL_JWT_SECRET
+
+        # 2. CORS hardening: never leave wildcard '*', omit dev regex in production unless explicit
+        self.ALLOWED_ORIGINS = _strip_wildcard_origins(self.ALLOWED_ORIGINS)
+        if not self.ALLOWED_ORIGINS and "ALLOWED_ORIGINS" not in self.model_fields_set:
+            self.ALLOWED_ORIGINS = list(_PROD_DEFAULT_ORIGINS if self.is_production else _DEV_DEFAULT_ORIGINS)
+
+        if self.ALLOWED_ORIGIN_REGEX is None:
+            self.ALLOWED_ORIGIN_REGEX = None if self.is_production else _DEV_DEFAULT_ORIGIN_REGEX
+        else:
+            regex_val = self.ALLOWED_ORIGIN_REGEX.strip()
+            if not regex_val or regex_val in {"*", ".*", "^.*$", "^.*"}:
+                if regex_val:
+                    _logger.warning("Ignoring wildcard ALLOWED_ORIGIN_REGEX.")
+                self.ALLOWED_ORIGIN_REGEX = None
+            else:
+                self.ALLOWED_ORIGIN_REGEX = regex_val
+
         return self
 
     def get_sanitized_gemini_key(self) -> Optional[str]:
         """Returns valid GEMINI_API_KEY or None if placeholder or empty."""
-        if not self.GEMINI_API_KEY:
-            return None
-        key = self.GEMINI_API_KEY.strip()
-        if not key or key.startswith("your_") or "api_key_here" in key:
-            return None
-        return key
+        return _sanitize_secret(self.GEMINI_API_KEY)
+
+    def get_sanitized_anthropic_key(self) -> Optional[str]:
+        """Returns valid ANTHROPIC_API_KEY or None if placeholder or empty."""
+        return _sanitize_secret(self.ANTHROPIC_API_KEY)
+
+    def get_sanitized_cloudflare_account_id(self) -> Optional[str]:
+        """Returns valid CLOUDFLARE_ACCOUNT_ID or None if placeholder or empty."""
+        return _sanitize_secret(self.CLOUDFLARE_ACCOUNT_ID)
 
     def get_sanitized_cloudflare_token(self) -> Optional[str]:
         """Returns valid CLOUDFLARE_API_TOKEN or None if placeholder or empty."""
-        if not self.CLOUDFLARE_API_TOKEN:
-            return None
-        tok = self.CLOUDFLARE_API_TOKEN.strip()
-        if not tok or tok.startswith("your_") or "api_token_here" in tok:
-            return None
-        return tok
+        return _sanitize_secret(self.CLOUDFLARE_API_TOKEN)
 
     def get_sanitized_huggingface_key(self) -> Optional[str]:
         """Returns valid HUGGINGFACE_API_KEY or None if placeholder or empty."""
-        if not self.HUGGINGFACE_API_KEY:
-            return None
-        key = self.HUGGINGFACE_API_KEY.strip()
-        if not key or key.startswith("your_") or "api_key_here" in key:
-            return None
-        return key
+        return _sanitize_secret(self.HUGGINGFACE_API_KEY)
 
 
 @lru_cache()

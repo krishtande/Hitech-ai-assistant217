@@ -192,10 +192,10 @@ async def generate_image_bytes(
             try:
                 resp = await client.get(cand_url, headers=headers)
                 if resp.status_code == 200 and len(resp.content) > 1000:
-                    logger.info(f"Pollinations generation succeeded ({len(resp.content)} bytes) via {cand_url[:55]}...")
+                    logger.info(f"Pollinations generation succeeded ({len(resp.content)} bytes)")
                     return resp.content, full_prompt
             except Exception as e:
-                logger.debug(f"Candidate Pollinations URL failed: {e}")
+                logger.debug(f"Candidate Pollinations URL failed ({type(e).__name__})")
 
         # Tier 2: Curated High-Definition Unsplash Fallback
         lower_subject = subject.lower()
@@ -203,12 +203,12 @@ async def generate_image_bytes(
         for key, fallback_url in CURATED_FALLBACK_IMAGES.items():
             if key in lower_subject or key in lower_prompt:
                 try:
-                    logger.info(f"Falling back to curated HD photo for key: {key}")
+                    logger.info("Falling back to curated HD stock photo")
                     resp = await client.get(fallback_url, timeout=12.0)
                     if resp.status_code == 200 and len(resp.content) > 1000:
                         return resp.content, f"{subject.title()} (Curated High-Definition Photography)"
                 except Exception as e:
-                    logger.warning(f"Curated photo fallback failed: {e}")
+                    logger.warning(f"Curated photo fallback failed ({type(e).__name__})")
 
         # Tier 3: Wikipedia PageImages
         try:
@@ -222,12 +222,12 @@ async def generate_image_bytes(
                 for p in pages.values():
                     img_src = p.get("original", {}).get("source")
                     if img_src:
-                        logger.info(f"Downloading Wikipedia original image: {img_src}")
                         img_download = await client.get(img_src, headers=wiki_headers, timeout=10.0)
                         if img_download.status_code == 200 and len(img_download.content) > 1000:
+                            logger.info(f"Downloaded encyclopedic fallback image ({len(img_download.content)} bytes)")
                             return img_download.content, f"{core_term.title()} (Encyclopedic Visual)"
         except Exception as e:
-            logger.warning(f"Wikipedia image fallback failed: {e}")
+            logger.warning(f"Wikipedia image fallback failed ({type(e).__name__})")
 
         # Tier 4: General High-Resolution Nature/Abstract Default
         default_backup = "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1280&q=80"

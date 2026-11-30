@@ -2,8 +2,56 @@ import asyncio
 import time
 from collections import defaultdict
 from typing import Dict, List
-from fastapi import HTTPException, status
+
+from fastapi import HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
+
 from backend.config import get_settings
+
+
+def get_client_ip(request: Request) -> str:
+    """Extracts client IP cleanly behind Render/reverse proxies without trusting blank headers."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        first_ip = forwarded.split(",", 1)[0].strip()
+        if first_ip:
+            return first_ip
+    real_ip = request.headers.get("x-real-ip", "").strip()
+    if real_ip:
+        return real_ip
+    return get_remote_address(request) or "127.0.0.1"
+
+
+def ai_rate_limit() -> str:
+    """Per-IP limit string for AI chat/title/transcription endpoints."""
+    return f"{get_settings().effective_ai_rate_limit}/minute"
+
+
+def image_rate_limit() -> str:
+    """Stricter per-IP limit string for Image Studio generation/edit endpoints."""
+    return f"{get_settings().effective_image_rate_limit}/minute"
+
+
+def auth_rate_limit() -> str:
+    """Per-IP limit string for device registration and key updates."""
+    return f"{get_settings().effective_auth_rate_limit}/minute"
+
+
+limiter = Limiter(key_func=get_client_ip, headers_enabled=False)
+
+
+async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    """Returns a clean HTTP 429 JSON error with Retry-After when SlowAPI limit triggers."""
+    return JSONResponse(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        content={
+            "detail": f"Rate limit exceeded ({exc.detail}). Please slow down and try again shortly.",
+        },
+        headers={"Retry-After": "60"},
+    )
 
 
 class DeviceRateLimiter:
@@ -26,12 +74,10 @@ class DeviceRateLimiter:
         window_start = now - 60.0
 
         async with self._lock:
-            # Clean timestamps older than 60 seconds
             timestamps = self._history[device_id]
             valid_timestamps = [t for t in timestamps if t > window_start]
 
             if len(valid_timestamps) >= self.requests_per_minute:
-                # Calculate required sleep until oldest request expires
                 retry_after = int(valid_timestamps[0] - window_start) + 1
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -68,16 +114,15 @@ class FreeTierRequestQueue:
         self._semaphore.release()
 
 
-# Global singletons
-_limiter: DeviceRateLimiter = None
-_queue: FreeTierRequestQueue = None
+_limiter: DeviceRateLimiter | None = None
+_queue: FreeTierRequestQueue | None = None
 
 
 def get_rate_limiter() -> DeviceRateLimiter:
     global _limiter
     if _limiter is None:
         settings = get_settings()
-        _limiter = DeviceRateLimiter(requests_per_minute=settings.RATE_LIMIT_PER_MINUTE)
+        _limiter = DeviceRateLimiter(requests_per_minute=settings.effective_ai_rate_limit)
     return _limiter
 
 
@@ -87,3 +132,11 @@ def get_request_queue() -> FreeTierRequestQueue:
         settings = get_settings()
         _queue = FreeTierRequestQueue(concurrency_limit=settings.CONCURRENCY_LIMIT)
     return _queue
+
+
+def reset_rate_limiters() -> None:
+    """Resets in-memory SlowAPI and device rate limiter storage (for testing)."""
+    global _limiter, _queue
+    _limiter = None
+    _queue = None
+    limiter.reset()

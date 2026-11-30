@@ -26,6 +26,7 @@ import httpx
 from backend.config import get_settings
 from backend.models import ChatMessageSchema
 from backend.providers.base import LlmProvider, LlmProviderError
+from backend.services.security import redact_secrets
 
 logger = logging.getLogger("hitech.claude")
 
@@ -38,7 +39,7 @@ class ClaudeProvider(LlmProvider):
 
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self.settings = get_settings()
-        self.api_key = api_key or self.settings.ANTHROPIC_API_KEY
+        self.api_key = api_key or self.settings.get_sanitized_anthropic_key()
         self.model = model or self.settings.CLAUDE_MODEL
 
     def _build_system_prompt(
@@ -116,8 +117,9 @@ class ClaudeProvider(LlmProvider):
                             continue
 
             except Exception as e:
-                logger.error(f"[ClaudeProvider] Streaming error: {e}")
-                raise LlmProviderError(f"Claude streaming failure: {e}")
+                safe_err = redact_secrets(str(e))
+                logger.error(f"[ClaudeProvider] Streaming error: {safe_err}")
+                raise LlmProviderError(f"Claude streaming failure: {safe_err}")
 
     async def generate_title(self, history: List[ChatMessageSchema]) -> str:
         first_user = next((m for m in history if m.role == "user"), history[0])

@@ -1,26 +1,45 @@
 from datetime import datetime
-from typing import List, Literal, Optional
-from pydantic import BaseModel, Field
+from typing import Annotated, List, Literal, Optional
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+
+_NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def _require_non_blank(v: str, field_name: str = "value") -> str:
+    cleaned = v.strip()
+    if not cleaned:
+        raise ValueError(f"{field_name} cannot be blank")
+    return cleaned
 
 
 class ChatMessageSchema(BaseModel):
     """Schema representing an individual message in a conversation thread."""
-    id: str = Field(..., description="Unique message UUID")
+    id: str = Field(..., min_length=1, max_length=128, description="Unique message UUID")
     role: Literal["user", "assistant"] = Field(..., description="Message participant role")
-    text: str = Field(..., description="Content text of the message", max_length=32768)
+    text: str = Field(..., min_length=1, max_length=32768, description="Content text of the message")
     created_at: Optional[datetime] = Field(default=None, description="ISO timestamp")
+
+    @field_validator("id", "text")
+    @classmethod
+    def _validate_non_blank(cls, v: str, info) -> str:
+        return _require_non_blank(v, info.field_name)
 
 
 class ChatStreamRequest(BaseModel):
     """Incoming payload for SSE streaming generation."""
-    history: List[ChatMessageSchema] = Field(..., description="Chronological conversation history", min_length=1)
+    history: List[ChatMessageSchema] = Field(
+        ..., description="Chronological conversation history", min_length=1, max_length=100
+    )
     persona: Optional[str] = Field(default=None, description="Active executive persona prompt hint", max_length=512)
-    memories: List[str] = Field(default_factory=list, description="Top-k relevant memory snippets to inject", max_length=10)
+    memories: List[Annotated[str, StringConstraints(min_length=1, max_length=2048)]] = Field(
+        default_factory=list, description="Top-k relevant memory snippets to inject", max_length=10
+    )
 
 
 class TitleRequest(BaseModel):
     """Incoming payload for generating conversation title."""
-    history: List[ChatMessageSchema] = Field(..., description="Conversation messages", min_length=1)
+    history: List[ChatMessageSchema] = Field(..., description="Conversation messages", min_length=1, max_length=100)
 
 
 class TitleResponse(BaseModel):
@@ -30,7 +49,21 @@ class TitleResponse(BaseModel):
 
 class AuthRegisterRequest(BaseModel):
     """Anonymous device registration request."""
-    device_id: Optional[str] = Field(default=None, description="Client hardware UUID or generated identifier")
+    device_id: Optional[str] = Field(
+        default=None, max_length=128, description="Client hardware UUID or generated identifier"
+    )
+
+    @field_validator("device_id")
+    @classmethod
+    def _validate_device_id(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
+            raise ValueError("device_id contains invalid control or whitespace characters")
+        return cleaned
 
 
 class AuthRegisterResponse(BaseModel):
@@ -50,7 +83,7 @@ class HealthResponse(BaseModel):
 
 class SetApiKeyRequest(BaseModel):
     """Payload to configure or update GEMINI_API_KEY."""
-    api_key: str = Field(..., description="User Gemini API key from AI Studio")
+    api_key: str = Field(..., min_length=1, max_length=512, description="User Gemini API key from AI Studio")
 
 
 class KeyStatusResponse(BaseModel):
@@ -64,15 +97,23 @@ class KeyStatusResponse(BaseModel):
 # Image Studio Models
 # ==============================================================================
 
+AllowedAspectRatio = Literal["1:1", "4:5", "9:16", "16:9", "4:3", "3:4"]
+
+
 class ImageGenerateRequest(BaseModel):
     """Payload for text-to-image generation."""
     prompt: str = Field(..., min_length=1, max_length=2048, description="User's creative image prompt")
-    style: str = Field(default="photorealistic", description="Preset visual style")
-    aspect: str = Field(default="1:1", description="Aspect ratio preset: 1:1, 4:5, 9:16, 16:9")
-    seed: Optional[int] = Field(default=None, description="Optional seed for reproducible generation")
-    negative_prompt: Optional[str] = Field(default=None, description="Optional negative prompt tags")
+    style: str = Field(default="photorealistic", min_length=1, max_length=64, description="Preset visual style")
+    aspect: AllowedAspectRatio = Field(default="1:1", description="Aspect ratio preset: 1:1, 4:5, 9:16, 16:9, 4:3, 3:4")
+    seed: Optional[int] = Field(default=None, ge=0, le=2147483647, description="Optional seed for reproducible generation")
+    negative_prompt: Optional[str] = Field(default=None, max_length=1024, description="Optional negative prompt tags")
     magic_prompt: bool = Field(default=True, description="Whether to run LLM Magic Prompt enhancement & translation")
     variants: int = Field(default=1, ge=1, le=4, description="Number of image variants to generate (1-4)")
+
+    @field_validator("prompt", "style")
+    @classmethod
+    def _validate_non_blank(cls, v: str, info) -> str:
+        return _require_non_blank(v, info.field_name)
 
 
 class ImageGenerateResponse(BaseModel):
@@ -115,8 +156,13 @@ class ImageDescribeResponse(BaseModel):
 class MagicPromptRequest(BaseModel):
     """Payload to enhance and translate a user prompt."""
     prompt: str = Field(..., min_length=1, max_length=2048)
-    style: str = Field(default="photorealistic")
-    aspect: str = Field(default="1:1")
+    style: str = Field(default="photorealistic", min_length=1, max_length=64)
+    aspect: AllowedAspectRatio = Field(default="1:1")
+
+    @field_validator("prompt", "style")
+    @classmethod
+    def _validate_non_blank(cls, v: str, info) -> str:
+        return _require_non_blank(v, info.field_name)
 
 
 class MagicPromptResponse(BaseModel):
@@ -130,9 +176,14 @@ class MagicPromptResponse(BaseModel):
 
 class IntentRouteRequest(BaseModel):
     """Payload to route user intent."""
-    prompt: str = Field(..., min_length=1)
+    prompt: str = Field(..., min_length=1, max_length=2048)
     has_image: bool = Field(default=False)
     has_previous_image: bool = Field(default=False)
+
+    @field_validator("prompt")
+    @classmethod
+    def _validate_non_blank(cls, v: str) -> str:
+        return _require_non_blank(v, "prompt")
 
 
 class IntentRouteResponse(BaseModel):
@@ -141,4 +192,3 @@ class IntentRouteResponse(BaseModel):
     explanation: str
     refined_instruction: str
     edit_supported: bool
-

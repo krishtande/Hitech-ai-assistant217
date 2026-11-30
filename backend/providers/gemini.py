@@ -13,6 +13,7 @@ from backend.models import ChatMessageSchema
 from backend.providers.base import LlmProvider, LlmProviderError, LlmRateLimitError
 from backend.services.economic_calendar import fetch_economic_calendar
 from backend.services.market import fetch_live_market_quotes
+from backend.services.security import redact_secrets
 from backend.services.sovereign_intelligence import (
     _try_extract_datetime,
     _try_extract_math,
@@ -336,7 +337,8 @@ class GeminiProvider(LlmProvider):
                         model_idx += 1
                         continue
 
-                logger.error(f"[GeminiProvider] Google API Error ({status_code}): {error_msg}")
+                safe_error_msg = redact_secrets(error_msg)
+                logger.error(f"[GeminiProvider] Google API Error ({status_code}): {safe_error_msg}")
                 try:
                     async for chunk in self._stream_pollinations_llm(history, persona, memories):
                         yield chunk
@@ -344,7 +346,7 @@ class GeminiProvider(LlmProvider):
                 except Exception:
                     pass
                 fallback_text = (
-                    f"> ⚠️ *Google API reported:* `{error_msg}`. *Operating in sovereign local mode:*\n\n"
+                    f"> ⚠️ *Google API reported:* `{safe_error_msg}`. *Operating in sovereign local mode:*\n\n"
                     + await asyncio.to_thread(self._get_sovereign_response, last_user_msg, persona)
                 )
                 for word in fallback_text.split(" "):
@@ -353,7 +355,7 @@ class GeminiProvider(LlmProvider):
                 return
 
             except Exception as e:
-                logger.error(f"[GeminiProvider] Unexpected failure during generation: {e}")
+                logger.error(f"[GeminiProvider] Unexpected failure during generation: {redact_secrets(str(e))}")
                 try:
                     async for chunk in self._stream_pollinations_llm(history, persona, memories):
                         yield chunk
@@ -395,7 +397,7 @@ class GeminiProvider(LlmProvider):
             if 3 <= len(raw_title) <= 50:
                 return raw_title
         except Exception as e:
-            logger.warning(f"[GeminiProvider] Title generation fallback triggered: {e}")
+            logger.warning(f"[GeminiProvider] Title generation fallback triggered: {redact_secrets(str(e))}")
 
         words = first_user.text.strip().split()
         return " ".join(words[:4]) if len(words) <= 4 else f"{' '.join(words[:4])}..."

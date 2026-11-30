@@ -5,6 +5,7 @@ from typing import Optional, Dict, Any, Tuple
 import httpx
 
 from backend.config import get_settings
+from backend.services.security import redact_secrets
 
 logger = logging.getLogger("hitech.image.magic_prompt")
 
@@ -235,7 +236,7 @@ async def call_gemini_magic_prompt(raw_prompt: str, style: str) -> Optional[Dict
                 if parsed:
                     return parsed
     except Exception as e:
-        logger.warning(f"Gemini magic prompt generation failed: {e}. Falling back.")
+        logger.warning(f"Gemini magic prompt generation failed: {redact_secrets(str(e))}. Falling back.")
 
     return None
 

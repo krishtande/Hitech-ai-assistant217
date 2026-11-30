@@ -24,7 +24,7 @@ class CloudflareImageProvider(BaseImageProvider):
 
     def __init__(self, account_id: Optional[str] = None, api_token: Optional[str] = None):
         settings = get_settings()
-        self.account_id = account_id or settings.CLOUDFLARE_ACCOUNT_ID
+        self.account_id = account_id or settings.get_sanitized_cloudflare_account_id()
         self.api_token = api_token or settings.get_sanitized_cloudflare_token()
 
     def is_configured(self) -> bool:

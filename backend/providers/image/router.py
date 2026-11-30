@@ -8,6 +8,7 @@ from backend.providers.image.aihorde_provider import AiHordeImageProvider
 from backend.providers.image.cloudflare_provider import CloudflareImageProvider
 from backend.providers.image.huggingface_provider import HuggingFaceImageProvider
 from backend.providers.image.gemini_provider import GeminiImageProvider
+from backend.services.security import redact_secrets
 
 logger = logging.getLogger("hitech.image.router")
 
@@ -125,14 +126,14 @@ async def execute_generate_with_fallback(
             return result
         except Exception as e:
             logger.warning(
-                f"Image generation failed on provider '{provider.name}': {str(e)}. "
+                f"Image generation failed on provider '{provider.name}': {redact_secrets(str(e))}. "
                 f"Falling back to next provider in chain."
             )
             last_error = e
 
     # If all in chain failed, fallback directly to MockProvider
     mock = init_providers()["mock"]
-    logger.error(f"All image providers failed. Final fallback to mock provider. Last error: {last_error}")
+    logger.error(f"All image providers failed. Final fallback to mock provider. Last error: {redact_secrets(str(last_error))}")
     return await mock.generate(
         prompt=prompt,
         style=style,
@@ -174,14 +175,14 @@ async def execute_edit_with_fallback(
             return result
         except Exception as e:
             logger.warning(
-                f"Image edit failed on provider '{provider.name}': {str(e)}. "
+                f"Image edit failed on provider '{provider.name}': {redact_secrets(str(e))}. "
                 f"Falling back to next provider."
             )
             last_error = e
 
     # Fallback to mock
     mock = init_providers()["mock"]
-    logger.error(f"All image edit providers failed. Final fallback to mock provider. Last error: {last_error}")
+    logger.error(f"All image edit providers failed. Final fallback to mock provider. Last error: {redact_secrets(str(last_error))}")
     return await mock.edit(
         image_bytes=image_bytes,
         instruction=instruction,
