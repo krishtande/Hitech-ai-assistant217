@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider_provider.dart';
+import 'package:hitech/core/ai/models/ai_provider_config.dart';
+import 'package:hitech/core/ai/services/api_key_vault_service.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/constants/motion_helper.dart';
 import 'package:hitech/core/desktop/desktop_service.dart';
@@ -50,6 +52,7 @@ class SettingsController extends StateNotifier<SettingsState> {
 
   final Ref _ref;
   final ConversationRepository _repo;
+  bool _geminiKeyMutated = false;
 
   SettingsController(this._ref, this._repo)
       : super(SettingsState(
@@ -84,7 +87,7 @@ class SettingsController extends StateNotifier<SettingsState> {
       final useMockAi = prefs.getBool(_kKeyUseMockAi) ?? false;
       final backendUrl = AppBackendConfig.resolveEffectiveUrl(prefs.getString(_kKeyBackendUrl));
       final aiBrain = prefs.getString(_kKeyAiBrain) ?? 'gemini';
-      final geminiKey = prefs.getString(_kKeyGeminiApiKey) ?? '';
+      final legacyPlainKey = (prefs.getString(_kKeyGeminiApiKey) ?? '').trim();
       final enableDocQa = prefs.getBool(_kKeyEnableDocQa) ?? true;
       final enableSmartTools = prefs.getBool(_kKeyEnableSmartTools) ?? true;
       final enableUniversalCapture = prefs.getBool(_kKeyEnableUniversalCapture) ?? true;
@@ -116,6 +119,7 @@ class SettingsController extends StateNotifier<SettingsState> {
         _ref.read(reduceMotionProvider.notifier).state = reduceMotion;
       } catch (_) {}
 
+      if (!mounted) return;
       state = state.copyWith(
         language: language,
         accentIntensity: accent,
@@ -140,17 +144,38 @@ class SettingsController extends StateNotifier<SettingsState> {
         useMockAi: useMockAi,
         backendUrl: backendUrl,
         aiBrain: aiBrain,
-        geminiApiKey: geminiKey,
+        geminiApiKey: legacyPlainKey,
         enableDocumentQa: enableDocQa,
         enableSmartTools: enableSmartTools,
         enableUniversalCapture: enableUniversalCapture,
         enableScreenAwareHelp: enableScreenAwareHelp,
       );
+
+      // Load/migrate encrypted Gemini key after synchronous prefs state commit
+      await _loadOrMigrateEncryptedGeminiKey(prefs, legacyPlainKey);
     } catch (_) {
       if (mounted) {
         state = state.copyWith(isLoaded: true);
       }
     }
+  }
+
+  Future<void> _loadOrMigrateEncryptedGeminiKey(
+    SharedPreferences prefs,
+    String legacyPlainKey,
+  ) async {
+    try {
+      final keyVault = _ref.read(apiKeyVaultServiceProvider);
+      if (legacyPlainKey.isNotEmpty) {
+        await keyVault.storeApiKey(AiProviderType.gemini, legacyPlainKey);
+        await prefs.remove(_kKeyGeminiApiKey);
+        return;
+      }
+      final encryptedKey = (await keyVault.getApiKey(AiProviderType.gemini)) ?? '';
+      if (mounted && !_geminiKeyMutated && encryptedKey != state.geminiApiKey) {
+        state = state.copyWith(geminiApiKey: encryptedKey);
+      }
+    } catch (_) {}
   }
 
   Future<void> setLanguage(String lang) async {
@@ -385,10 +410,18 @@ class SettingsController extends StateNotifier<SettingsState> {
   }
 
   Future<void> setGeminiApiKey(String key) async {
-    state = state.copyWith(geminiApiKey: key);
+    _geminiKeyMutated = true;
+    final cleanKey = key.trim();
+    state = state.copyWith(geminiApiKey: cleanKey);
     try {
+      final keyVault = _ref.read(apiKeyVaultServiceProvider);
+      await keyVault.storeApiKey(AiProviderType.gemini, cleanKey);
+      if (cleanKey.isNotEmpty) {
+        await keyVault.setActiveProvider(AiProviderType.gemini);
+      }
+      // Ensure no legacy plaintext copy remains in SharedPreferences
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kKeyGeminiApiKey, key);
+      await prefs.remove(_kKeyGeminiApiKey);
     } catch (_) {}
   }
 
@@ -448,8 +481,10 @@ class SettingsController extends StateNotifier<SettingsState> {
       _ref.read(chatControllerProvider.notifier).newChat();
       _ref.read(conversationListControllerProvider.notifier).clearSelection();
       _ref.read(memoryControllerProvider.notifier).clearAllMemories();
+      await _ref.read(apiKeyVaultServiceProvider).removeApiKey(AiProviderType.gemini);
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
+      state = state.copyWith(geminiApiKey: '');
     } finally {
       state = state.copyWith(isPurging: false);
     }

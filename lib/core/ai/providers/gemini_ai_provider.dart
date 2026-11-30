@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 
@@ -79,17 +80,21 @@ class GeminiAiProvider implements AiProvider {
 
     for (final activeModel in candidateModels) {
       final url = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/$activeModel:streamGenerateContent?alt=sse&key=$apiKey',
+        'https://generativelanguage.googleapis.com/v1beta/models/$activeModel:streamGenerateContent?alt=sse',
       );
       final request = http.Request('POST', url)
         ..headers['Content-Type'] = 'application/json'
+        ..headers['x-goog-api-key'] = apiKey
         ..body = jsonEncode(requestBody);
 
       http.StreamedResponse candidateResponse;
       try {
         candidateResponse = await _client.send(request);
       } catch (e) {
-        throw AiProviderException('Failed to connect to Google Gemini: $e', cause: e);
+        throw AiProviderException(
+          'Failed to connect to Google Gemini: ${redactSecrets('$e')}',
+          cause: e,
+        );
       }
 
       if (candidateResponse.statusCode == 200) {
@@ -144,7 +149,7 @@ class GeminiAiProvider implements AiProvider {
             }
           }
         } catch (e) {
-          debugPrint('[GeminiProvider] SSE Chunk decode error: $e');
+          debugPrint('[GeminiProvider] SSE Chunk decode error: ${redactSecrets('$e')}');
         }
       }
     }

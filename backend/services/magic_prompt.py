@@ -208,7 +208,7 @@ async def call_gemini_magic_prompt(raw_prompt: str, style: str) -> Optional[Dict
     if not api_key:
         return None
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
     system_prompt = _build_magic_system_prompt(style)
 
     body = {
@@ -224,7 +224,11 @@ async def call_gemini_magic_prompt(raw_prompt: str, style: str) -> Optional[Dict
 
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.post(url, json=body)
+            resp = await client.post(
+                url,
+                headers={"x-goog-api-key": api_key},
+                json=body,
+            )
             if resp.status_code == 200:
                 text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
                 parsed = _parse_magic_json(text)

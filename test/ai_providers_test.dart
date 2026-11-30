@@ -12,6 +12,8 @@ import 'package:hitech/core/ai/providers/ollama_ai_provider.dart';
 import 'package:hitech/core/ai/providers/openai_ai_provider.dart';
 import 'package:hitech/core/ai/services/api_key_vault_service.dart';
 import 'package:hitech/core/ai/services/local_knowledge_engine.dart';
+import 'package:hitech/core/config/app_backend_config.dart';
+import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/briefing/data/briefing_repository.dart';
 import 'package:hitech/features/vault/services/vault_crypto_service.dart';
 import 'package:hitech/models/chat_message.dart';
@@ -138,6 +140,8 @@ void main() {
 
       final mockClient = MockClient((request) async {
         expect(request.url.host, contains('googleapis.com'));
+        expect(request.url.queryParameters.containsKey('key'), isFalse);
+        expect(request.headers['x-goog-api-key'], equals('AIzaSyD-TestKey'));
         return http.Response(sseBody, 200);
       });
 
@@ -360,6 +364,23 @@ void main() {
       expect(ans1, isNot(equals(ans2)));
       expect(ans2, isNot(equals(ans3)));
       expect(ans1, isNot(equals(ans3)));
+    });
+
+    test('Security helpers redact credentials and validate backend transport URLs', () {
+      const sample =
+          'Error calling https://api.example.com?alt=sse&key=AIzaSySecret123456 '
+          'with Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig and sk-proj-abcd1234567890';
+      final cleaned = redactSecrets(sample);
+      expect(cleaned, isNot(contains('AIzaSySecret123456')));
+      expect(cleaned, isNot(contains('eyJhbGciOiJIUzI1NiJ9')));
+      expect(cleaned, isNot(contains('sk-proj-abcd1234567890')));
+      expect(cleaned, contains('[REDACTED]'));
+
+      expect(AppBackendConfig.isSecureForSecrets('https://api.hitech.example'), isTrue);
+      expect(AppBackendConfig.isSecureForSecrets('http://localhost:8000'), isTrue);
+      expect(AppBackendConfig.isSecureForSecrets('http://127.0.0.1:8000'), isTrue);
+      expect(AppBackendConfig.isSecureForSecrets('http://192.168.1.50:8000'), isFalse);
+      expect(AppBackendConfig.isSecureForSecrets('http://example.com'), isFalse);
     });
   });
 }

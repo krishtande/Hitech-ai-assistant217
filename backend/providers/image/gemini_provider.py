@@ -58,7 +58,7 @@ class GeminiImageProvider(BaseImageProvider):
         elif aspect in ["4:5", "portrait", "3:4"]:
             aspect_ratio = "3:4"
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={self.api_key}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict"
 
         payload = {
             "instances": [{"prompt": prompt}],
@@ -73,7 +73,11 @@ class GeminiImageProvider(BaseImageProvider):
             payload["parameters"]["negativePrompt"] = negative_prompt
 
         async with httpx.AsyncClient(timeout=45.0) as client:
-            resp = await client.post(url, json=payload)
+            resp = await client.post(
+                url,
+                headers={"x-goog-api-key": self.api_key or ""},
+                json=payload,
+            )
             if resp.status_code == 200:
                 data = resp.json()
                 predictions = data.get("predictions", [])
@@ -119,7 +123,7 @@ class GeminiImageProvider(BaseImageProvider):
         b64_image = base64.b64encode(image_bytes).decode("utf-8")
 
         # Use Gemini 2.5 Flash to synthesize edit instructions or multimodal image output
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={self.api_key}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 
         system_instruction = (
             "You are a professional image editing agent. The user has provided an image and an edit instruction. "
@@ -146,7 +150,11 @@ class GeminiImageProvider(BaseImageProvider):
         }
 
         async with httpx.AsyncClient(timeout=35.0) as client:
-            resp = await client.post(url, json=body)
+            resp = await client.post(
+                url,
+                headers={"x-goog-api-key": self.api_key or ""},
+                json=body,
+            )
             if resp.status_code == 200:
                 data = resp.json()
                 try:
@@ -154,7 +162,7 @@ class GeminiImageProvider(BaseImageProvider):
                 except Exception:
                     refined_prompt = instruction
 
-                logger.info(f"Refined edit prompt from image analysis: {refined_prompt}")
+                logger.info(f"Refined edit prompt generated (chars={len(refined_prompt)})")
                 # Generate revised image based on the refined prompt
                 result = await self.generate(prompt=refined_prompt, seed=active_seed)
                 result.final_prompt = refined_prompt
@@ -170,7 +178,7 @@ class GeminiImageProvider(BaseImageProvider):
             raise ValueError("Gemini API Key is not configured.")
 
         b64_image = base64.b64encode(image_bytes).decode("utf-8")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={self.api_key}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 
         prompt_text = (
             "Analyze this image and describe it for an AI image generator. "
@@ -197,7 +205,11 @@ class GeminiImageProvider(BaseImageProvider):
         }
 
         async with httpx.AsyncClient(timeout=25.0) as client:
-            resp = await client.post(url, json=body)
+            resp = await client.post(
+                url,
+                headers={"x-goog-api-key": self.api_key or ""},
+                json=body,
+            )
             if resp.status_code == 200:
                 data = resp.json()
                 raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()

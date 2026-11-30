@@ -2,6 +2,7 @@ import json
 import logging
 import mimetypes
 from pathlib import Path
+import re
 import time
 from typing import AsyncIterator, Optional
 import urllib.parse
@@ -58,6 +59,17 @@ logger = logging.getLogger("hitech.server")
 
 settings = get_settings()
 
+
+def _redact_secrets(raw: str) -> str:
+    """Masks query keys, Bearer tokens, and provider API key patterns in logs/errors."""
+    if not raw:
+        return raw
+    masked = re.sub(r"([?&](?:key|api_key|apikey|token)=)[^&\s]+", r"\1[REDACTED]", raw, flags=re.IGNORECASE)
+    masked = re.sub(r"Bearer\s+[A-Za-z0-9\-._~+/]+=*", "Bearer [REDACTED]", masked, flags=re.IGNORECASE)
+    masked = re.sub(r"\bAIza[0-9A-Za-z\-_]{12,}", "AIza[REDACTED]", masked)
+    masked = re.sub(r"\bsk-[A-Za-z0-9\-_]{12,}", "sk-[REDACTED]", masked)
+    return masked
+
 app = FastAPI(
     title="HiTech Sovereign Proxy",
     description="Privacy-preserving backend proxy for HiTech Sovereign AI Assistant",
@@ -89,11 +101,11 @@ def _check_and_increment_image_quota(client_id: str) -> int:
 # Security Middlewares
 # ------------------------------------------------------------------------------
 
-# 1. CORS configured for local, LAN, and cloud/tunnel origins
+# 1. CORS configured for local and LAN origins (configurable via ALLOWED_ORIGIN_REGEX)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$|^https://[a-zA-Z0-9-]+\.(trycloudflare\.com|onrender\.com|vercel\.app|netlify\.app)$",
+    allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
@@ -155,14 +167,21 @@ async def get_key_status():
 
 
 @app.post("/v1/settings/gemini-key")
-async def save_gemini_key(payload: SetApiKeyRequest):
+async def save_gemini_key(
+    payload: SetApiKeyRequest,
+    device_id: str = Depends(verify_device_token),
+):
     """
     Saves and activates user's Gemini API key without restarting server.
     Persists to backend/.env and triggers settings reload.
+    Requires authenticated device token and rejects newline injection.
     """
-    new_key = payload.api_key.strip()
-    if not new_key:
-        raise HTTPException(status_code=400, detail="API key cannot be empty")
+    raw_key = payload.api_key or ""
+    if any(ch in raw_key for ch in ("\r", "\n", "\x00")):
+        raise HTTPException(status_code=400, detail="Invalid API key format.")
+    new_key = raw_key.strip()
+    if not new_key or any(ch.isspace() for ch in new_key):
+        raise HTTPException(status_code=400, detail="API key cannot be empty or contain spaces")
 
     from pathlib import Path
     backend_env = Path(__file__).resolve().parent / ".env"
@@ -273,7 +292,7 @@ async def chat_stream(
             yield f"event: error\ndata: {error_payload}\n\n"
 
         except Exception as e:
-            logger.error(f"Unhandled stream exception: {e}")
+            logger.error(f"Unhandled stream exception: {_redact_secrets(str(e))}")
             error_payload = json.dumps({"code": "INTERNAL_ERROR", "message": "An unexpected error occurred."})
             yield f"event: error\ndata: {error_payload}\n\n"
 
@@ -322,10 +341,11 @@ async def transcribe_audio(
         transcription = await transcribe_audio_bytes(content, filename=file.filename or "audio.wav")
         return {"text": transcription}
     except Exception as e:
-        logger.error(f"Transcription error: {e}")
+        safe_err = _redact_secrets(str(e))
+        logger.error(f"Transcription error: {safe_err}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Transcription failed: {str(e)}",
+            detail=f"Transcription failed: {safe_err}",
         )
 
 
@@ -394,7 +414,7 @@ async def v1_generate_image(req: ImageGenerateRequest, request: Request):
     quota_left = _check_and_increment_image_quota(client_ip)
 
     start_time = time.time()
-    logger.info(f"Generating image. Prompt: '{req.prompt}', style: '{req.style}', variants: {req.variants}")
+    logger.info(f"Generating image (style={req.style}, variants={req.variants}, prompt_chars={len(req.prompt)})")
 
     # 1. Expand prompt if magic_prompt requested
     expanded_meta = await expand_magic_prompt(
@@ -509,7 +529,7 @@ async def v1_edit_image(
     intent_data = classify_intent(prompt=instruction, has_image=True)
     refined_instruction = intent_data["instruction"]
 
-    logger.info(f"Editing image. Original: '{instruction}', Refined: '{refined_instruction}'")
+    logger.info(f"Editing image (instruction_chars={len(instruction)}, refined_chars={len(refined_instruction)})")
 
     res = await execute_edit_with_fallback(
         image_bytes=image_bytes,
@@ -601,10 +621,11 @@ async def generate_image(
             },
         )
     except Exception as e:
-        logger.error(f"Image generation failed: {e}")
+        safe_err = _redact_secrets(str(e))
+        logger.error(f"Image generation failed: {safe_err}")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Could not generate image: {str(e)}",
+            detail=f"Could not generate image: {safe_err}",
         )
 
 

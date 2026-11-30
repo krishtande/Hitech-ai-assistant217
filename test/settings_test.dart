@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider_provider.dart';
 import 'package:hitech/core/ai/mock_ai_provider.dart';
+import 'package:hitech/core/ai/models/ai_provider_config.dart';
+import 'package:hitech/core/ai/services/api_key_vault_service.dart';
 import 'package:hitech/core/theme/theme_provider.dart';
 import 'package:hitech/data/database/app_database.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
@@ -81,10 +83,50 @@ void main() {
       await controller.setAutoLockMinutes(5);
       expect(container.read(settingsControllerProvider).autoLockMinutes, equals(5));
 
+      // API key persists encrypted in ApiKeyVaultService, never plaintext SharedPreferences
+      await controller.setGeminiApiKey('AIzaSyD-SecretVaultTest12345');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('hitech_gemini_api_key'), isNull);
+      expect(
+        await container.read(apiKeyVaultServiceProvider).getApiKey(AiProviderType.gemini),
+        equals('AIzaSyD-SecretVaultTest12345'),
+      );
+
       // Export JSON string
       final jsonOutput = await controller.exportDataAsJsonString();
       expect(jsonOutput, contains('HiTech Executive Assistant'));
       expect(jsonOutput, contains('conversations'));
+
+      container.dispose();
+    });
+
+    test('SettingsController migrates legacy plaintext Gemini key into encrypted vault', () async {
+      SharedPreferences.setMockInitialValues({'hitech_gemini_api_key': 'AIzaSyD-LegacyMigrated99'});
+      final container = ProviderContainer(
+        overrides: [
+          conversationRepositoryProvider.overrideWithValue(repo),
+          mockAiProvider.overrideWithValue(mockAi),
+          aiProviderProvider.overrideWithValue(mockAi),
+          vaultControllerProvider.overrideWith((ref) => VaultController(
+                VaultAuthService(crypto: VaultCryptoService(), biometricsOverride: false),
+                VaultCryptoService(),
+                repo,
+                mockAi,
+                enableInactivityTimer: false,
+              )),
+        ],
+      );
+
+      container.read(settingsControllerProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('hitech_gemini_api_key'), isNull);
+      expect(container.read(settingsControllerProvider).geminiApiKey, equals('AIzaSyD-LegacyMigrated99'));
+      expect(
+        await container.read(apiKeyVaultServiceProvider).getApiKey(AiProviderType.gemini),
+        equals('AIzaSyD-LegacyMigrated99'),
+      );
 
       container.dispose();
     });

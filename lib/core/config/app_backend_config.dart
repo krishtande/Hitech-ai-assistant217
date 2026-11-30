@@ -59,5 +59,19 @@ class AppBackendConfig {
   static String _stripTrailingSlash(String url) {
     return url.endsWith('/') ? url.substring(0, url.length - 1) : url;
   }
+
+  /// Returns true only when transmitting sensitive credentials over [rawUrl]
+  /// is protected by HTTPS or stays strictly on loopback (`localhost`/`127.0.0.1`).
+  static bool isSecureForSecrets(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || !uri.hasScheme) return false;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'https') return true;
+    if (scheme == 'http') {
+      final host = uri.host.toLowerCase();
+      return host == 'localhost' || host == '127.0.0.1' || host == '::1';
+    }
+    return false;
+  }
 }
 

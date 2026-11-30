@@ -124,3 +124,20 @@ def test_title_generation(mock_get_provider, client, auth_headers):
     response = client.post("/v1/title", json=payload, headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["title"] == "Q4 Portfolio Review"
+
+
+def test_security_jwt_and_gemini_key_endpoint(client, auth_headers):
+    """Ensure weak default JWT secret is replaced and key endpoint enforces auth & format."""
+    settings = get_settings()
+    assert len(settings.JWT_SECRET) >= 16
+    assert settings.JWT_SECRET != "hitech_sovereign_proxy_jwt_secret_change_me"
+
+    unauth = client.post("/v1/settings/gemini-key", json={"api_key": "test_key_value"})
+    assert unauth.status_code == 401
+
+    injected = client.post(
+        "/v1/settings/gemini-key",
+        json={"api_key": "abc\nMALICIOUS=1"},
+        headers=auth_headers,
+    )
+    assert injected.status_code == 400

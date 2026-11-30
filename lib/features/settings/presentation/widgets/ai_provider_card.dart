@@ -5,9 +5,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/models/ai_provider_config.dart';
 import 'package:hitech/core/ai/services/api_key_vault_service.dart';
+import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
 import 'package:hitech/core/network/connectivity_controller.dart';
 import 'package:hitech/core/theme/app_colors.dart';
+import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/ghost_button.dart';
@@ -92,28 +94,45 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
       _keySaveSuccess = null;
     });
 
-    // 1. Always persist locally in settings and on-device secure vault first
+    // 1. Always persist locally in AES-256-GCM encrypted key vault (never plaintext prefs)
     try {
       await ref.read(settingsControllerProvider.notifier).setGeminiApiKey(key);
-      final keyVault = ref.read(apiKeyVaultServiceProvider);
-      await keyVault.storeApiKey(AiProviderType.gemini, key);
-      await keyVault.setActiveProvider(AiProviderType.gemini);
     } catch (e) {
-      debugPrint('[AiProviderCard] Local key persist error: $e');
+      debugPrint('[AiProviderCard] Local key persist error: ${redactSecrets('$e')}');
     }
 
-    // 2. Also sync to backend proxy if reachable
+    // 2. Sync to backend proxy only over HTTPS or loopback with Bearer token auth
     bool backendSynced = false;
+    bool skippedInsecureTransport = false;
     if (url.isNotEmpty) {
-      try {
-        final res = await http.post(
-          Uri.parse('$url/v1/settings/gemini-key'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'api_key': key}),
-        ).timeout(const Duration(seconds: 5));
-        backendSynced = res.statusCode == 200;
-      } catch (_) {
-        backendSynced = false;
+      if (!AppBackendConfig.isSecureForSecrets(url)) {
+        skippedInsecureTransport = true;
+      } else {
+        try {
+          final authRes = await http.post(
+            Uri.parse('$url/v1/auth/register'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({}),
+          ).timeout(const Duration(seconds: 4));
+
+          if (authRes.statusCode == 200) {
+            final authData = jsonDecode(authRes.body) as Map<String, dynamic>;
+            final token = (authData['token'] as String?) ?? '';
+            if (token.isNotEmpty) {
+              final res = await http.post(
+                Uri.parse('$url/v1/settings/gemini-key'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $token',
+                },
+                body: jsonEncode({'api_key': key}),
+              ).timeout(const Duration(seconds: 5));
+              backendSynced = res.statusCode == 200;
+            }
+          }
+        } catch (_) {
+          backendSynced = false;
+        }
       }
     }
 
@@ -123,8 +142,10 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
         _keySaveSuccess = true;
         _hasActiveKey = true;
         _keySaveMessage = backendSynced
-            ? '✅ Gemini API Key saved locally & synced with backend proxy!'
-            : '✅ Gemini API Key activated! Live Google Gemini AI is now active.';
+            ? '✅ Gemini API Key encrypted locally & synced with backend proxy!'
+            : skippedInsecureTransport
+                ? '✅ Gemini API Key encrypted locally! (Skipped remote HTTP sync — use HTTPS for remote backend.)'
+                : '✅ Gemini API Key activated & encrypted locally!';
       });
       _geminiKeyController.clear();
     }

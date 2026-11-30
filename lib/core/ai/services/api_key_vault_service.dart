@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/models/ai_provider_config.dart';
+import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/vault/services/vault_crypto_service.dart';
 
 final apiKeyVaultServiceProvider = Provider<ApiKeyVaultService>((ref) {
@@ -41,7 +42,7 @@ class ApiKeyVaultService {
     try {
       await _secureStorage.write(key: key, value: value);
     } catch (e) {
-      debugPrint('[ApiKeyVault] Secure write fallback: $e');
+      debugPrint('[ApiKeyVault] Secure write fallback: ${redactSecrets('$e')}');
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('$_kFallbackPrefix$key', value);
     }
@@ -52,7 +53,7 @@ class ApiKeyVaultService {
       final val = await _secureStorage.read(key: key);
       if (val != null) return val;
     } catch (e) {
-      debugPrint('[ApiKeyVault] Secure read fallback: $e');
+      debugPrint('[ApiKeyVault] Secure read fallback: ${redactSecrets('$e')}');
     }
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('$_kFallbackPrefix$key');
@@ -108,7 +109,7 @@ class ApiKeyVaultService {
       final decrypted = await _crypto.decryptText(encrypted);
       return decrypted.trim();
     } catch (e) {
-      debugPrint('[ApiKeyVault] Failed to decrypt key for ${type.name}: $e');
+      debugPrint('[ApiKeyVault] Failed to decrypt key for ${type.name}: ${redactSecrets('$e')}');
       return null;
     }
   }

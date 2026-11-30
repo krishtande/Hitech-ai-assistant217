@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
+import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/models/chat_message.dart';
 
@@ -164,7 +165,7 @@ class ProxyAiProvider implements AiProvider {
         token = await _getOrRegisterToken();
       } catch (e) {
         if (fallbackProvider != null && !isCancelled) {
-          debugPrint('[ProxyAiProvider] Backend unavailable, seamlessly falling back to sovereign AI engine: $e');
+          debugPrint('[ProxyAiProvider] Backend unavailable, seamlessly falling back to sovereign AI engine: ${redactSecrets('$e')}');
           await _delegateToFallback(controller, history, persona, isCancelled);
           return;
         }
@@ -267,16 +268,16 @@ class ProxyAiProvider implements AiProvider {
 
             if (currentEvent == 'error') {
               if (fallbackProvider != null && !isCancelled) {
-                debugPrint('[ProxyAiProvider] Backend emitted error event, delegating to fallback: $dataStr');
+                debugPrint('[ProxyAiProvider] Backend emitted error event, delegating to fallback: ${redactSecrets(dataStr)}');
                 await _delegateToFallback(controller, history, persona, isCancelled);
                 return;
               }
               try {
                 final errJson = jsonDecode(dataStr) as Map<String, dynamic>;
-                final msg = errJson['message'] ?? 'An error occurred during generation';
+                final msg = redactSecrets((errJson['message'] ?? 'An error occurred during generation').toString());
                 controller.addError(AiProviderException(msg));
               } catch (_) {
-                controller.addError(AiProviderException(dataStr));
+                controller.addError(AiProviderException(redactSecrets(dataStr)));
               }
               break;
             }
@@ -288,7 +289,7 @@ class ProxyAiProvider implements AiProvider {
                 controller.add(tokenChunk);
               }
             } catch (e) {
-              debugPrint('[ProxyAiProvider] SSE chunk parse error: $e');
+              debugPrint('[ProxyAiProvider] SSE chunk parse error: ${redactSecrets('$e')}');
             }
           }
         }
@@ -298,19 +299,19 @@ class ProxyAiProvider implements AiProvider {
         }
       } on http.ClientException catch (e) {
         if (fallbackProvider != null && !isCancelled) {
-          debugPrint('[ProxyAiProvider] Network client error, falling back: $e');
+          debugPrint('[ProxyAiProvider] Network client error, falling back: ${redactSecrets('$e')}');
           await _delegateToFallback(controller, history, persona, isCancelled);
           return;
         }
         if (!isCancelled) {
           controller.addError(
-            AiProviderException('Connection to AI proxy lost: ${e.message}', cause: e),
+            AiProviderException('Connection to AI proxy lost: ${redactSecrets(e.message)}', cause: e),
           );
           await controller.close();
         }
       } on TimeoutException catch (e) {
         if (fallbackProvider != null && !isCancelled) {
-          debugPrint('[ProxyAiProvider] Timeout, falling back: $e');
+          debugPrint('[ProxyAiProvider] Timeout, falling back: ${redactSecrets('$e')}');
           await _delegateToFallback(controller, history, persona, isCancelled);
           return;
         }
@@ -322,7 +323,7 @@ class ProxyAiProvider implements AiProvider {
         }
       } catch (e) {
         if (fallbackProvider != null && !isCancelled) {
-          debugPrint('[ProxyAiProvider] Exception, falling back: $e');
+          debugPrint('[ProxyAiProvider] Exception, falling back: ${redactSecrets('$e')}');
           await _delegateToFallback(controller, history, persona, isCancelled);
           return;
         }
@@ -409,7 +410,7 @@ class ProxyAiProvider implements AiProvider {
         }
       }
     } catch (e) {
-      debugPrint('[ProxyAiProvider] Title generation fallback: $e');
+      debugPrint('[ProxyAiProvider] Title generation fallback: ${redactSecrets('$e')}');
       if (fallbackProvider != null) {
         try {
           return await fallbackProvider!.generateTitle(history);

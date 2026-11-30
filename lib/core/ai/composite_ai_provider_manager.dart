@@ -9,6 +9,7 @@ import 'package:hitech/core/ai/providers/gemini_ai_provider.dart';
 import 'package:hitech/core/ai/providers/ollama_ai_provider.dart';
 import 'package:hitech/core/ai/providers/openai_ai_provider.dart';
 import 'package:hitech/core/ai/services/api_key_vault_service.dart';
+import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/models/chat_message.dart';
 
@@ -106,7 +107,7 @@ class CompositeAiProviderManager implements AiProvider {
         yield chunk;
       }
     } catch (e) {
-      debugPrint('[CompositeAi] Error streaming from ${config.type.name}: $e');
+      debugPrint('[CompositeAi] Error streaming from ${config.type.name}: ${redactSecrets('$e')}');
       if (!yieldedAny) {
         // Provide notice and seamlessly stream from mock engine
         yield '> [!NOTE]\n> *Live provider (${config.type.displayName}) unavailable. Falling back to local sovereign mock engine.*\n\n';

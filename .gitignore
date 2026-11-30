@@ -30,6 +30,7 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
+build/
 /build/
 /coverage/
 
@@ -54,7 +55,10 @@ app.*.map.json
 *.key
 key.properties
 android/key.properties
+google-services.json
+GoogleService-Info.plist
 ios/Runner/Secrets.plist
+.env
 *.env
 backend/.env
 backend/.env.*
