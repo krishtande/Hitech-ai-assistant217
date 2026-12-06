@@ -26,6 +26,7 @@ class OllamaAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     final cleanEndpoint = endpoint.trim().replaceAll(RegExp(r'/$'), '');
     final url = Uri.parse('$cleanEndpoint/api/chat');
@@ -77,6 +78,15 @@ class OllamaAiProvider implements AiProvider {
         responseBody: errBody,
       );
     }
+
+    onMeta?.call(
+      ChatReplyMeta(
+        modelName: 'Ollama · $model',
+        provider: 'ollama',
+        isLiveSearch: false,
+        isOffline: true,
+      ),
+    );
 
     final lines = response.stream.transform(utf8.decoder).transform(const LineSplitter());
 

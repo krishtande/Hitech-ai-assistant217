@@ -26,6 +26,7 @@ class OpenAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     if (apiKey.isEmpty) {
       throw const AiProviderException(
@@ -81,6 +82,15 @@ class OpenAiProvider implements AiProvider {
         responseBody: errBody,
       );
     }
+
+    onMeta?.call(
+      ChatReplyMeta(
+        modelName: model,
+        provider: 'openai',
+        isLiveSearch: false,
+        isOffline: false,
+      ),
+    );
 
     final lines = response.stream.transform(utf8.decoder).transform(const LineSplitter());
 

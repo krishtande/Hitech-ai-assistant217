@@ -70,6 +70,9 @@ class RecentChatsCacheService {
                 'status': m.status.name,
                 'memoryUsed': m.memoryUsed,
                 'sources': m.sources.map((s) => s.toJson()).toList(),
+                if (m.modelName != null) 'modelName': m.modelName,
+                if (m.isLiveSearch) 'isLiveSearch': true,
+                if (m.isOffline) 'isOffline': true,
               })
           .toList(),
     };
@@ -109,6 +112,9 @@ class RecentChatsCacheService {
               .map((s) => ChatSource.fromJson(Map<String, dynamic>.from(s)))
               .where((s) => s.url.isNotEmpty)
               .toList(growable: false),
+          modelName: m['modelName']?.toString(),
+          isLiveSearch: m['isLiveSearch'] == true,
+          isOffline: m['isOffline'] == true,
         );
       }).toList(),
     );

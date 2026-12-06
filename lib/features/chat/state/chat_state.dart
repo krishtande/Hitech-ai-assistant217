@@ -10,6 +10,7 @@ class ChatState {
   final bool isStreaming;  // Word-by-word stream phase
   final bool isScrolledUp; // Whether to show "jump to bottom" button
   final String? error;     // Non-null when last generation failed
+  final List<String> followUpSuggestions;
 
   const ChatState({
     this.activeConversationId,
@@ -18,6 +19,7 @@ class ChatState {
     this.isStreaming = false,
     this.isScrolledUp = false,
     this.error,
+    this.followUpSuggestions = const [],
   });
 
   bool get isBusy => isThinking || isStreaming;
@@ -30,8 +32,10 @@ class ChatState {
     bool? isStreaming,
     bool? isScrolledUp,
     String? error,
+    List<String>? followUpSuggestions,
     bool clearError = false,
     bool clearConversationId = false,
+    bool clearFollowUps = false,
   }) {
     return ChatState(
       activeConversationId: clearConversationId
@@ -42,6 +46,9 @@ class ChatState {
       isStreaming: isStreaming ?? this.isStreaming,
       isScrolledUp: isScrolledUp ?? this.isScrolledUp,
       error: clearError ? null : error ?? this.error,
+      followUpSuggestions: clearFollowUps
+          ? const []
+          : followUpSuggestions ?? this.followUpSuggestions,
     );
   }
 
@@ -55,7 +62,8 @@ class ChatState {
           isThinking == other.isThinking &&
           isStreaming == other.isStreaming &&
           isScrolledUp == other.isScrolledUp &&
-          error == other.error;
+          error == other.error &&
+          listEquals(followUpSuggestions, other.followUpSuggestions);
 
   @override
   int get hashCode => Object.hash(
@@ -65,5 +73,6 @@ class ChatState {
         isStreaming,
         isScrolledUp,
         error,
+        Object.hashAll(followUpSuggestions),
       );
 }

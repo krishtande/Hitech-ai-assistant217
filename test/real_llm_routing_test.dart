@@ -342,6 +342,7 @@ class _ScriptedErrorAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     yield _responder();
   }

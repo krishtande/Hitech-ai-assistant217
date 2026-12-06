@@ -1,5 +1,37 @@
 import 'package:hitech/models/chat_message.dart';
 
+/// Metadata describing which model or mode produced a streamed reply.
+class ChatReplyMeta {
+  final String modelName;
+  final String? provider;
+  final bool isLiveSearch;
+  final bool isOffline;
+
+  const ChatReplyMeta({
+    required this.modelName,
+    this.provider,
+    this.isLiveSearch = false,
+    this.isOffline = false,
+  });
+
+  factory ChatReplyMeta.fromJson(Map<String, dynamic> json) {
+    return ChatReplyMeta(
+      modelName: (json['model'] ?? json['modelName'] ?? '').toString().trim(),
+      provider: json['provider']?.toString().trim(),
+      isLiveSearch: json['live_search'] == true || json['isLiveSearch'] == true,
+      isOffline: json['offline'] == true || json['isOffline'] == true,
+    );
+  }
+}
+
+/// Optional capability for generating 3 contextual follow-up chips via `TITLE_MODEL`.
+abstract interface class FollowUpGenerator {
+  Future<List<String>> generateFollowUps(
+    List<ChatMessage> history, {
+    String? languageCode,
+  });
+}
+
 /// Abstract contract for all AI provider implementations.
 ///
 /// To swap MockAiProvider for a real provider, change ONE line in:
@@ -18,6 +50,7 @@ abstract class AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   });
 
   /// Generates a short, descriptive title for the conversation

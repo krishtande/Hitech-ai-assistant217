@@ -2,7 +2,9 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hitech/core/ai/models/ai_model_constants.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/network/backend_health_controller.dart';
 import 'package:hitech/core/localization/app_localizations.dart';
 import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/theme/app_colors.dart';
@@ -1046,10 +1048,20 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                           ),
                         ),
 
-                        // Gemini Intelligence Mode Badge
+                        // Active Model Status Badge
                         Builder(
                           builder: (context) {
-                            final hasGeminiKey = ref.watch(settingsControllerProvider.select((s) => s.geminiApiKey.isNotEmpty));
+                            final hasGeminiKey = ref.watch(
+                              settingsControllerProvider.select((s) => s.geminiApiKey.isNotEmpty),
+                            );
+                            final health = ref.watch(backendHealthProvider);
+                            final badgeText = hasGeminiKey
+                                ? AiModelConstants.geminiChatModel
+                                : (health.isOnline && (health.activeChatModel?.isNotEmpty ?? false))
+                                    ? health.activeChatModel!
+                                    : (health.isOfflineDemo
+                                        ? 'Offline mode'
+                                        : AiModelConstants.geminiChatModel);
                             return Padding(
                               padding: const EdgeInsets.only(right: 6.0),
                               child: InkWell(
@@ -1077,7 +1089,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                       const GeminiSparkle(size: 14, animate: true),
                                       const SizedBox(width: 6),
                                       Text(
-                                        hasGeminiKey ? 'Gemini 2.5 Live' : 'Gemini Sovereign Q&A',
+                                        badgeText,
                                         style: GoogleFonts.inter(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w600,
@@ -1173,8 +1185,12 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                 chatState: chatState,
                                 scrollController: _scrollController,
                                 onCopyMessage: _handleCopy,
-                                onRegenerate: () => chatCtrl.regenerate(),
+                                onRegenerate: (targetId) =>
+                                    chatCtrl.regenerate(targetMessageId: targetId),
                                 onDeleteMessage: (id) => chatCtrl.deleteMessage(id),
+                                onFollowUpTap: (suggestion) =>
+                                    chatCtrl.sendMessage(suggestion),
+                                onStop: () => chatCtrl.stopGeneration(),
                                 onScrolledUpChanged: (scrolledUp) {
                                   if (_isScrolledUp != scrolledUp) {
                                     setState(() => _isScrolledUp = scrolledUp);
@@ -1200,6 +1216,8 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                     ChatErrorCard(
                       message: chatState.error!,
                       onRetry: () => chatCtrl.regenerate(),
+                      onDismiss: () => chatCtrl.clearError(),
+                      onOpenSettings: () => context.go('/settings'),
                     ),
 
                   // Staged Attachment Chips

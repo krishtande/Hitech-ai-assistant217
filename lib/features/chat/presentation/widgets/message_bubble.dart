@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -29,6 +31,7 @@ class MessageBubble extends ConsumerStatefulWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onRegenerate;
   final VoidCallback? onDelete;
+  final VoidCallback? onStop;
 
   const MessageBubble({
     super.key,
@@ -37,6 +40,7 @@ class MessageBubble extends ConsumerStatefulWidget {
     this.onCopy,
     this.onRegenerate,
     this.onDelete,
+    this.onStop,
   });
 
   @override
@@ -49,6 +53,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
   bool _actionsVisible = false;
+  bool _copied = false;
+  bool _isExpanded = false;
+  Timer? _copiedResetTimer;
 
   @override
   void initState() {
@@ -67,8 +74,29 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
 
   @override
   void dispose() {
+    _copiedResetTimer?.cancel();
     _entryCtrl.dispose();
     super.dispose();
+  }
+
+  void _triggerCopy() {
+    if (widget.onCopy != null) {
+      widget.onCopy!();
+    } else {
+      Clipboard.setData(ClipboardData(text: widget.message.text));
+    }
+    if (!mounted) return;
+    _copiedResetTimer?.cancel();
+    setState(() => _copied = true);
+    _copiedResetTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  bool _isVeryLongAnswer(String body) {
+    if (_isStreaming || widget.isThinking) return false;
+    if (body.length > 1600) return true;
+    return '\n'.allMatches(body).length >= 24;
   }
 
   bool get _isUser => widget.message.role == MessageRole.user;
@@ -152,13 +180,33 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
       mainAxisAlignment: MainAxisAlignment.end,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Actions (hover / long press)
-        if (_actionsVisible) _ActionsRow(
-          isUser: true,
-          onCopy: widget.onCopy,
-          onDelete: widget.onDelete,
+        // Actions (always reachable copy icon; delete appears on hover / long press)
+        AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: _actionsVisible ? 1.0 : 0.45,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ActionIcon(
+                key: Key('user_message_copy_button_${widget.message.id}'),
+                icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
+                tooltip: _copied ? 'Copied!' : 'Copy',
+                color: _copied
+                    ? context.appTheme.primary
+                    : (isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText),
+                onTap: _triggerCopy,
+              ),
+              if (_actionsVisible && widget.onDelete != null)
+                _ActionIcon(
+                  icon: Icons.delete_outline_rounded,
+                  tooltip: 'Delete',
+                  color: Colors.redAccent.withValues(alpha: 0.7),
+                  onTap: widget.onDelete,
+                ),
+            ],
+          ),
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: AppSpacing.xs),
         Flexible(
           child: GestureDetector(
             onLongPress: () => setState(() => _actionsVisible = !_actionsVisible),
@@ -285,15 +333,58 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                       vertical: AppSpacing.sm + 4,
                     ),
                     child: widget.isThinking
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 4.0),
-                            child: ThinkingIndicator(),
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4.0),
+                            child: Wrap(
+                              spacing: 10.0,
+                              runSpacing: 6.0,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                const ThinkingIndicator(),
+                                if (widget.onStop != null)
+                                  _InlineStopButton(onTap: widget.onStop!),
+                              ],
+                            ),
                           )
                         : Builder(
                             builder: (context) {
                               final extracted = AiSystemPrompt.extractOfflineBadge(
                                 widget.message.text,
                               );
+                              final isLong = _isVeryLongAnswer(extracted.body);
+                              final markdownWidget = MessageMarkdown(
+                                data: extracted.body,
+                                isStreaming: _isStreaming,
+                                onTapLink: (text, href, title) {
+                                  final pageMatch = RegExp(
+                                    r'\b(?:page|p\.)\s*(\d+)\b',
+                                    caseSensitive: false,
+                                  ).firstMatch(text);
+                                  final citeHrefMatch = RegExp(r'#cite-(\d+)').firstMatch(href ?? '');
+                                  final pageNum = int.tryParse(
+                                        citeHrefMatch?.group(1) ?? pageMatch?.group(1) ?? '1',
+                                      ) ??
+                                      1;
+
+                                  final activeDoc = ref.read(activeAttachedDocumentProvider) ??
+                                      ref.read(documentLibraryProvider).documents.firstOrNull;
+                                  final matchedChunk = activeDoc?.chunks
+                                      .where((c) => c.pageNumber == pageNum)
+                                      .firstOrNull;
+                                  final excerpt = title.isNotEmpty
+                                      ? title
+                                      : matchedChunk?.text ??
+                                          'Excerpt citation from source document (Page $pageNum): "$text"';
+
+                                  CitationExcerptSheet.show(
+                                    context,
+                                    documentName: activeDoc?.name ?? 'Source Citation',
+                                    pageNumber: pageNum,
+                                    excerptText: excerpt,
+                                  );
+                                },
+                              );
+
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -337,41 +428,123 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                                     ),
                                   ],
                                   if (extracted.body.isNotEmpty)
-                                    MessageMarkdown(
-                                      data: extracted.body,
-                                      isStreaming: _isStreaming,
-                                      onTapLink: (text, href, title) {
-                                        final pageMatch = RegExp(
-                                          r'\b(?:page|p\.)\s*(\d+)\b',
-                                          caseSensitive: false,
-                                        ).firstMatch(text);
-                                        final citeHrefMatch = RegExp(r'#cite-(\d+)').firstMatch(href ?? '');
-                                        final pageNum = int.tryParse(
-                                              citeHrefMatch?.group(1) ?? pageMatch?.group(1) ?? '1',
-                                            ) ??
-                                            1;
-
-                                        final activeDoc = ref.read(activeAttachedDocumentProvider) ??
-                                            ref.read(documentLibraryProvider).documents.firstOrNull;
-                                        final matchedChunk = activeDoc?.chunks
-                                            .where((c) => c.pageNumber == pageNum)
-                                            .firstOrNull;
-                                        final excerpt = title.isNotEmpty
-                                            ? title
-                                            : matchedChunk?.text ??
-                                                'Excerpt citation from source document (Page $pageNum): "$text"';
-
-                                        CitationExcerptSheet.show(
-                                          context,
-                                          documentName: activeDoc?.name ?? 'Source Citation',
-                                          pageNumber: pageNum,
-                                          excerptText: excerpt,
-                                        );
-                                      },
+                                    if (isLong && !_isExpanded)
+                                      ShaderMask(
+                                        shaderCallback: (bounds) => const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Colors.white,
+                                            Colors.white,
+                                            Color(0x28FFFFFF),
+                                          ],
+                                          stops: [0.0, 0.78, 1.0],
+                                        ).createShader(bounds),
+                                        blendMode: BlendMode.dstIn,
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(maxHeight: 360),
+                                          child: ClipRect(
+                                            child: SingleChildScrollView(
+                                              physics: const NeverScrollableScrollPhysics(),
+                                              child: markdownWidget,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      markdownWidget,
+                                  if (isLong) ...[
+                                    const SizedBox(height: 6.0),
+                                    InkWell(
+                                      key: const Key('toggle_long_answer_button'),
+                                      onTap: () => setState(() => _isExpanded = !_isExpanded),
+                                      borderRadius: AppRadius.pillBorderRadius,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10.0,
+                                          vertical: 4.0,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: goldColor.withValues(alpha: 0.12),
+                                          borderRadius: AppRadius.pillBorderRadius,
+                                          border: Border.all(
+                                            color: goldColor.withValues(alpha: 0.4),
+                                            width: 0.8,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              _isExpanded
+                                                  ? Icons.expand_less_rounded
+                                                  : Icons.expand_more_rounded,
+                                              size: 15.0,
+                                              color: goldColor,
+                                            ),
+                                            const SizedBox(width: 4.0),
+                                            Text(
+                                              _isExpanded ? 'Show less' : 'Show full answer',
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: goldColor,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
+                                  ],
+                                  if (widget.message.status == MessageStatus.error) ...[
+                                    const SizedBox(height: 8.0),
+                                    Container(
+                                      key: const Key('message_interrupted_badge'),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8.0,
+                                        vertical: 3.0,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: appTheme.error.withValues(alpha: 0.12),
+                                        borderRadius: AppRadius.pillBorderRadius,
+                                        border: Border.all(
+                                          color: appTheme.error.withValues(alpha: 0.45),
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.warning_amber_rounded,
+                                            size: 12.5,
+                                            color: appTheme.error,
+                                          ),
+                                          const SizedBox(width: 4.0),
+                                          Text(
+                                            'Response interrupted — tap Retry or Regenerate',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 11.0,
+                                              fontWeight: FontWeight.w600,
+                                              color: appTheme.error,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                   if (_isStreaming) ...[
-                                    const SizedBox(height: 4.0),
-                                    const StreamingCursor(),
+                                    const SizedBox(height: 6.0),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const StreamingCursor(),
+                                        if (widget.onStop != null) ...[
+                                          const SizedBox(width: 10.0),
+                                          _InlineStopButton(onTap: widget.onStop!),
+                                        ],
+                                      ],
+                                    ),
                                   ],
                                 ],
                               );
@@ -457,38 +630,124 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                     ],
                   ],
                   _buildInteractiveActionButtons(isDark, goldColor),
-                  // Actions row
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 200),
-                    child: _actionsVisible && !widget.isThinking
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.xs),
-                            child: _ActionsRow(
-                              isUser: false,
-                              isSpeaking: ref.watch(
-                                voiceServiceProvider.select((s) => s.isSpeaking),
-                              ),
-                              onSpeakToggle: () {
-                                final voiceCtrl = ref.read(voiceServiceProvider.notifier);
-                                final speaking = ref.read(voiceServiceProvider).isSpeaking;
-                                if (speaking) {
-                                  voiceCtrl.stopSpeaking();
-                                } else {
-                                  voiceCtrl.speak(widget.message.text);
-                                }
-                              },
-                              onCopy: widget.onCopy,
-                              onRegenerate: widget.onRegenerate,
-                              onDelete: widget.onDelete,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
+                  if (!widget.isThinking && !_isStreaming)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs + 2),
+                      child: _buildAssistantFooterBar(context, isDark, goldColor),
+                    ),
                 ],
               ),
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildAssistantFooterBar(
+    BuildContext context,
+    bool isDark,
+    Color goldColor,
+  ) {
+    final appTheme = context.appTheme;
+    final extracted = AiSystemPrompt.extractOfflineBadge(widget.message.text);
+    final isOfflineMode = widget.message.isOffline || extracted.hasOfflineBadge;
+    final isLiveSearch =
+        widget.message.isLiveSearch || widget.message.sources.isNotEmpty;
+    final rawModel = widget.message.modelName?.trim() ?? '';
+
+    String? badgeLabel;
+    IconData badgeIcon = Icons.auto_awesome_rounded;
+    Color badgeColor = appTheme.mutedText;
+    if (isOfflineMode) {
+      badgeLabel = rawModel.isNotEmpty ? 'Offline · $rawModel' : 'Offline';
+      badgeIcon = Icons.cloud_off_rounded;
+      badgeColor = isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309);
+    } else if (isLiveSearch) {
+      badgeLabel = rawModel.isNotEmpty ? '$rawModel · Live search' : 'Live search';
+      badgeIcon = Icons.public_rounded;
+      badgeColor = goldColor;
+    } else if (rawModel.isNotEmpty) {
+      badgeLabel = rawModel;
+      badgeIcon = Icons.auto_awesome_rounded;
+      badgeColor = appTheme.mutedText;
+    }
+
+    final isSpeaking = ref.watch(
+      voiceServiceProvider.select((s) => s.isSpeaking),
+    );
+    final iconColor = appTheme.mutedText;
+
+    return Wrap(
+      spacing: 8.0,
+      runSpacing: 6.0,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (badgeLabel != null)
+          Container(
+            key: const Key('assistant_model_badge'),
+            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+            decoration: BoxDecoration(
+              color: appTheme.surfaceHigh.withValues(alpha: 0.75),
+              borderRadius: AppRadius.pillBorderRadius,
+              border: Border.all(
+                color: appTheme.border,
+                width: 0.8,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(badgeIcon, size: 11.5, color: badgeColor),
+                const SizedBox(width: 4.0),
+                Text(
+                  badgeLabel,
+                  style: GoogleFonts.inter(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: badgeColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        _FooterActionButton(
+          key: const Key('message_copy_button'),
+          icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
+          label: _copied ? 'Copied!' : 'Copy',
+          tooltip: 'Copy',
+          color: _copied ? goldColor : iconColor,
+          onTap: _triggerCopy,
+        ),
+        if (widget.onRegenerate != null)
+          _FooterActionButton(
+            key: const Key('message_regenerate_button'),
+            icon: Icons.refresh_rounded,
+            label: 'Regenerate',
+            tooltip: 'Regenerate',
+            color: iconColor,
+            onTap: widget.onRegenerate!,
+          ),
+        _ActionIcon(
+          icon: isSpeaking ? Icons.stop_circle_rounded : Icons.volume_up_outlined,
+          tooltip: isSpeaking ? 'Stop Speaking' : 'Read Aloud',
+          color: isSpeaking ? appTheme.error : iconColor,
+          onTap: () {
+            final voiceCtrl = ref.read(voiceServiceProvider.notifier);
+            if (ref.read(voiceServiceProvider).isSpeaking) {
+              voiceCtrl.stopSpeaking();
+            } else {
+              voiceCtrl.speak(widget.message.text);
+            }
+          },
+        ),
+        if (widget.onDelete != null)
+          _ActionIcon(
+            icon: Icons.delete_outline_rounded,
+            tooltip: 'Delete',
+            color: appTheme.error.withValues(alpha: 0.75),
+            onTap: widget.onDelete,
+          ),
       ],
     );
   }
@@ -979,59 +1238,105 @@ class _HAvatar extends StatelessWidget {
   }
 }
 
-class _ActionsRow extends StatelessWidget {
-  final bool isUser;
-  final bool isSpeaking;
-  final VoidCallback? onSpeakToggle;
-  final VoidCallback? onCopy;
-  final VoidCallback? onRegenerate;
-  final VoidCallback? onDelete;
+class _InlineStopButton extends StatelessWidget {
+  final VoidCallback onTap;
 
-  const _ActionsRow({
-    required this.isUser,
-    this.isSpeaking = false,
-    this.onSpeakToggle,
-    this.onCopy,
-    this.onRegenerate,
-    this.onDelete,
+  const _InlineStopButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final appTheme = context.appTheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const Key('inline_stop_generating_button'),
+        onTap: onTap,
+        borderRadius: AppRadius.pillBorderRadius,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
+          decoration: BoxDecoration(
+            color: appTheme.error.withValues(alpha: 0.12),
+            borderRadius: AppRadius.pillBorderRadius,
+            border: Border.all(
+              color: appTheme.error.withValues(alpha: 0.45),
+              width: 0.9,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.stop_rounded, size: 13.5, color: appTheme.error),
+              const SizedBox(width: 4.0),
+              Text(
+                'Stop generating',
+                style: GoogleFonts.inter(
+                  fontSize: 11.0,
+                  fontWeight: FontWeight.w600,
+                  color: appTheme.error,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FooterActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _FooterActionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.color,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final iconColor =
-        isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!isUser && onSpeakToggle != null)
-          _ActionIcon(
-            icon: isSpeaking ? Icons.stop_circle_rounded : Icons.volume_up_outlined,
-            tooltip: isSpeaking ? 'Stop Speaking' : 'Read Aloud',
-            color: isSpeaking ? Colors.redAccent : iconColor,
-            onTap: onSpeakToggle,
+    final appTheme = context.appTheme;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.pillBorderRadius,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+            decoration: BoxDecoration(
+              color: appTheme.surface.withValues(alpha: 0.6),
+              borderRadius: AppRadius.pillBorderRadius,
+              border: Border.all(
+                color: appTheme.border.withValues(alpha: 0.8),
+                width: 0.8,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 13.0, color: color),
+                const SizedBox(width: 4.0),
+                Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 11.0,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
           ),
-        _ActionIcon(
-          icon: Icons.copy_rounded,
-          tooltip: 'Copy',
-          color: iconColor,
-          onTap: onCopy,
         ),
-        if (!isUser)
-          _ActionIcon(
-            icon: Icons.refresh_rounded,
-            tooltip: 'Regenerate',
-            color: iconColor,
-            onTap: onRegenerate,
-          ),
-        _ActionIcon(
-          icon: Icons.delete_outline_rounded,
-          tooltip: 'Delete',
-          color: Colors.redAccent.withValues(alpha: 0.7),
-          onTap: onDelete,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -1043,6 +1348,7 @@ class _ActionIcon extends StatelessWidget {
   final VoidCallback? onTap;
 
   const _ActionIcon({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.color,

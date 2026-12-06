@@ -6,8 +6,9 @@ import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/chat/presentation/widgets/code_block.dart';
 
-/// Renders markdown content using design system tokens.
-/// Delegates fenced code blocks to [CodeBlock] for syntax highlighting.
+/// Renders markdown content (tables, lists, inline code, blockquotes, and fenced code blocks)
+/// using design system tokens. Delegates `<pre>` fenced code blocks cleanly to [CodeBlock]
+/// while keeping inline `` `code` `` styled inline inside paragraphs, lists, and table cells.
 class MessageMarkdown extends StatelessWidget {
   final String data;
   final bool isStreaming;
@@ -31,6 +32,7 @@ class MessageMarkdown extends StatelessWidget {
       data: data,
       selectable: false,
       softLineBreak: true,
+      listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.start,
       onTapLink: onTapLink,
       sizedImageBuilder: (config) {
         return Padding(
@@ -39,7 +41,10 @@ class MessageMarkdown extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             child: Container(
               decoration: BoxDecoration(
-                border: Border.all(color: accentColor.withValues(alpha: 0.35), width: 1.2),
+                border: Border.all(
+                  color: accentColor.withValues(alpha: 0.35),
+                  width: 1.2,
+                ),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Image.network(
@@ -67,7 +72,10 @@ class MessageMarkdown extends StatelessWidget {
                     children: [
                       Icon(Icons.broken_image_rounded, color: theme.mutedText),
                       const SizedBox(width: 8),
-                      Text('Image preview unavailable', style: TextStyle(color: theme.mutedText, fontSize: 13)),
+                      Text(
+                        'Image preview unavailable',
+                        style: TextStyle(color: theme.mutedText, fontSize: 13),
+                      ),
                     ],
                   ),
                 ),
@@ -80,6 +88,9 @@ class MessageMarkdown extends StatelessWidget {
         'code': _CodeBlockBuilder(),
       },
       styleSheet: MarkdownStyleSheet(
+        blockSpacing: 10.0,
+        listIndent: 22.0,
+        listBulletPadding: const EdgeInsets.only(right: 6.0),
         p: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 15.0,
           height: 1.65,
@@ -94,7 +105,7 @@ class MessageMarkdown extends StatelessWidget {
         strong: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 15.0,
           fontWeight: FontWeight.w700,
-          color: accentColor,
+          color: textColor,
         )),
         em: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 15.0,
@@ -118,10 +129,12 @@ class MessageMarkdown extends StatelessWidget {
         )),
         listBullet: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 15.0,
+          fontWeight: FontWeight.w600,
           color: accentColor,
         )),
         tableBody: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 13.5,
+          height: 1.45,
           color: textColor,
         )),
         tableHead: AppTheme.withDevanagariFallback(GoogleFonts.inter(
@@ -129,16 +142,50 @@ class MessageMarkdown extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: textColor,
         )),
+        tableHeadAlign: TextAlign.left,
+        tableColumnWidth: const IntrinsicColumnWidth(),
+        tableBorder: TableBorder.all(
+          color: theme.border,
+          width: 1.0,
+        ),
+        tableCellsPadding: const EdgeInsets.symmetric(
+          horizontal: 12.0,
+          vertical: 8.0,
+        ),
+        tableCellsDecoration: BoxDecoration(
+          color: theme.surfaceHigh.withValues(alpha: 0.45),
+        ),
+        tablePadding: const EdgeInsets.symmetric(vertical: 6.0),
+        tableVerticalAlignment: TableCellVerticalAlignment.middle,
         blockquote: AppTheme.withDevanagariFallback(GoogleFonts.inter(
           fontSize: 14.5,
+          height: 1.55,
           fontStyle: FontStyle.italic,
           color: mutedColor,
         )),
+        blockquotePadding: const EdgeInsets.symmetric(
+          horizontal: 12.0,
+          vertical: 8.0,
+        ),
+        blockquoteDecoration: BoxDecoration(
+          color: theme.surfaceHigh.withValues(alpha: 0.5),
+          borderRadius: const BorderRadius.only(
+            topRight: Radius.circular(8.0),
+            bottomRight: Radius.circular(8.0),
+          ),
+          border: Border(
+            left: BorderSide(
+              color: accentColor,
+              width: 3.0,
+            ),
+          ),
+        ),
         code: GoogleFonts.firaCode(
-          fontSize: 13.5,
+          fontSize: 13.0,
           backgroundColor: theme.surfaceHigh,
           color: theme.primary,
         ),
+        codeblockPadding: EdgeInsets.zero,
         codeblockDecoration: const BoxDecoration(color: Colors.transparent),
         horizontalRuleDecoration: BoxDecoration(
           border: Border(
@@ -147,20 +194,13 @@ class MessageMarkdown extends StatelessWidget {
             ),
           ),
         ),
-        blockquoteDecoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: accentColor,
-              width: 3.0,
-            ),
-          ),
-        ),
       ),
     );
   }
 }
 
-/// Custom builder that routes fenced code blocks to [CodeBlock]
+/// Routes fenced/multiline code blocks to [CodeBlock] while returning `null`
+/// for inline `` `code` `` spans so they remain inline inside text, lists, and tables.
 class _CodeBlockBuilder extends MarkdownElementBuilder {
   @override
   Widget? visitElementAfterWithContext(
@@ -169,11 +209,15 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
   ) {
-    final language = element.attributes['class']
-            ?.replaceFirst('language-', '')
-            .trim() ??
-        '';
-    final code = element.textContent.trimRight();
+    final rawClass = element.attributes['class']?.toString() ?? '';
+    final hasLanguage = rawClass.startsWith('language-');
+    final rawText = element.textContent?.toString() ?? '';
+    final isFencedOrBlock = hasLanguage || rawText.contains('\n');
+    if (!isFencedOrBlock) {
+      return null;
+    }
+    final language = rawClass.replaceFirst('language-', '').trim();
+    final code = rawText.trimRight();
     return CodeBlock(code: code, language: language);
   }
 }

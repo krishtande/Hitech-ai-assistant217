@@ -25,6 +25,8 @@ from backend.models import (
     AuthRegisterRequest,
     AuthRegisterResponse,
     ChatStreamRequest,
+    FollowUpsRequest,
+    FollowUpsResponse,
     HealthResponse,
     KeyStatusResponse,
     SetApiKeyRequest,
@@ -71,6 +73,10 @@ from backend.services.gemini_models import (
     verify_gemini_models,
 )
 from backend.services.market import fetch_live_market_quotes
+from backend.services.request_meta import (
+    reset_request_meta_collector,
+    set_request_meta_collector,
+)
 from backend.services.security import install_log_redaction, redact_secrets
 from backend.services.signals import SignalsFetchError, fetch_signals
 from backend.services.transcribe import transcribe_audio_bytes
@@ -479,7 +485,9 @@ async def chat_stream(
 
     async def sse_event_generator() -> AsyncIterator[str]:
         sources_collector: list[dict[str, str]] = []
+        meta_collector: dict[str, object] = {}
         sources_token = set_request_sources_collector(sources_collector)
+        meta_token = set_request_meta_collector(meta_collector)
         try:
             async for token_chunk in provider.stream_chat(
                 history=payload.history,
@@ -490,7 +498,12 @@ async def chat_stream(
                 yield f"data: {json.dumps({'token': token_chunk})}\n\n"
 
             if sources_collector:
+                if meta_collector:
+                    meta_collector["live_search"] = True
                 yield f"event: sources\ndata: {json.dumps(sources_collector)}\n\n"
+
+            if meta_collector:
+                yield f"event: meta\ndata: {json.dumps(meta_collector)}\n\n"
 
             yield "event: done\ndata: [DONE]\n\n"
 
@@ -515,6 +528,7 @@ async def chat_stream(
 
         finally:
             reset_request_sources_collector(sources_token)
+            reset_request_meta_collector(meta_token)
             queue.release()
 
     return StreamingResponse(
@@ -542,6 +556,25 @@ async def generate_title(
     provider = get_llm_provider()
     title = await provider.generate_title(payload.history)
     return TitleResponse(title=title)
+
+
+@app.post("/v1/followups", response_model=FollowUpsResponse)
+@limiter.limit(ai_rate_limit)
+async def generate_followups(
+    request: Request,
+    payload: FollowUpsRequest,
+    device_id: str = Depends(verify_device_token),
+):
+    """Generates 3 short follow-up suggestions in the user's language via TITLE_MODEL."""
+    rate_limiter = get_rate_limiter()
+    await rate_limiter.check(device_id)
+
+    provider = get_llm_provider()
+    suggestions = await provider.generate_followups(
+        payload.history,
+        language=payload.language,
+    )
+    return FollowUpsResponse(suggestions=suggestions[:3])
 
 
 @app.post("/v1/transcribe")

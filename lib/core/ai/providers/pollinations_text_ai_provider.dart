@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/models/ai_model_constants.dart';
+import 'package:hitech/core/ai/prompts/followup_helper.dart';
 import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
@@ -11,7 +12,7 @@ import 'package:hitech/models/chat_message.dart';
 ///
 /// Kept strictly as an explicit zero-key / offline fallback engine and always
 /// prefixes responses with `'Offline mode: limited answers'`.
-class PollinationsTextAiProvider implements AiProvider {
+class PollinationsTextAiProvider implements AiProvider, FollowUpGenerator {
   final String model;
   final http.Client _client;
 
@@ -28,6 +29,7 @@ class PollinationsTextAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     final prepared = AiSystemPrompt.prepareConversationHistory(history);
     final systemPrompt = AiSystemPrompt.build(
@@ -86,6 +88,14 @@ class PollinationsTextAiProvider implements AiProvider {
             if (content != null && content.isNotEmpty) {
               if (!badgeSent) {
                 badgeSent = true;
+                onMeta?.call(
+                  ChatReplyMeta(
+                    modelName: 'Pollinations ($model)',
+                    provider: 'pollinations',
+                    isLiveSearch: false,
+                    isOffline: true,
+                  ),
+                );
                 yield '${AiSystemPrompt.offlineModeBadge}\n\n';
               }
               yieldedAnyContent = true;
@@ -143,6 +153,14 @@ class PollinationsTextAiProvider implements AiProvider {
       throw const AiProviderException('Empty response from fallback AI provider.');
     }
 
+    onMeta?.call(
+      ChatReplyMeta(
+        modelName: 'Pollinations ($model)',
+        provider: 'pollinations',
+        isLiveSearch: false,
+        isOffline: true,
+      ),
+    );
     yield '${AiSystemPrompt.offlineModeBadge}\n\n';
     yield content;
   }
@@ -195,5 +213,45 @@ class PollinationsTextAiProvider implements AiProvider {
 
     final words = clean.split(RegExp(r'\s+'));
     return words.length <= 5 ? clean : '${words.take(5).join(' ')}...';
+  }
+
+  @override
+  Future<List<String>> generateFollowUps(
+    List<ChatMessage> history, {
+    String? languageCode,
+  }) async {
+    final promptSpec = FollowUpHelper.buildPrompt(
+      history,
+      languageCode: languageCode,
+    );
+    try {
+      final resp = await _client
+          .post(
+            Uri.parse(_endpoint),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'model': model,
+              'stream': false,
+              'temperature': 0.4,
+              'max_tokens': 160,
+              'messages': [
+                {'role': 'user', 'content': promptSpec.prompt}
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+        final choices = decoded['choices'] as List<dynamic>?;
+        final text = (choices != null && choices.isNotEmpty)
+            ? (choices.first['message']?['content'] as String?)
+            : null;
+        final parsed = FollowUpHelper.parseSuggestions(text ?? '');
+        if (parsed.isNotEmpty) {
+          return FollowUpHelper.ensureThree(parsed, promptSpec.detectedLang);
+        }
+      }
+    } catch (_) {}
+    return FollowUpHelper.fallbackForLanguage(promptSpec.detectedLang);
   }
 }

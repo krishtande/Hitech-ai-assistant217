@@ -22,10 +22,10 @@ class ConversationRepository {
   /// Emits the full conversation list (with messages) whenever anything changes.
   Stream<List<Conversation>> watchConversations() {
     return _db.watchAllConversations().asyncMap((rows) async {
-      final sourcesMap = await MessageSourcesCache.loadAll();
+      final metaMap = await MessageSourcesCache.loadAllMeta();
       final convFutures = rows.map((row) async {
         final messages = await _db.getMessagesForConversation(row.id);
-        return _rowToConversation(row, messages, sourcesMap);
+        return _rowToConversation(row, messages, metaMap);
       });
       return Future.wait(convFutures);
     });
@@ -35,9 +35,9 @@ class ConversationRepository {
   Future<Conversation?> getConversation(String id) async {
     final row = await _db.getConversationById(id);
     if (row == null) return null;
-    final sourcesMap = await MessageSourcesCache.loadAll();
+    final metaMap = await MessageSourcesCache.loadAllMeta();
     final messages = await _db.getMessagesForConversation(id);
-    return _rowToConversation(row, messages, sourcesMap);
+    return _rowToConversation(row, messages, metaMap);
   }
 
   /// Creates a new conversation and returns its id.
@@ -65,11 +65,11 @@ class ConversationRepository {
 
   /// Searches conversations by title substring.
   Future<List<Conversation>> searchConversations(String query) async {
-    final sourcesMap = await MessageSourcesCache.loadAll();
+    final metaMap = await MessageSourcesCache.loadAllMeta();
     final rows = await _db.searchConversationsByTitle(query);
     final convFutures = rows.map((row) async {
       final messages = await _db.getMessagesForConversation(row.id);
-      return _rowToConversation(row, messages, sourcesMap);
+      return _rowToConversation(row, messages, metaMap);
     });
     return Future.wait(convFutures);
   }
@@ -91,9 +91,15 @@ class ConversationRepository {
         memoryUsed: message.memoryUsed != null ? Value(message.memoryUsed) : const Value.absent(),
       ),
     );
-    if (message.sources.isNotEmpty) {
-      await MessageSourcesCache.saveForMessage(message.id, message.sources);
-    }
+    await MessageSourcesCache.saveMetaForMessage(
+      message.id,
+      MessageMetaEntry(
+        modelName: message.modelName,
+        isLiveSearch: message.isLiveSearch,
+        isOffline: message.isOffline,
+        sources: message.sources,
+      ),
+    );
     await _db.touchConversation(conversationId);
   }
 
@@ -108,9 +114,15 @@ class ConversationRepository {
       message.status.name,
       memoryUsed: message.memoryUsed,
     );
-    if (message.sources.isNotEmpty) {
-      await MessageSourcesCache.saveForMessage(message.id, message.sources);
-    }
+    await MessageSourcesCache.saveMetaForMessage(
+      message.id,
+      MessageMetaEntry(
+        modelName: message.modelName,
+        isLiveSearch: message.isLiveSearch,
+        isOffline: message.isOffline,
+        sources: message.sources,
+      ),
+    );
     await _db.touchConversation(conversationId);
   }
 
@@ -184,22 +196,23 @@ class ConversationRepository {
   Conversation _rowToConversation(
     ConversationRow row,
     List<MessageRow> messageRows, [
-    Map<String, List<ChatSource>> sourcesMap = const {},
+    Map<String, MessageMetaEntry> metaMap = const {},
   ]) {
     return Conversation(
       id: row.id,
       title: row.title,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
-      messages: messageRows.map((m) => _rowToMessage(m, sourcesMap)).toList(),
+      messages: messageRows.map((m) => _rowToMessage(m, metaMap)).toList(),
       isVault: row.isVault,
     );
   }
 
   ChatMessage _rowToMessage(
     MessageRow row, [
-    Map<String, List<ChatSource>> sourcesMap = const {},
+    Map<String, MessageMetaEntry> metaMap = const {},
   ]) {
+    final meta = metaMap[row.id];
     return ChatMessage(
       id: row.id,
       role: MessageRole.values.firstWhere((e) => e.name == row.role),
@@ -210,7 +223,10 @@ class ConversationRepository {
         orElse: () => MessageStatus.done,
       ),
       memoryUsed: row.memoryUsed,
-      sources: sourcesMap[row.id] ?? const [],
+      sources: meta?.sources ?? const [],
+      modelName: meta?.modelName,
+      isLiveSearch: meta?.isLiveSearch ?? false,
+      isOffline: meta?.isOffline ?? false,
     );
   }
 }

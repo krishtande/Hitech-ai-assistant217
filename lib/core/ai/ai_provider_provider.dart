@@ -22,7 +22,7 @@ const String kEnvGeminiKey = String.fromEnvironment('GEMINI_API_KEY');
 /// Routes to live Google Gemini when a personal API key is configured (propagating
 /// stream errors transparently for Retry), and uses Pollinations zero-key or Mock
 /// only as an explicit offline/no-key fallback (badged with 'Offline mode: limited answers').
-class SmartSovereignFallbackAiProvider implements AiProvider {
+class SmartSovereignFallbackAiProvider implements AiProvider, FollowUpGenerator {
   final String geminiApiKey;
   final MockAiProvider mockAi;
   final PollinationsTextAiProvider _pollinationsAi;
@@ -51,6 +51,7 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     final lastUserText =
         history.where((m) => m.role == MessageRole.user).lastOrNull?.text ?? '';
@@ -61,6 +62,7 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
         persona: persona,
         creativeMode: creativeMode,
         onSources: onSources,
+        onMeta: onMeta,
       );
       return;
     }
@@ -73,6 +75,7 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
         persona: persona,
         creativeMode: creativeMode,
         onSources: onSources,
+        onMeta: onMeta,
       );
       return;
     }
@@ -97,6 +100,8 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
         history,
         persona: effectivePersona,
         creativeMode: creativeMode,
+        onSources: onSources,
+        onMeta: onMeta,
       )) {
         yield chunk;
       }
@@ -109,6 +114,8 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
         history,
         persona: persona,
         creativeMode: creativeMode,
+        onSources: onSources,
+        onMeta: onMeta,
       );
       return;
     }
@@ -118,6 +125,8 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
         history,
         persona: effectivePersona,
         creativeMode: creativeMode,
+        onSources: onSources,
+        onMeta: onMeta,
       )) {
         yield chunk;
       }
@@ -156,6 +165,38 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
     }
 
     return mockAi.generateTitle(history);
+  }
+
+  @override
+  Future<List<String>> generateFollowUps(
+    List<ChatMessage> history, {
+    String? languageCode,
+  }) async {
+    final lastUserText = history.where((m) => m.isUser).lastOrNull?.text ?? '';
+    final effectiveLang = languageCode ?? languageCodeProvider?.call();
+    if (DocumentLibraryController.isGroundedPrompt(lastUserText) &&
+        !(allowCloudForDocumentsChecker?.call() ?? false)) {
+      return mockAi.generateFollowUps(history, languageCode: effectiveLang);
+    }
+
+    final key = geminiApiKey.trim();
+    if (key.isNotEmpty) {
+      try {
+        final items = await GeminiAiProvider(apiKey: key)
+            .generateFollowUps(history, languageCode: effectiveLang);
+        if (items.isNotEmpty) return items;
+      } catch (_) {}
+    }
+
+    if (isOfflineChecker?.call() != true) {
+      try {
+        final items = await _pollinationsAi
+            .generateFollowUps(history, languageCode: effectiveLang);
+        if (items.isNotEmpty) return items;
+      } catch (_) {}
+    }
+
+    return mockAi.generateFollowUps(history, languageCode: effectiveLang);
   }
 }
 

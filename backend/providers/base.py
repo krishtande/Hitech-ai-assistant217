@@ -42,3 +42,13 @@ class LlmProvider(ABC):
         Generates a concise 3-5 word executive summary title for the conversation thread.
         """
         pass
+
+    async def generate_followups(
+        self,
+        history: List[ChatMessageSchema],
+        language: Optional[str] = None,
+    ) -> List[str]:
+        """
+        Generates 3 concise follow-up questions in the user's language using a lightweight model.
+        """
+        return []

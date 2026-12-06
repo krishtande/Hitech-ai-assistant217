@@ -21,10 +21,17 @@ from backend.prompts.system import (
     resolve_temperature,
 )
 from backend.providers.base import LlmProvider, LlmProviderError, LlmRateLimitError
+from backend.services.followups import (
+    build_followups_prompt,
+    ensure_three_followups,
+    fallback_followups,
+    parse_followups_response,
+)
 from backend.services.gemini_models import (
     get_gemini_discovery_state,
     resolve_runtime_chat_models,
 )
+from backend.services.request_meta import record_request_meta
 from backend.services.grounding_quota import (
     LIMIT_REACHED_NOTICE,
     check_and_consume_grounding_quota,
@@ -336,6 +343,12 @@ class GeminiProvider(LlmProvider):
         # 1. Exact deterministic tools ONLY (whole-message arithmetic & IST date/time)
         tool_reply = await self._try_fast_local_or_live_tool(last_user_msg, persona)
         if tool_reply:
+            record_request_meta(
+                model="On-Device Tool",
+                provider="local",
+                live_search=False,
+                offline=True,
+            )
             yield tool_reply
             return
 
@@ -392,6 +405,12 @@ class GeminiProvider(LlmProvider):
 
         # 5. When GEMINI_API_KEY is missing, use explicit zero-key Pollinations fallback (with badge)
         if not self.client:
+            record_request_meta(
+                model="Pollinations (openai-fast)",
+                provider="pollinations",
+                live_search=False,
+                offline=True,
+            )
             async for chunk in self._stream_pollinations_llm(
                 recent_history,
                 system_instruction=system_instruction,
@@ -450,6 +469,12 @@ class GeminiProvider(LlmProvider):
                 seen_urls = {s["url"] for s in self.last_sources}
                 collector = _GROUNDING_SOURCES_CTX.get()
                 sent_limit_notice = False
+                record_request_meta(
+                    model=active_model,
+                    provider="gemini",
+                    live_search=bool(use_search_grounding),
+                    offline=False,
+                )
 
                 while True:
                     chunk = await asyncio.to_thread(_next_chunk, iterator)
@@ -463,6 +488,12 @@ class GeminiProvider(LlmProvider):
                                 self.last_sources.append(src)
                                 if collector is not None:
                                     collector.append(src)
+                                record_request_meta(
+                                    model=active_model,
+                                    provider="gemini",
+                                    live_search=True,
+                                    offline=False,
+                                )
 
                     chunk_text = getattr(chunk, "text", None)
                     if chunk_text:
@@ -574,3 +605,59 @@ class GeminiProvider(LlmProvider):
 
         words = first_user.text.strip().split()
         return " ".join(words[:4]) if len(words) <= 4 else f"{' '.join(words[:4])}..."
+
+    async def generate_followups(
+        self,
+        history: List[ChatMessageSchema],
+        language: Optional[str] = None,
+    ) -> List[str]:
+        prompt, detected_lang = build_followups_prompt(history, language=language)
+
+        if self.client:
+            try:
+                title_model = self.settings.TITLE_MODEL
+                discovery = get_gemini_discovery_state()
+                if discovery.discovery_succeeded and title_model not in discovery.raw_models:
+                    if discovery.active_chat_model:
+                        title_model = discovery.active_chat_model
+
+                def _call_followups():
+                    return self.client.models.generate_content(
+                        model=title_model,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(
+                            temperature=0.4,
+                            max_output_tokens=180,
+                            response_mime_type="application/json",
+                        ),
+                    )
+
+                response = await asyncio.to_thread(_call_followups)
+                parsed = parse_followups_response(getattr(response, "text", "") or "")
+                if parsed:
+                    return ensure_three_followups(parsed, detected_lang)
+            except Exception as e:
+                logger.warning(f"[GeminiProvider] TITLE_MODEL follow-ups failed: {redact_secrets(str(e))}")
+
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as http_client:
+                resp = await http_client.post(
+                    "https://text.pollinations.ai/openai",
+                    json={
+                        "model": "openai-fast",
+                        "stream": False,
+                        "temperature": 0.4,
+                        "max_tokens": 160,
+                        "messages": [{"role": "user", "content": prompt}],
+                    },
+                )
+                if resp.status_code == 200:
+                    choices = resp.json().get("choices") or []
+                    raw = (choices[0].get("message", {}).get("content", "") if choices else "").strip()
+                    parsed = parse_followups_response(raw)
+                    if parsed:
+                        return ensure_three_followups(parsed, detected_lang)
+        except Exception as e:
+            logger.warning(f"[GeminiProvider] Pollinations follow-ups fallback failed: {redact_secrets(str(e))}")
+
+        return fallback_followups(detected_lang)

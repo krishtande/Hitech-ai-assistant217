@@ -4,13 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/models/ai_model_constants.dart';
+import 'package:hitech/core/ai/prompts/followup_helper.dart';
 import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 
 /// Real Google Gemini streaming provider using shared model & generation constants.
-class GeminiAiProvider implements AiProvider {
+class GeminiAiProvider implements AiProvider, FollowUpGenerator {
   static const List<String> _fallbackModels =
       AiModelConstants.geminiChatModelFallbacks;
 
@@ -32,6 +33,7 @@ class GeminiAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     if (apiKey.isEmpty) {
       throw const AiProviderException(
@@ -74,6 +76,7 @@ class GeminiAiProvider implements AiProvider {
     }.toList();
 
     http.StreamedResponse? response;
+    String? selectedModel;
     AiProviderException? lastError;
 
     for (final activeModel in candidateModels) {
@@ -94,6 +97,7 @@ class GeminiAiProvider implements AiProvider {
 
       if (candidateResponse.statusCode == 200) {
         response = candidateResponse;
+        selectedModel = activeModel;
         break;
       }
 
@@ -129,6 +133,15 @@ class GeminiAiProvider implements AiProvider {
     if (response == null) {
       throw lastError ?? const AiProviderException('Google Gemini request failed.');
     }
+
+    onMeta?.call(
+      ChatReplyMeta(
+        modelName: selectedModel ?? AiModelConstants.geminiChatModel,
+        provider: 'gemini',
+        isLiveSearch: false,
+        isOffline: false,
+      ),
+    );
 
     final lines = response.stream.transform(utf8.decoder).transform(const LineSplitter());
 
@@ -238,5 +251,76 @@ class GeminiAiProvider implements AiProvider {
     final words = cleanInput.split(RegExp(r'\s+'));
     if (words.length <= 5) return cleanInput;
     return '${words.take(5).join(' ')}...';
+  }
+
+  @override
+  Future<List<String>> generateFollowUps(
+    List<ChatMessage> history, {
+    String? languageCode,
+  }) async {
+    final promptSpec = FollowUpHelper.buildPrompt(
+      history,
+      languageCode: languageCode,
+    );
+
+    if (apiKey.trim().isNotEmpty) {
+      final candidateModels = <String>{
+        AiModelConstants.geminiTitleModel,
+        if (model.isNotEmpty) model,
+        ..._fallbackModels,
+      }.toList();
+
+      for (final activeModel in candidateModels) {
+        try {
+          final url = Uri.parse(
+            'https://generativelanguage.googleapis.com/v1beta/models/$activeModel:generateContent',
+          );
+          final resp = await _client
+              .post(
+                url,
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': apiKey,
+                },
+                body: jsonEncode({
+                  'contents': [
+                    {
+                      'role': 'user',
+                      'parts': [
+                        {'text': promptSpec.prompt}
+                      ],
+                    }
+                  ],
+                  'generationConfig': {
+                    'temperature': 0.4,
+                    'maxOutputTokens': 180,
+                    'responseMimeType': 'application/json',
+                  },
+                }),
+              )
+              .timeout(const Duration(seconds: 10));
+
+          if (resp.statusCode == 200) {
+            final data = jsonDecode(resp.body) as Map<String, dynamic>;
+            final candidates = data['candidates'] as List?;
+            final text = candidates != null && candidates.isNotEmpty
+                ? ((candidates[0]['content']?['parts'] as List?)?.first?['text']
+                    as String?)
+                : null;
+            final parsed = FollowUpHelper.parseSuggestions(text ?? '');
+            if (parsed.isNotEmpty) {
+              return FollowUpHelper.ensureThree(parsed, promptSpec.detectedLang);
+            }
+          } else if (resp.statusCode != 404) {
+            break;
+          }
+        } catch (e) {
+          debugPrint('[GeminiProvider] Follow-up generation failed on $activeModel: ${redactSecrets('$e')}');
+          break;
+        }
+      }
+    }
+
+    return FollowUpHelper.fallbackForLanguage(promptSpec.detectedLang);
   }
 }

@@ -51,6 +51,17 @@ class TitleResponse(BaseModel):
     title: str = Field(..., description="Generated 3-5 word executive title")
 
 
+class FollowUpsRequest(BaseModel):
+    """Incoming payload for generating 3 contextual follow-up suggestions."""
+    history: List[ChatMessageSchema] = Field(..., description="Conversation messages", min_length=1, max_length=100)
+    language: Optional[str] = Field(default=None, max_length=32, description="Preferred UI/user language hint")
+
+
+class FollowUpsResponse(BaseModel):
+    """Three follow-up suggestion chips returned by TITLE_MODEL."""
+    suggestions: List[str] = Field(default_factory=list, description="Up to 3 follow-up prompts")
+
+
 class AuthRegisterRequest(BaseModel):
     """Anonymous device registration request."""
     device_id: Optional[str] = Field(

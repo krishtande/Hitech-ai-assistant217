@@ -20,7 +20,7 @@ import 'package:hitech/models/chat_message.dart';
 /// OpenAI, Ollama). Surfaces real stream errors (rate limit, invalid key, network)
 /// for Retry instead of silently switching engines, and uses [MockAiProvider]
 /// only when mock mode is selected or no credentials are configured.
-class CompositeAiProviderManager implements AiProvider {
+class CompositeAiProviderManager implements AiProvider, FollowUpGenerator {
   final ApiKeyVaultService _keyVault;
   final MockAiProvider _mockProvider;
   final http.Client _client;
@@ -88,6 +88,7 @@ class CompositeAiProviderManager implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     AiProviderConfig config;
     try {
@@ -108,6 +109,7 @@ class CompositeAiProviderManager implements AiProvider {
         persona: persona,
         creativeMode: creativeMode,
         onSources: onSources,
+        onMeta: onMeta,
       );
       return;
     }
@@ -120,6 +122,7 @@ class CompositeAiProviderManager implements AiProvider {
         persona: persona,
         creativeMode: creativeMode,
         onSources: onSources,
+        onMeta: onMeta,
       )) {
         yield chunk;
       }
@@ -157,6 +160,22 @@ class CompositeAiProviderManager implements AiProvider {
       );
     }
     return _mockProvider.generateTitle(history);
+  }
+
+  @override
+  Future<List<String>> generateFollowUps(
+    List<ChatMessage> history, {
+    String? languageCode,
+  }) async {
+    try {
+      final config = await _keyVault.resolveCurrentConfig();
+      final activeProvider = _buildLiveProvider(config);
+      if (activeProvider case final FollowUpGenerator gen) {
+        final items = await gen.generateFollowUps(history, languageCode: languageCode);
+        if (items.isNotEmpty) return items;
+      }
+    } catch (_) {}
+    return _mockProvider.generateFollowUps(history, languageCode: languageCode);
   }
 
   // ---------------------------------------------------------------------------

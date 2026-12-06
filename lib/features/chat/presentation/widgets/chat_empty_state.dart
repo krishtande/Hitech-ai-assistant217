@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hitech/core/ai/models/ai_model_constants.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
 import 'package:hitech/features/chat/presentation/widgets/gemini_sparkle.dart';
 
@@ -19,8 +20,8 @@ class GeminiPromptCardItem {
   });
 }
 
-/// Google Gemini-grade rich empty state with multi-color gradient header,
-/// category tabs, and interactive prompt cards.
+/// Welcome empty state preserving the clean card layout while showcasing real
+/// Hinglish starter prompts aligned with chat, coding, markets, live news, and daily tasks.
 class ChatEmptyState extends StatefulWidget {
   final void Function(String text) onSuggestionTap;
 
@@ -34,65 +35,65 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
   String _selectedCategory = 'All';
 
   static const List<GeminiPromptCardItem> _cards = [
-    // Visual & Creative
+    // Markets & Finance
     GeminiPromptCardItem(
-      category: 'Creative',
-      title: 'Generate Stunning AI Photo',
-      prompt: 'give me a mumbai city photo at sunset',
-      icon: Icons.auto_awesome_rounded,
-      gradientColors: [Color(0xFF4285F4), Color(0xFF9C27B0)],
+      category: 'Markets',
+      title: 'Aaj Gold aur USD/INR Rate',
+      prompt: 'Aaj gold price aur USD to INR rate kya chal raha hai? Short summary do',
+      icon: Icons.currency_exchange_rounded,
+      gradientColors: [Color(0xFFFFB300), Color(0xFFFF6D00)],
     ),
     GeminiPromptCardItem(
-      category: 'Creative',
-      title: 'Royal Enfield in Himalayas',
-      prompt: 'royal enfield bullet bike on mountain road at sunrise',
-      icon: Icons.two_wheeler_rounded,
-      gradientColors: [Color(0xFFE91E63), Color(0xFFFF9800)],
+      category: 'Markets',
+      title: 'CPI Inflation Samjhao',
+      prompt: 'CPI inflation kya hota hai aur RBI repo rate par iska kya asar padta hai?',
+      icon: Icons.trending_up_rounded,
+      gradientColors: [Color(0xFF00C853), Color(0xFF009688)],
     ),
-    // Coding & Engineering
+    // Live News & Current Affairs
+    GeminiPromptCardItem(
+      category: 'News',
+      title: 'Abhi Kya Chal Raha Hai',
+      prompt: 'Abhi India aur tech duniya mein aaj ki 5 sabse badi news kya hain?',
+      icon: Icons.public_rounded,
+      gradientColors: [Color(0xFF4285F4), Color(0xFF00B0FF)],
+    ),
+    // Coding & Debugging
     GeminiPromptCardItem(
       category: 'Coding',
-      title: 'Write a Python FastAPI Service',
-      prompt: 'Write a production-ready Python FastAPI REST API with JWT authentication and Pydantic validation',
+      title: 'FastAPI Error Fix Karo',
+      prompt: 'Meri Python FastAPI POST API 422 validation error de rahi hai, runnable code ke saath fix samjhao',
       icon: Icons.code_rounded,
-      gradientColors: [Color(0xFF00C853), Color(0xFF00B0FF)],
-    ),
-    GeminiPromptCardItem(
-      category: 'Coding',
-      title: 'Flutter Riverpod Architecture',
-      prompt: 'Explain Flutter state management with Riverpod and give an example of async notifier',
-      icon: Icons.devices_rounded,
       gradientColors: [Color(0xFF2979FF), Color(0xFF651FFF)],
     ),
-    // Knowledge & Science
     GeminiPromptCardItem(
-      category: 'Science',
-      title: 'Photosynthesis & Formulas',
-      prompt: 'photosynthesis kya hai aur pani ka rasayanik formula samjhao',
+      category: 'Coding',
+      title: 'SQL JOIN vs Table Comparison',
+      prompt: 'SQL mein INNER JOIN aur LEFT JOIN ka difference ek comparison table aur example se samjhao',
+      icon: Icons.table_chart_rounded,
+      gradientColors: [Color(0xFF00BFA5), Color(0xFF00897B)],
+    ),
+    // Everyday Hinglish Writing & Explain
+    GeminiPromptCardItem(
+      category: 'Hinglish',
+      title: 'Office Sick Leave Email',
+      prompt: 'Manager ko bhejne ke liye ek polite aur crisp 1-day sick leave email likh do',
+      icon: Icons.mark_email_read_rounded,
+      gradientColors: [Color(0xFF7C4DFF), Color(0xFF448AFF)],
+    ),
+    GeminiPromptCardItem(
+      category: 'Hinglish',
+      title: 'Photosynthesis Easy Explain',
+      prompt: 'Photosynthesis kya hota hai aur plants apna food kaise banate hain? Simple Hinglish points mein batao',
       icon: Icons.science_rounded,
       gradientColors: [Color(0xFF00E676), Color(0xFF1DE9B6)],
     ),
     GeminiPromptCardItem(
-      category: 'Science',
-      title: 'World Capitals & Landmarks',
-      prompt: 'Tell me about New York City five boroughs and Paris landmarks',
-      icon: Icons.public_rounded,
-      gradientColors: [Color(0xFFFFB300), Color(0xFFFF5722)],
-    ),
-    // Hindi & Everyday
-    GeminiPromptCardItem(
-      category: 'Hindi',
-      title: 'Masala Chai Recipe',
-      prompt: 'chai kaise banaye ekdum badhiya kadak masala chai recipe',
-      icon: Icons.coffee_rounded,
-      gradientColors: [Color(0xFFFF9100), Color(0xFFFF3D00)],
-    ),
-    GeminiPromptCardItem(
-      category: 'Hindi',
-      title: 'Formal Leave Application',
-      prompt: 'office ke liye formal sick leave application email likho',
-      icon: Icons.mark_email_read_rounded,
-      gradientColors: [Color(0xFF7C4DFF), Color(0xFF448AFF)],
+      category: 'Hinglish',
+      title: 'High-Protein Veg Diet Plan',
+      prompt: 'Daily ghar ke khane ke saath 70g protein wala simple veg diet plan table mein banao',
+      icon: Icons.restaurant_menu_rounded,
+      gradientColors: [Color(0xFFE91E63), Color(0xFFFF9800)],
     ),
   ];
 
@@ -105,7 +106,8 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final appTheme = context.appTheme;
+    final isDark = appTheme.isDark;
 
     final filteredCards = _selectedCategory == 'All'
         ? _cards
@@ -122,110 +124,74 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // 1. Google Gemini Sparkle Star Header
+                // 1. Sparkle Star Header
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const GeminiSparkle(size: 38.0),
-                    const SizedBox(width: 12),
+                    const GeminiSparkle(size: 36.0),
+                    const SizedBox(width: 10),
                     Flexible(
-                      child: ShaderMask(
-                        shaderCallback: (bounds) => const LinearGradient(
-                          colors: [
-                            Color(0xFF4285F4), // Google Blue
-                            Color(0xFF9C27B0), // Gemini Violet
-                            Color(0xFFE91E63), // Pink
-                            Color(0xFFFFB300), // Gold
-                          ],
-                        ).createShader(bounds),
-                        child: Text(
-                          'HiTech Gemini Sovereign',
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.inter(
-                            fontSize: 16.0,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            letterSpacing: 0.5,
-                          ),
+                      child: Text(
+                        'HiTech AI Assistant',
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 16.0,
+                          fontWeight: FontWeight.w700,
+                          color: appTheme.primary,
+                          letterSpacing: 0.4,
                         ),
                       ),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 16.0),
+                const SizedBox(height: 14.0),
 
                 // 2. Main Greeting Headline
-                Builder(
-                  builder: (context) {
-                    final appTheme = context.appTheme;
-                    if (!isDark) {
-                      return Text(
-                        '${_greeting()}, Executive',
-                        style: GoogleFonts.inter(
-                          fontSize: 32.0,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.7,
-                          color: appTheme.text,
-                        ),
-                        textAlign: TextAlign.center,
-                      );
-                    }
-                    return ShaderMask(
-                      shaderCallback: (bounds) => const LinearGradient(
-                        colors: [
-                          Color(0xFFE8EAED),
-                          Color(0xFFBDC1C6),
-                          Color(0xFFD4AF37),
-                        ],
-                      ).createShader(bounds),
-                      child: Text(
-                        '${_greeting()}, Executive',
-                        style: GoogleFonts.inter(
-                          fontSize: 34.0,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.8,
-                          color: Colors.white,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    );
-                  },
+                Text(
+                  '${_greeting()}! Aaj kis cheez mein help chahiye?',
+                  style: GoogleFonts.inter(
+                    fontSize: 28.0,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                    color: appTheme.text,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
 
                 const SizedBox(height: 8.0),
 
                 Text(
-                  'Where would you like to start today? Ask any question in English, Hindi or Hinglish:',
+                  'Hinglish, Hindi ya English mein kuch bhi poochho — live news, markets, coding ya documents:',
                   style: GoogleFonts.inter(
-                    fontSize: 14.5,
+                    fontSize: 14.0,
                     height: 1.5,
-                    color: isDark ? const Color(0xFF9AA0A6) : const Color(0xFF64748B),
+                    color: appTheme.mutedText,
                   ),
                   textAlign: TextAlign.center,
                 ),
 
-                const SizedBox(height: 22.0),
+                const SizedBox(height: 20.0),
 
-                // 3. Category Filter Tabs (Wrap prevents chip label clipping on any viewport)
+                // 3. Category Filter Tabs
                 Wrap(
                   spacing: 8.0,
                   runSpacing: 8.0,
                   alignment: WrapAlignment.center,
-                  children: ['All', 'Creative', 'Coding', 'Science', 'Hindi'].map((cat) {
+                  children: ['All', 'Markets', 'News', 'Coding', 'Hinglish'].map((cat) {
                     final isSelected = _selectedCategory == cat;
-                    final appTheme = context.appTheme;
+                    final label = switch (cat) {
+                      'All' => 'All',
+                      'Markets' => 'Markets',
+                      'News' => 'Live News',
+                      'Coding' => 'Coding',
+                      _ => 'Hinglish',
+                    };
                     return ChoiceChip(
-                      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
                       label: Text(
-                        cat == 'All'
-                            ? '✨ All'
-                            : (cat == 'Creative'
-                                ? '🎨 Creative'
-                                : (cat == 'Coding'
-                                    ? '💻 Coding'
-                                    : (cat == 'Science' ? '🔬 Science' : '🇮🇳 Hindi'))),
+                        label,
                         style: GoogleFonts.inter(
                           fontSize: 12.5,
                           fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
@@ -235,9 +201,7 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
                       selected: isSelected,
                       showCheckmark: false,
                       selectedColor: appTheme.primary.withValues(alpha: isDark ? 0.18 : 0.10),
-                      backgroundColor: isDark
-                          ? const Color(0xFF1B1B24).withValues(alpha: 0.6)
-                          : appTheme.surface,
+                      backgroundColor: appTheme.surface,
                       side: BorderSide(
                         color: isSelected ? appTheme.primary : appTheme.border,
                         width: isSelected ? 1.2 : 1.0,
@@ -249,9 +213,9 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
                   }).toList(),
                 ),
 
-                const SizedBox(height: 24.0),
+                const SizedBox(height: 22.0),
 
-                // 4. Gemini Interactive Cards Grid (2 columns on wide, 1 column on narrow)
+                // 4. Interactive Starter Cards Grid (2 columns on wide, 1 column on narrow)
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final crossAxisCount = constraints.maxWidth > 580 ? 2 : 1;
@@ -262,12 +226,13 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
                         crossAxisCount: crossAxisCount,
                         crossAxisSpacing: 14.0,
                         mainAxisSpacing: 14.0,
-                        childAspectRatio: crossAxisCount == 2 ? 2.6 : 3.2,
+                        childAspectRatio: crossAxisCount == 2 ? 2.55 : 3.1,
                       ),
                       itemCount: filteredCards.length,
                       itemBuilder: (context, index) {
                         final card = filteredCards[index];
                         return _GeminiPromptCard(
+                          key: Key('welcome_starter_card_$index'),
                           card: card,
                           isDark: isDark,
                           onTap: () => widget.onSuggestionTap(card.prompt),
@@ -277,16 +242,16 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
                   },
                 ),
 
-                const SizedBox(height: 28.0),
+                const SizedBox(height: 24.0),
 
-                // 5. Engine Status Footer
+                // 5. Compact Active Model Footer
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 7.0),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E1E28) : const Color(0xFFF1F3F4),
+                    color: appTheme.surfaceHigh.withValues(alpha: 0.75),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isDark ? const Color(0xFF333346) : const Color(0xFFE0E0E0),
+                      color: appTheme.border,
                       width: 0.8,
                     ),
                   ),
@@ -298,17 +263,17 @@ class _ChatEmptyStateState extends State<ChatEmptyState> {
                         height: 7,
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Color(0xFF00E676),
+                          color: Color(0xFF10B981),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          'Multimodal Gemini Intelligence Engine · 100% Sovereign Active',
+                          'Powered by ${AiModelConstants.geminiChatModel} · Live Search & On-Device Privacy',
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.inter(
                             fontSize: 11.5,
-                            color: isDark ? const Color(0xFFAAAAAA) : const Color(0xFF555555),
+                            color: appTheme.mutedText,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -331,6 +296,7 @@ class _GeminiPromptCard extends StatefulWidget {
   final VoidCallback onTap;
 
   const _GeminiPromptCard({
+    super.key,
     required this.card,
     required this.isDark,
     required this.onTap,
@@ -345,6 +311,7 @@ class _GeminiPromptCardState extends State<_GeminiPromptCard> {
 
   @override
   Widget build(BuildContext context) {
+    final appTheme = context.appTheme;
     final isDark = widget.isDark;
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
@@ -356,21 +323,19 @@ class _GeminiPromptCardState extends State<_GeminiPromptCard> {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.all(14.0),
           decoration: BoxDecoration(
-            color: isDark
-                ? (_isHovered ? const Color(0xFF262638) : const Color(0xFF1A1A24))
-                : (_isHovered ? const Color(0xFFE8F0FE) : const Color(0xFFF8F9FA)),
+            color: _isHovered
+                ? appTheme.primary.withValues(alpha: isDark ? 0.14 : 0.07)
+                : appTheme.surface,
             borderRadius: BorderRadius.circular(16.0),
             border: Border.all(
-              color: _isHovered
-                  ? widget.card.gradientColors[0]
-                  : (isDark ? const Color(0xFF2D2D3E) : const Color(0xFFE2E4E8)),
+              color: _isHovered ? widget.card.gradientColors[0] : appTheme.border,
               width: _isHovered ? 1.4 : 0.9,
             ),
             boxShadow: _isHovered
                 ? [
                     BoxShadow(
-                      color: widget.card.gradientColors[0].withValues(alpha: isDark ? 0.25 : 0.15),
-                      blurRadius: 14.0,
+                      color: widget.card.gradientColors[0].withValues(alpha: isDark ? 0.22 : 0.12),
+                      blurRadius: 12.0,
                       offset: const Offset(0, 4),
                     )
                   ]
@@ -380,8 +345,8 @@ class _GeminiPromptCardState extends State<_GeminiPromptCard> {
             children: [
               // Icon Badge with Gradient Background
               Container(
-                width: 44,
-                height: 44,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: widget.card.gradientColors,
@@ -390,7 +355,7 @@ class _GeminiPromptCardState extends State<_GeminiPromptCard> {
                   ),
                   borderRadius: BorderRadius.circular(12.0),
                 ),
-                child: Icon(widget.card.icon, color: Colors.white, size: 22.0),
+                child: Icon(widget.card.icon, color: Colors.white, size: 21.0),
               ),
               const SizedBox(width: 14.0),
               Expanded(
@@ -403,7 +368,7 @@ class _GeminiPromptCardState extends State<_GeminiPromptCard> {
                       style: GoogleFonts.inter(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white : const Color(0xFF202124),
+                        color: appTheme.text,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -413,7 +378,7 @@ class _GeminiPromptCardState extends State<_GeminiPromptCard> {
                       widget.card.prompt,
                       style: GoogleFonts.inter(
                         fontSize: 11.5,
-                        color: isDark ? const Color(0xFF888899) : const Color(0xFF5F6368),
+                        color: appTheme.mutedText,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -427,7 +392,7 @@ class _GeminiPromptCardState extends State<_GeminiPromptCard> {
                 size: 16.0,
                 color: _isHovered
                     ? widget.card.gradientColors[0]
-                    : (isDark ? const Color(0xFF444455) : const Color(0xFFCCCCCC)),
+                    : appTheme.mutedText.withValues(alpha: 0.5),
               ),
             ],
           ),

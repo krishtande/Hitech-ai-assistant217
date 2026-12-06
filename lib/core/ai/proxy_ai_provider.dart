@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/prompts/followup_helper.dart';
 import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/utils/external_link_opener.dart';
@@ -20,7 +21,7 @@ import 'package:hitech/models/chat_message.dart';
 /// - SSE streaming with real-time cancellation support (Stop button)
 /// - Surfaces real stream errors (rate limit, invalid key, network) for Retry
 /// - Delegates to [fallbackProvider] only when URL is empty or explicit offline/demo mode is active
-class ProxyAiProvider implements AiProvider {
+class ProxyAiProvider implements AiProvider, FollowUpGenerator {
   final String baseUrl;
   final MemoryService? memoryService;
   final AiProvider? fallbackProvider;
@@ -148,6 +149,7 @@ class ProxyAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) {
     late StreamController<String> controller;
     bool isCancelled = false;
@@ -195,6 +197,7 @@ class ProxyAiProvider implements AiProvider {
             persona,
             creativeMode,
             onSources,
+            onMeta,
             isCancelled,
           );
           return;
@@ -333,6 +336,24 @@ class ProxyAiProvider implements AiProvider {
               break;
             }
 
+            if (currentEvent == 'meta') {
+              try {
+                final decoded = jsonDecode(dataStr);
+                if (decoded is Map) {
+                  final parsedMeta =
+                      ChatReplyMeta.fromJson(Map<String, dynamic>.from(decoded));
+                  if (parsedMeta.modelName.isNotEmpty ||
+                      parsedMeta.isLiveSearch ||
+                      parsedMeta.isOffline) {
+                    onMeta?.call(parsedMeta);
+                  }
+                }
+              } catch (e) {
+                debugPrint('[ProxyAiProvider] SSE meta parse error: ${redactSecrets('$e')}');
+              }
+              continue;
+            }
+
             if (currentEvent == 'sources') {
               try {
                 final decoded = jsonDecode(dataStr);
@@ -434,6 +455,7 @@ class ProxyAiProvider implements AiProvider {
     String? persona,
     bool creativeMode,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
     bool isCancelled,
   ) async {
     if (fallbackProvider == null) {
@@ -446,6 +468,7 @@ class ProxyAiProvider implements AiProvider {
         persona: persona,
         creativeMode: creativeMode,
         onSources: onSources,
+        onMeta: onMeta,
       );
       await for (final chunk in fallbackStream) {
         if (isCancelled) break;
@@ -534,5 +557,86 @@ class ProxyAiProvider implements AiProvider {
     final firstUser = history.firstWhere((m) => m.isUser, orElse: () => history.first);
     final words = firstUser.text.trim().split(' ');
     return words.length <= 4 ? words.join(' ') : '${words.take(4).join(' ')}...';
+  }
+
+  @override
+  Future<List<String>> generateFollowUps(
+    List<ChatMessage> history, {
+    String? languageCode,
+  }) async {
+    final lastUserText = history.where((m) => m.isUser).lastOrNull?.text ?? '';
+    final blockDocCloud = DocumentLibraryController.isGroundedPrompt(lastUserText) &&
+        !(allowCloudForDocumentsChecker?.call() ?? false);
+
+    if (blockDocCloud || forceFallback || _cleanBaseUrl.isEmpty) {
+      if (fallbackProvider case final FollowUpGenerator gen) {
+        try {
+          final res = await gen.generateFollowUps(history, languageCode: languageCode);
+          if (res.isNotEmpty) return res;
+        } catch (_) {}
+      }
+      final promptSpec = FollowUpHelper.buildPrompt(history, languageCode: languageCode);
+      return FollowUpHelper.fallbackForLanguage(promptSpec.detectedLang);
+    }
+
+    try {
+      final token = await _getOrRegisterToken();
+      final url = Uri.parse('$_cleanBaseUrl/v1/followups');
+
+      final outboundHistory = history.length > 6
+          ? history.sublist(history.length - 6)
+          : history;
+      final payload = {
+        'history': outboundHistory
+            .map((m) {
+              var text = FollowUpHelper.extractCompactUserText(m.text);
+              if (text.length > 1000) text = text.substring(0, 1000);
+              return {
+                'id': m.id,
+                'role': m.isUser ? 'user' : 'assistant',
+                'text': text.isEmpty ? 'Follow up' : text,
+              };
+            })
+            .toList(),
+        if (languageCode != null && languageCode.trim().isNotEmpty)
+          'language': languageCode.trim(),
+      };
+
+      final response = await _client
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final rawSuggestions = data['suggestions'] as List<dynamic>? ?? const [];
+        final parsed = rawSuggestions
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .take(3)
+            .toList(growable: false);
+        if (parsed.isNotEmpty) {
+          final lang = FollowUpHelper.detectLanguage(lastUserText, languageCode: languageCode);
+          return FollowUpHelper.ensureThree(parsed, lang);
+        }
+      }
+    } catch (e) {
+      debugPrint('[ProxyAiProvider] Follow-ups fallback: ${redactSecrets('$e')}');
+      if (fallbackProvider case final FollowUpGenerator gen) {
+        try {
+          final res = await gen.generateFollowUps(history, languageCode: languageCode);
+          if (res.isNotEmpty) return res;
+        } catch (_) {}
+      }
+    }
+
+    final promptSpec = FollowUpHelper.buildPrompt(history, languageCode: languageCode);
+    return FollowUpHelper.fallbackForLanguage(promptSpec.detectedLang);
   }
 }

@@ -12,7 +12,14 @@ from backend.prompts.system import (
     resolve_temperature,
 )
 from backend.providers.base import LlmProvider, LlmProviderError, LlmRateLimitError
+from backend.services.followups import (
+    build_followups_prompt,
+    ensure_three_followups,
+    fallback_followups,
+    parse_followups_response,
+)
 from backend.services.market_snapshot import build_market_context_block
+from backend.services.request_meta import record_request_meta
 from backend.services.security import redact_secrets
 
 logger = logging.getLogger("hitech.ollama")
@@ -102,6 +109,13 @@ class OllamaProvider(LlmProvider):
                             raise LlmRateLimitError(reason)
                         raise LlmProviderError(reason, code=code, status_code=http_status)
 
+                    record_request_meta(
+                        model=f"Ollama · {self.model}",
+                        provider="ollama",
+                        live_search=False,
+                        offline=True,
+                    )
+
                     async for line in response.aiter_lines():
                         if not line or not line.strip():
                             continue
@@ -157,3 +171,29 @@ class OllamaProvider(LlmProvider):
 
         words = first_user.text.strip().split()
         return " ".join(words[:4]) if len(words) <= 4 else f"{' '.join(words[:4])}..."
+
+    async def generate_followups(
+        self,
+        history: List[ChatMessageSchema],
+        language: Optional[str] = None,
+    ) -> List[str]:
+        prompt, detected_lang = build_followups_prompt(history, language=language)
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.post(
+                    f"{self.endpoint}/api/chat",
+                    json={
+                        "model": self.model,
+                        "stream": False,
+                        "options": {"temperature": 0.4, "num_predict": 160},
+                        "messages": [{"role": "user", "content": prompt}],
+                    },
+                )
+                if resp.status_code == 200:
+                    raw = (resp.json().get("message", {}).get("content", "") or "").strip()
+                    parsed = parse_followups_response(raw)
+                    if parsed:
+                        return ensure_three_followups(parsed, detected_lang)
+        except Exception as e:
+            logger.warning(f"[OllamaProvider] Follow-ups fallback: {redact_secrets(str(e))}")
+        return fallback_followups(detected_lang)

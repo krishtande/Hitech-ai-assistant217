@@ -25,6 +25,8 @@ class ChatController extends StateNotifier<ChatState> {
   final _uuid = const Uuid();
 
   StreamSubscription<String>? _streamSub;
+  int _generationEpoch = 0;
+  bool _wasStoppedByUser = false;
 
   ChatController(
     this._repo,
@@ -46,6 +48,8 @@ class ChatController extends StateNotifier<ChatState> {
     if (state.activeConversationId == conversationId) {
       return;
     }
+    _generationEpoch++;
+    _wasStoppedByUser = false;
     _cancelStream();
     final conv = await _repo.getConversation(conversationId) ??
         await RecentChatsCacheService.findCachedConversation(conversationId);
@@ -61,13 +65,24 @@ class ChatController extends StateNotifier<ChatState> {
 
   /// Start a fresh chat (no conversation yet).
   void newChat() {
+    _generationEpoch++;
+    _wasStoppedByUser = false;
     _cancelStream();
     state = const ChatState();
+  }
+
+  /// Dismisses the active chat error banner.
+  void clearError() {
+    if (state.error != null) {
+      state = state.copyWith(clearError: true);
+    }
   }
 
   /// Send a user message and stream the AI reply.
   Future<void> sendMessage(String text) async {
     if (text.trim().isEmpty || state.isBusy) return;
+    _generationEpoch++;
+    _wasStoppedByUser = false;
 
     final userMsg = ChatMessage(
       id: _uuid.v4(),
@@ -92,6 +107,7 @@ class ChatController extends StateNotifier<ChatState> {
         messages: updatedMessages,
         isThinking: true,
         clearError: true,
+        clearFollowUps: true,
       );
 
       if (isNewConversation) {
@@ -149,8 +165,12 @@ class ChatController extends StateNotifier<ChatState> {
       createdAt: DateTime.now().add(const Duration(milliseconds: 25)),
       status: MessageStatus.done,
       memoryUsed: 'instant_local_tool',
+      modelName: 'On-Device Tool',
+      isOffline: true,
     );
 
+    _generationEpoch++;
+    _wasStoppedByUser = false;
     final updatedMessages = [...state.messages, userMsg, assistantMsg];
 
     state = state.copyWith(
@@ -159,6 +179,7 @@ class ChatController extends StateNotifier<ChatState> {
       isThinking: false,
       isStreaming: false,
       clearError: true,
+      clearFollowUps: true,
     );
 
     if (isNewConversation) {
@@ -184,15 +205,17 @@ class ChatController extends StateNotifier<ChatState> {
     await sendMessage(prompt);
   }
 
-  /// Abort the current streaming generation.
+  /// Abort the current streaming generation cleanly (during thinking or streaming).
   void stopGeneration() {
+    if (!state.isBusy && _streamSub == null) return;
+    _wasStoppedByUser = true;
+    _generationEpoch++;
     _cancelStream();
     final msgs = state.messages;
-    if (msgs.isEmpty) return;
-    final last = msgs.last;
-    if (last.role == MessageRole.assistant &&
-        last.status == MessageStatus.streaming) {
-      final updated = last.copyWith(status: MessageStatus.done);
+    if (msgs.isNotEmpty &&
+        msgs.last.role == MessageRole.assistant &&
+        msgs.last.status == MessageStatus.streaming) {
+      final updated = msgs.last.copyWith(status: MessageStatus.done);
       final newMsgs = [...msgs.sublist(0, msgs.length - 1), updated];
       state = state.copyWith(
         messages: newMsgs,
@@ -202,34 +225,52 @@ class ChatController extends StateNotifier<ChatState> {
       if (state.activeConversationId != null) {
         _repo.updateMessage(state.activeConversationId!, updated);
       }
+    } else {
+      state = state.copyWith(
+        isStreaming: false,
+        isThinking: false,
+      );
     }
   }
 
-  /// Regenerate the last assistant message.
-  Future<void> regenerate() async {
+  /// Regenerate the last (or targeted) assistant message.
+  Future<void> regenerate({String? targetMessageId}) async {
     if (state.isBusy) return;
+    _generationEpoch++;
+    _wasStoppedByUser = false;
     _cancelStream();
 
     final msgs = state.messages;
-    // Remove the last assistant message if present
-    final trimmed = msgs.isNotEmpty && msgs.last.role == MessageRole.assistant
-        ? msgs.sublist(0, msgs.length - 1)
-        : [...msgs];
+    if (msgs.isEmpty) return;
 
+    int cutIndex = msgs.length;
+    if (targetMessageId != null) {
+      final foundIdx = msgs.indexWhere((m) => m.id == targetMessageId);
+      if (foundIdx != -1) {
+        cutIndex = foundIdx;
+      }
+    } else {
+      while (cutIndex > 0 && msgs[cutIndex - 1].role == MessageRole.assistant) {
+        cutIndex--;
+      }
+    }
+
+    final trimmed = msgs.sublist(0, cutIndex);
     if (trimmed.isEmpty) return;
 
     final convId = state.activeConversationId;
     if (convId == null) return;
 
-    // Delete last assistant message from DB if it existed
-    if (msgs.isNotEmpty && msgs.last.role == MessageRole.assistant) {
-      await _repo.deleteMessage(msgs.last.id);
+    // Delete replaced trailing message(s) from DB
+    for (final removed in msgs.sublist(cutIndex)) {
+      await _repo.deleteMessage(removed.id);
     }
 
     state = state.copyWith(
       messages: trimmed,
       isThinking: true,
       clearError: true,
+      clearFollowUps: true,
     );
 
     await _streamReply(convId, trimmed);
@@ -240,6 +281,7 @@ class ChatController extends StateNotifier<ChatState> {
     await _repo.deleteMessage(messageId);
     state = state.copyWith(
       messages: state.messages.where((m) => m.id != messageId).toList(),
+      clearFollowUps: state.messages.lastOrNull?.id == messageId,
     );
   }
 
@@ -273,10 +315,13 @@ class ChatController extends StateNotifier<ChatState> {
       // Memory service lookup failure is non-fatal
     }
 
+    final epoch = _generationEpoch;
     String? activePersona;
+    String activeLanguageCode = 'auto';
     bool isCreativeMode = false;
     try {
       final settings = _ref.read(settingsControllerProvider);
+      activeLanguageCode = settings.language;
       final langInstruction = LanguageService.buildLanguageInstruction(
         settingCode: settings.language,
         latestUserInput: lastUserMsg,
@@ -319,19 +364,37 @@ class ChatController extends StateNotifier<ChatState> {
       } catch (_) {}
 
       var receivedSources = const <ChatSource>[];
-      void handleSources(List<ChatSource> sources) {
-        if (sources.isEmpty) return;
-        receivedSources = List<ChatSource>.unmodifiable(sources);
+      ChatReplyMeta? receivedMeta;
+
+      void applyMetaToLastMessage() {
+        if (!mounted || epoch != _generationEpoch) return;
         final currentMsgs = state.messages;
         if (currentMsgs.isNotEmpty &&
             currentMsgs.last.role == MessageRole.assistant) {
           state = state.copyWith(
             messages: [
               ...currentMsgs.sublist(0, currentMsgs.length - 1),
-              currentMsgs.last.copyWith(sources: receivedSources),
+              currentMsgs.last.copyWith(
+                sources: receivedSources,
+                modelName: receivedMeta?.modelName,
+                isLiveSearch:
+                    (receivedMeta?.isLiveSearch ?? false) || receivedSources.isNotEmpty,
+                isOffline: receivedMeta?.isOffline ?? false,
+              ),
             ],
           );
         }
+      }
+
+      void handleSources(List<ChatSource> sources) {
+        if (sources.isEmpty) return;
+        receivedSources = List<ChatSource>.unmodifiable(sources);
+        applyMetaToLastMessage();
+      }
+
+      void handleMeta(ChatReplyMeta meta) {
+        receivedMeta = meta;
+        applyMetaToLastMessage();
       }
 
       final Stream<String> stream = blockCloudForDocument
@@ -340,6 +403,7 @@ class ChatController extends StateNotifier<ChatState> {
                 persona: activePersona,
                 creativeMode: isCreativeMode,
                 onSources: handleSources,
+                onMeta: handleMeta,
               )
           : (isOfflineCloud
               ? _offlineNoticeStream(
@@ -347,23 +411,31 @@ class ChatController extends StateNotifier<ChatState> {
                   activePersona,
                   creativeMode: isCreativeMode,
                   onSources: handleSources,
+                  onMeta: handleMeta,
                 )
               : _ai.streamReply(
                   history,
                   persona: activePersona,
                   creativeMode: isCreativeMode,
                   onSources: handleSources,
+                  onMeta: handleMeta,
                 ));
       var accumulated = '';
       var isFirst = true;
 
       _streamSub = stream.listen(
         (chunk) {
+          if (!mounted || epoch != _generationEpoch) return;
           accumulated += chunk;
+          final badgeOffline = AiSystemPrompt.startsWithOfflineBadge(accumulated);
           final updatedMsg = assistantMsg.copyWith(
             text: accumulated,
             status: MessageStatus.streaming,
             sources: receivedSources,
+            modelName: receivedMeta?.modelName,
+            isLiveSearch:
+                (receivedMeta?.isLiveSearch ?? false) || receivedSources.isNotEmpty,
+            isOffline: (receivedMeta?.isOffline ?? false) || badgeOffline,
           );
           final currentMsgs = state.messages;
           List<ChatMessage> newMsgs;
@@ -384,13 +456,19 @@ class ChatController extends StateNotifier<ChatState> {
           }
         },
         onDone: () async {
+          if (!mounted || epoch != _generationEpoch) return;
           final finalText = accumulated.trim().isEmpty
               ? 'No response received. Please try rephrasing or check your connection.'
               : accumulated;
+          final badgeOffline = AiSystemPrompt.startsWithOfflineBadge(finalText);
           final finalMsg = assistantMsg.copyWith(
             text: finalText,
             status: MessageStatus.done,
             sources: receivedSources,
+            modelName: receivedMeta?.modelName,
+            isLiveSearch:
+                (receivedMeta?.isLiveSearch ?? false) || receivedSources.isNotEmpty,
+            isOffline: (receivedMeta?.isOffline ?? false) || badgeOffline,
           );
           final currentMsgs = state.messages;
           final newMsgs = isFirst
@@ -409,13 +487,28 @@ class ChatController extends StateNotifier<ChatState> {
           } catch (_) {
             // Non-fatal if DB write encounters race
           }
+          if (!_wasStoppedByUser && accumulated.trim().isNotEmpty) {
+            _loadFollowUpSuggestions(
+              newMsgs,
+              epoch: epoch,
+              languageCode: activeLanguageCode,
+              keepLocalOnly: blockCloudForDocument || isOfflineCloud,
+            );
+          }
         },
         onError: (Object err) {
+          if (!mounted || epoch != _generationEpoch) return;
           final currentMsgs = state.messages;
           final finalizedMsgs = (!isFirst && currentMsgs.isNotEmpty)
               ? [
                   ...currentMsgs.sublist(0, currentMsgs.length - 1),
-                  currentMsgs.last.copyWith(status: MessageStatus.done),
+                  currentMsgs.last.copyWith(
+                    status: MessageStatus.error,
+                    modelName: receivedMeta?.modelName,
+                    isLiveSearch: (receivedMeta?.isLiveSearch ?? false) ||
+                        receivedSources.isNotEmpty,
+                    isOffline: receivedMeta?.isOffline ?? false,
+                  ),
                 ]
               : currentMsgs;
           final reason = err is AiProviderException
@@ -426,22 +519,61 @@ class ChatController extends StateNotifier<ChatState> {
             isStreaming: false,
             isThinking: false,
             error: reason,
+            clearFollowUps: true,
           );
         },
         cancelOnError: true,
       );
     } on AiProviderException catch (e) {
+      if (!mounted || epoch != _generationEpoch) return;
       state = state.copyWith(
         isThinking: false,
         isStreaming: false,
         error: e.message,
+        clearFollowUps: true,
       );
     } catch (e) {
+      if (!mounted || epoch != _generationEpoch) return;
       state = state.copyWith(
         isThinking: false,
         isStreaming: false,
         error: AiSystemPrompt.classifyError(e, providerName: 'AI Assistant').message,
+        clearFollowUps: true,
       );
+    }
+  }
+
+  Future<void> _loadFollowUpSuggestions(
+    List<ChatMessage> history, {
+    required int epoch,
+    required String languageCode,
+    required bool keepLocalOnly,
+  }) async {
+    try {
+      List<String> suggestions = const [];
+      if (keepLocalOnly) {
+        suggestions = await _ref
+            .read(mockAiProvider)
+            .generateFollowUps(history, languageCode: languageCode);
+      } else if (_ai case final FollowUpGenerator generator) {
+        suggestions = await generator.generateFollowUps(
+          history,
+          languageCode: languageCode,
+        );
+      }
+      if (!mounted || epoch != _generationEpoch || state.isBusy || state.error != null) {
+        return;
+      }
+      final cleaned = suggestions
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .take(3)
+          .toList(growable: false);
+      if (cleaned.isNotEmpty) {
+        state = state.copyWith(followUpSuggestions: cleaned);
+      }
+    } catch (_) {
+      // Follow-up chip generation failure is always non-fatal
     }
   }
 
@@ -450,12 +582,14 @@ class ChatController extends StateNotifier<ChatState> {
     String? persona, {
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     yield* _ref.read(mockAiProvider).streamReply(
           history,
           persona: persona,
           creativeMode: creativeMode,
           onSources: onSources,
+          onMeta: onMeta,
         );
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:intl/intl.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/prompts/followup_helper.dart';
 import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/ai/services/local_knowledge_engine.dart';
 import 'package:hitech/core/localization/language_service.dart';
@@ -22,7 +23,7 @@ import 'package:hitech/features/memory/services/memory_service.dart';
 /// - Word-by-word streaming with 20–40 ms natural delay
 /// - Markdown formatting: **bold**, `inline code`, fenced code blocks, lists
 /// - [forceError] flag for debug Settings toggle
-class MockAiProvider implements AiProvider {
+class MockAiProvider implements AiProvider, FollowUpGenerator {
   final MemoryService? memoryService;
   final String Function()? languageCodeProvider;
 
@@ -40,6 +41,7 @@ class MockAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     // Simulate thinking delay (600–900 ms)
     await Future.delayed(Duration(milliseconds: 650 + _rng.nextInt(300)));
@@ -71,6 +73,14 @@ class MockAiProvider implements AiProvider {
     }
 
     final badgedResponse = '${AiSystemPrompt.offlineModeBadge}\n\n$response';
+    onMeta?.call(
+      const ChatReplyMeta(
+        modelName: 'Offline Engine',
+        provider: 'mock',
+        isLiveSearch: false,
+        isOffline: true,
+      ),
+    );
     yield* _streamWords(badgedResponse);
   }
 
@@ -1167,4 +1177,16 @@ Best regards,
 10. A "time capsule" app that encrypts messages to your future self, unlocking on a set date
 
 > Which of these resonates most? I can help you develop a **full concept brief**, **MVP feature list**, or **go-to-market strategy** for any of them.''';
+
+  @override
+  Future<List<String>> generateFollowUps(
+    List<ChatMessage> history, {
+    String? languageCode,
+  }) async {
+    final promptSpec = FollowUpHelper.buildPrompt(
+      history,
+      languageCode: languageCode ?? languageCodeProvider?.call(),
+    );
+    return FollowUpHelper.fallbackForLanguage(promptSpec.detectedLang);
+  }
 }

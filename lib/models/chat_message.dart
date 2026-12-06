@@ -74,6 +74,9 @@ class ChatMessage {
   final MessageStatus status;
   final String? memoryUsed;
   final List<ChatSource> sources;
+  final String? modelName;
+  final bool isLiveSearch;
+  final bool isOffline;
 
   const ChatMessage({
     required this.id,
@@ -83,6 +86,9 @@ class ChatMessage {
     required this.status,
     this.memoryUsed,
     this.sources = const [],
+    this.modelName,
+    this.isLiveSearch = false,
+    this.isOffline = false,
   });
 
   bool get isUser => role == MessageRole.user;
@@ -95,6 +101,9 @@ class ChatMessage {
     MessageStatus? status,
     String? memoryUsed,
     List<ChatSource>? sources,
+    String? modelName,
+    bool? isLiveSearch,
+    bool? isOffline,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -104,6 +113,9 @@ class ChatMessage {
       status: status ?? this.status,
       memoryUsed: memoryUsed ?? this.memoryUsed,
       sources: sources ?? this.sources,
+      modelName: modelName ?? this.modelName,
+      isLiveSearch: isLiveSearch ?? this.isLiveSearch,
+      isOffline: isOffline ?? this.isOffline,
     );
   }
 

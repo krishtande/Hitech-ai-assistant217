@@ -55,6 +55,7 @@ class VaultLocalOnlyAiProvider implements AiProvider {
     String? persona,
     bool creativeMode = false,
     void Function(List<ChatSource>)? onSources,
+    void Function(ChatReplyMeta)? onMeta,
   }) async* {
     final endpoint = await _keyVault.getOllamaEndpoint();
     if (!isLoopbackEndpoint(endpoint)) {
@@ -70,6 +71,7 @@ class VaultLocalOnlyAiProvider implements AiProvider {
       persona: persona,
       creativeMode: creativeMode,
       onSources: onSources,
+      onMeta: onMeta,
     );
   }
 

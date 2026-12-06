@@ -406,12 +406,12 @@ class _InputBarState extends State<InputBar> {
                   ),
                   const SizedBox(width: AppSpacing.sm),
 
-                  // Send or Stop button
+                  // Send or Stop button (active throughout both thinking & streaming phases)
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
-                    child: widget.isStreaming
+                    child: (widget.isBusy || widget.isStreaming)
                         ? _StopButton(
-                            key: const ValueKey('stop'),
+                            key: const Key('chat_stop_generating_button'),
                             onTap: widget.onStop,
                           )
                         : _SendButton(
@@ -432,12 +432,12 @@ class _InputBarState extends State<InputBar> {
 
   Widget _buildQuickChips(bool isDark, Color goldColor) {
     final chips = [
+      (icon: Icons.currency_exchange_rounded, label: 'Gold / USD-INR', prompt: 'Aaj gold aur USD/INR rate kya hai?'),
+      (icon: Icons.public_rounded, label: 'Live News', prompt: 'Abhi India mein aaj kya chal raha hai?'),
+      (icon: Icons.code_rounded, label: 'Python Fix', prompt: 'Mera Python code fix aur explain karo: '),
+      (icon: Icons.lightbulb_outline_rounded, label: 'Simple Explain', prompt: 'Simple Hinglish mein samjhao: '),
+      (icon: Icons.translate_rounded, label: 'हिंदी Q&A', prompt: 'भारत के मुख्य मौलिक अधिकार सरल शब्दों में समझाइए'),
       (icon: Icons.auto_awesome_rounded, label: 'AI Image', prompt: '/image '),
-      (icon: Icons.code_rounded, label: 'Python Code', prompt: 'Write clean Python code for '),
-      (icon: Icons.science_outlined, label: 'Science', prompt: "Explain Newton's 3 Laws of Motion with real world examples"),
-      (icon: Icons.psychology_outlined, label: 'Interview Prep', prompt: 'Give me the winning answer framework for "Tell me about yourself"'),
-      (icon: Icons.translate_rounded, label: 'हिंदी Q&A', prompt: 'भारत का संविधान और 6 मौलिक अधिकार विस्तार से समझाइए'),
-      (icon: Icons.lightbulb_outline_rounded, label: 'Explain AI', prompt: 'Explain Artificial Intelligence (ANI, AGI, ASI) in simple language'),
     ];
 
     return Center(
@@ -728,22 +728,29 @@ class _StopButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: const Color(0xFFE53935).withValues(alpha: 0.15),
-          border: Border.all(
-            color: const Color(0xFFE53935).withValues(alpha: 0.5),
-          ),
+    return Tooltip(
+      message: 'Stop generating',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Icon(
-          Icons.stop_rounded,
-          size: 20,
-          color: Color(0xFFE53935),
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE53935).withValues(alpha: 0.15),
+              border: Border.all(
+                color: const Color(0xFFE53935).withValues(alpha: 0.5),
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.stop_rounded,
+              size: 20,
+              color: Color(0xFFE53935),
+            ),
+          ),
         ),
       ),
     );
