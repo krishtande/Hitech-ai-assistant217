@@ -27,6 +27,7 @@ class PollinationsTextAiProvider implements AiProvider {
     List<ChatMessage> history, {
     String? persona,
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   }) async* {
     final prepared = AiSystemPrompt.prepareConversationHistory(history);
     final systemPrompt = AiSystemPrompt.build(

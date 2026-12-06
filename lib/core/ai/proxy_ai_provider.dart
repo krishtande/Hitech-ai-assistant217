@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
+import 'package:hitech/core/utils/external_link_opener.dart';
 import 'package:hitech/core/utils/log_redactor.dart';
+import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/models/chat_message.dart';
 
@@ -24,6 +26,7 @@ class ProxyAiProvider implements AiProvider {
   final AiProvider? fallbackProvider;
   final bool Function()? useMemoriesChecker;
   final bool Function()? dailyCapChecker;
+  final bool Function()? allowCloudForDocumentsChecker;
   final VoidCallback? onMessageSent;
   final bool forceFallback;
   final http.Client _client;
@@ -39,6 +42,7 @@ class ProxyAiProvider implements AiProvider {
     this.fallbackProvider,
     this.useMemoriesChecker,
     this.dailyCapChecker,
+    this.allowCloudForDocumentsChecker,
     this.onMessageSent,
     this.forceFallback = false,
     http.Client? client,
@@ -143,6 +147,7 @@ class ProxyAiProvider implements AiProvider {
     List<ChatMessage> history, {
     String? persona,
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   }) {
     late StreamController<String> controller;
     bool isCancelled = false;
@@ -176,14 +181,20 @@ class ProxyAiProvider implements AiProvider {
         } catch (_) {}
       }
 
-      // 3. Explicit offline fallback ONLY when backend is unconfigured or marked offlineDemo
-      if (forceFallback || _cleanBaseUrl.isEmpty) {
+      // 3. Privacy guard: keep grounded document queries off cloud unless opted in
+      final lastUserText = history.where((m) => m.isUser).lastOrNull?.text ?? '';
+      final blockDocCloud = DocumentLibraryController.isGroundedPrompt(lastUserText) &&
+          !(allowCloudForDocumentsChecker?.call() ?? false);
+
+      // 4. Explicit offline fallback when backend is unconfigured, offlineDemo, or doc cloud disabled
+      if (blockDocCloud || forceFallback || _cleanBaseUrl.isEmpty) {
         if (fallbackProvider != null && !isCancelled) {
           await _delegateToFallback(
             controller,
             history,
             persona,
             creativeMode,
+            onSources,
             isCancelled,
           );
           return;
@@ -322,6 +333,25 @@ class ProxyAiProvider implements AiProvider {
               break;
             }
 
+            if (currentEvent == 'sources') {
+              try {
+                final decoded = jsonDecode(dataStr);
+                if (decoded is List) {
+                  final parsedSources = decoded
+                      .whereType<Map>()
+                      .map((item) => ChatSource.fromJson(Map<String, dynamic>.from(item)))
+                      .where((src) => isSafeHttpUrl(src.url))
+                      .toList(growable: false);
+                  if (parsedSources.isNotEmpty) {
+                    onSources?.call(parsedSources);
+                  }
+                }
+              } catch (e) {
+                debugPrint('[ProxyAiProvider] SSE sources parse error: ${redactSecrets('$e')}');
+              }
+              continue;
+            }
+
             if (currentEvent == 'error') {
               try {
                 final errJson = jsonDecode(dataStr) as Map<String, dynamic>;
@@ -403,6 +433,7 @@ class ProxyAiProvider implements AiProvider {
     List<ChatMessage> history,
     String? persona,
     bool creativeMode,
+    void Function(List<ChatSource>)? onSources,
     bool isCancelled,
   ) async {
     if (fallbackProvider == null) {
@@ -414,6 +445,7 @@ class ProxyAiProvider implements AiProvider {
         history,
         persona: persona,
         creativeMode: creativeMode,
+        onSources: onSources,
       );
       await for (final chunk in fallbackStream) {
         if (isCancelled) break;
@@ -432,7 +464,11 @@ class ProxyAiProvider implements AiProvider {
 
   @override
   Future<String> generateTitle(List<ChatMessage> history) async {
-    if (forceFallback || _cleanBaseUrl.isEmpty) {
+    final firstUserText = history.where((m) => m.isUser).firstOrNull?.text ?? '';
+    final blockDocCloud = DocumentLibraryController.isGroundedPrompt(firstUserText) &&
+        !(allowCloudForDocumentsChecker?.call() ?? false);
+
+    if (blockDocCloud || forceFallback || _cleanBaseUrl.isEmpty) {
       if (fallbackProvider != null) {
         try {
           return await fallbackProvider!.generateTitle(history);
@@ -447,11 +483,20 @@ class ProxyAiProvider implements AiProvider {
 
       final payload = {
         'history': history
-            .map((m) => {
-                  'id': m.id,
-                  'role': m.isUser ? 'user' : 'assistant',
-                  'text': m.text,
-                })
+            .map((m) {
+              // Never transmit full document body to /v1/title
+              var text = m.text;
+              if (DocumentLibraryController.isGroundedPrompt(text)) {
+                final docName = DocumentLibraryController.extractDocumentNameFromPrompt(text);
+                final q = DocumentLibraryController.extractUserQueryFromPrompt(text);
+                text = docName != null ? '$docName: $q' : q;
+              }
+              return {
+                'id': m.id,
+                'role': m.isUser ? 'user' : 'assistant',
+                'text': text,
+              };
+            })
             .toList(),
       };
 

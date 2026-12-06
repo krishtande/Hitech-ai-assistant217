@@ -11,6 +11,7 @@ import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/chat/services/recent_chats_cache_service.dart';
 import 'package:hitech/features/chat/state/chat_state.dart';
 import 'package:hitech/features/chat/state/conversation_list_controller.dart';
+import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/features/screen_help/models/screen_capture_payload.dart';
@@ -298,6 +299,7 @@ class ChatController extends StateNotifier<ChatState> {
 
     try {
       bool isOfflineCloud = false;
+      bool blockCloudForDocument = false;
       try {
         final isOffline = _ref.read(connectivityProvider).isOffline;
         final settings = _ref.read(settingsControllerProvider);
@@ -306,15 +308,52 @@ class ChatController extends StateNotifier<ChatState> {
             (settings.aiBrain == 'gemini' ||
                 settings.aiBrain == 'claude' ||
                 settings.aiBrain == 'openai');
+        // Privacy rule: 'Allow cloud AI for documents' is OFF by default.
+        // Keep grounded document Q&A strictly on-device unless explicitly enabled
+        // or user is already on local Ollama.
+        if (DocumentLibraryController.isGroundedPrompt(lastUserMsg) &&
+            !settings.allowCloudAiForDocuments &&
+            settings.aiBrain != 'ollama') {
+          blockCloudForDocument = true;
+        }
       } catch (_) {}
 
-      final Stream<String> stream = isOfflineCloud
-          ? _offlineNoticeStream(history, activePersona, creativeMode: isCreativeMode)
-          : _ai.streamReply(
-              history,
-              persona: activePersona,
-              creativeMode: isCreativeMode,
-            );
+      var receivedSources = const <ChatSource>[];
+      void handleSources(List<ChatSource> sources) {
+        if (sources.isEmpty) return;
+        receivedSources = List<ChatSource>.unmodifiable(sources);
+        final currentMsgs = state.messages;
+        if (currentMsgs.isNotEmpty &&
+            currentMsgs.last.role == MessageRole.assistant) {
+          state = state.copyWith(
+            messages: [
+              ...currentMsgs.sublist(0, currentMsgs.length - 1),
+              currentMsgs.last.copyWith(sources: receivedSources),
+            ],
+          );
+        }
+      }
+
+      final Stream<String> stream = blockCloudForDocument
+          ? _ref.read(mockAiProvider).streamReply(
+                history,
+                persona: activePersona,
+                creativeMode: isCreativeMode,
+                onSources: handleSources,
+              )
+          : (isOfflineCloud
+              ? _offlineNoticeStream(
+                  history,
+                  activePersona,
+                  creativeMode: isCreativeMode,
+                  onSources: handleSources,
+                )
+              : _ai.streamReply(
+                  history,
+                  persona: activePersona,
+                  creativeMode: isCreativeMode,
+                  onSources: handleSources,
+                ));
       var accumulated = '';
       var isFirst = true;
 
@@ -324,6 +363,7 @@ class ChatController extends StateNotifier<ChatState> {
           final updatedMsg = assistantMsg.copyWith(
             text: accumulated,
             status: MessageStatus.streaming,
+            sources: receivedSources,
           );
           final currentMsgs = state.messages;
           List<ChatMessage> newMsgs;
@@ -350,6 +390,7 @@ class ChatController extends StateNotifier<ChatState> {
           final finalMsg = assistantMsg.copyWith(
             text: finalText,
             status: MessageStatus.done,
+            sources: receivedSources,
           );
           final currentMsgs = state.messages;
           final newMsgs = isFirst
@@ -408,11 +449,13 @@ class ChatController extends StateNotifier<ChatState> {
     List<ChatMessage> history,
     String? persona, {
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   }) async* {
     yield* _ref.read(mockAiProvider).streamReply(
           history,
           persona: persona,
           creativeMode: creativeMode,
+          onSources: onSources,
         );
   }
 
@@ -423,6 +466,23 @@ class ChatController extends StateNotifier<ChatState> {
 
   void _generateTitle(String convId, List<ChatMessage> msgs) async {
     try {
+      final firstUserText = msgs.where((m) => m.role == MessageRole.user).firstOrNull?.text ?? '';
+      bool keepLocalOnly = false;
+      if (DocumentLibraryController.isGroundedPrompt(firstUserText)) {
+        try {
+          final settings = _ref.read(settingsControllerProvider);
+          keepLocalOnly = !settings.allowCloudAiForDocuments && settings.aiBrain != 'ollama';
+        } catch (_) {
+          keepLocalOnly = true;
+        }
+      }
+
+      if (keepLocalOnly) {
+        final localTitle = await _ref.read(mockAiProvider).generateTitle(msgs);
+        await _repo.updateTitle(convId, localTitle);
+        return;
+      }
+
       final title = await _ai.generateTitle(msgs);
       await _repo.updateTitle(convId, title);
     } catch (_) {

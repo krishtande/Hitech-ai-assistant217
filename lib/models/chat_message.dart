@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 /// The role of a message participant in a conversation
@@ -5,6 +6,63 @@ enum MessageRole { user, assistant }
 
 /// The processing status of a message
 enum MessageStatus { sending, streaming, done, error }
+
+/// Verified web grounding source attached to an assistant answer.
+@immutable
+class ChatSource {
+  final String title;
+  final String url;
+
+  const ChatSource({
+    required this.title,
+    required this.url,
+  });
+
+  factory ChatSource.fromJson(Map<String, dynamic> json) {
+    final url = (json['url'] ?? json['uri'] ?? '').toString().trim();
+    final title = (json['title'] ?? '').toString().trim();
+    return ChatSource(
+      title: title.isNotEmpty ? title : url,
+      url: url,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'url': url,
+      };
+
+  static List<ChatSource> decodeList(String? rawJson) {
+    if (rawJson == null || rawJson.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => ChatSource.fromJson(Map<String, dynamic>.from(e)))
+          .where((s) => s.url.isNotEmpty)
+          .toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static String? encodeList(List<ChatSource> sources) {
+    if (sources.isEmpty) return null;
+    return jsonEncode(sources.map((s) => s.toJson()).toList());
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChatSource &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          url == other.url;
+
+  @override
+  int get hashCode => Object.hash(title, url);
+}
 
 /// Immutable domain model for a single chat message
 @immutable
@@ -15,6 +73,7 @@ class ChatMessage {
   final DateTime createdAt;
   final MessageStatus status;
   final String? memoryUsed;
+  final List<ChatSource> sources;
 
   const ChatMessage({
     required this.id,
@@ -23,6 +82,7 @@ class ChatMessage {
     required this.createdAt,
     required this.status,
     this.memoryUsed,
+    this.sources = const [],
   });
 
   bool get isUser => role == MessageRole.user;
@@ -34,6 +94,7 @@ class ChatMessage {
     DateTime? createdAt,
     MessageStatus? status,
     String? memoryUsed,
+    List<ChatSource>? sources,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -42,6 +103,7 @@ class ChatMessage {
       createdAt: createdAt ?? this.createdAt,
       status: status ?? this.status,
       memoryUsed: memoryUsed ?? this.memoryUsed,
+      sources: sources ?? this.sources,
     );
   }
 

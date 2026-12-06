@@ -17,6 +17,7 @@ abstract class AiProvider {
     List<ChatMessage> history, {
     String? persona,
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   });
 
   /// Generates a short, descriptive title for the conversation

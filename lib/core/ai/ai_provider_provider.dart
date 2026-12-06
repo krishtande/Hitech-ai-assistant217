@@ -9,6 +9,7 @@ import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/network/backend_health_controller.dart';
 import 'package:hitech/core/network/connectivity_controller.dart';
+import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/features/image_studio/services/image_generator_service.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
@@ -27,6 +28,7 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
   final PollinationsTextAiProvider _pollinationsAi;
   final String Function()? languageCodeProvider;
   final bool Function()? isOfflineChecker;
+  final bool Function()? allowCloudForDocumentsChecker;
 
   SmartSovereignFallbackAiProvider({
     required this.geminiApiKey,
@@ -34,6 +36,7 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
     PollinationsTextAiProvider? pollinationsAi,
     this.languageCodeProvider,
     this.isOfflineChecker,
+    this.allowCloudForDocumentsChecker,
   }) : _pollinationsAi = pollinationsAi ?? PollinationsTextAiProvider();
 
   bool _isLocalUiHelpCommand(String text) {
@@ -47,6 +50,7 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
     List<ChatMessage> history, {
     String? persona,
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   }) async* {
     final lastUserText =
         history.where((m) => m.role == MessageRole.user).lastOrNull?.text ?? '';
@@ -56,6 +60,19 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
         history,
         persona: persona,
         creativeMode: creativeMode,
+        onSources: onSources,
+      );
+      return;
+    }
+
+    // Privacy barrier: keep attached documents on-device unless user explicitly enabled cloud AI for documents.
+    if (DocumentLibraryController.isGroundedPrompt(lastUserText) &&
+        !(allowCloudForDocumentsChecker?.call() ?? false)) {
+      yield* mockAi.streamReply(
+        history,
+        persona: persona,
+        creativeMode: creativeMode,
+        onSources: onSources,
       );
       return;
     }
@@ -113,6 +130,12 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
 
   @override
   Future<String> generateTitle(List<ChatMessage> history) async {
+    final firstUserText = history.where((m) => m.role == MessageRole.user).firstOrNull?.text ?? '';
+    if (DocumentLibraryController.isGroundedPrompt(firstUserText) &&
+        !(allowCloudForDocumentsChecker?.call() ?? false)) {
+      return mockAi.generateTitle(history);
+    }
+
     final key = geminiApiKey.trim();
     if (key.isNotEmpty) {
       try {
@@ -171,6 +194,13 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
         return false;
       }
     },
+    allowCloudForDocumentsChecker: () {
+      try {
+        return ref.read(settingsControllerProvider).allowCloudAiForDocuments;
+      } catch (_) {
+        return false;
+      }
+    },
   );
 
   if (effectiveGeminiKey.isNotEmpty && (aiBrain == 'gemini' || aiBrain.isEmpty)) {
@@ -183,6 +213,8 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
     fallbackProvider: fallback,
     useMemoriesChecker: () => ref.read(settingsControllerProvider).useMemoriesInReplies,
     dailyCapChecker: () => ref.read(settingsControllerProvider.notifier).canSendDailyMessage(),
+    allowCloudForDocumentsChecker: () =>
+        ref.read(settingsControllerProvider).allowCloudAiForDocuments,
     onMessageSent: () => ref.read(settingsControllerProvider.notifier).incrementDailyMessageCount(),
     forceFallback: isBackendOfflineDemo || backendUrl.isEmpty,
   );

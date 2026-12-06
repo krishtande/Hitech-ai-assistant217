@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
+import 'package:hitech/core/utils/external_link_opener.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
@@ -377,6 +378,10 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                             },
                           ),
                   ),
+                  if (!widget.isThinking && widget.message.sources.isNotEmpty) ...[
+                    const SizedBox(height: 6.0),
+                    _buildSourcesChips(context, isDark, goldColor),
+                  ],
                   if (widget.message.memoryUsed != null && !widget.isThinking) ...[
                     const SizedBox(height: 4.0),
                     if (widget.message.memoryUsed == 'instant_local_tool') ...[
@@ -483,6 +488,83 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
               ),
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSourcesChips(BuildContext context, bool isDark, Color goldColor) {
+    final sources = widget.message.sources;
+    return Column(
+      key: const Key('message_sources_section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.public_rounded, size: 12.0, color: goldColor),
+              const SizedBox(width: 4.0),
+              Text(
+                'Sources',
+                style: GoogleFonts.inter(
+                  fontSize: 11.0,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Wrap(
+          spacing: 6.0,
+          runSpacing: 6.0,
+          children: List.generate(sources.length, (index) {
+            final src = sources[index];
+            final domain = formatSignalUrlDomain(src.url);
+            final label = src.title.trim().isNotEmpty
+                ? src.title.trim()
+                : (domain.isNotEmpty ? domain : src.url);
+            return InkWell(
+              key: Key('source_chip_$index'),
+              onTap: () => openExternalSignalUrl(context, src.url),
+              borderRadius: AppRadius.pillBorderRadius,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                decoration: BoxDecoration(
+                  color: goldColor.withValues(alpha: 0.10),
+                  borderRadius: AppRadius.pillBorderRadius,
+                  border: Border.all(
+                    color: goldColor.withValues(alpha: 0.35),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.link_rounded, size: 12.0, color: goldColor),
+                    const SizedBox(width: 4.0),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 210),
+                      child: Text(
+                        domain.isNotEmpty && label != domain
+                            ? '$label · $domain'
+                            : label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 11.0,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? AppColors.ivoryText : AppColors.darkCharcoalText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
         ),
       ],
     );

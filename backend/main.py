@@ -44,6 +44,10 @@ from backend.models import (
 from backend.prompts.system import classify_provider_error
 from backend.providers import get_llm_provider
 from backend.providers.base import LlmProviderError, LlmRateLimitError
+from backend.providers.gemini import (
+    reset_request_sources_collector,
+    set_request_sources_collector,
+)
 from backend.providers.image import (
     execute_generate_with_fallback,
     execute_edit_with_fallback,
@@ -474,6 +478,8 @@ async def chat_stream(
     await queue.acquire(timeout=15.0)
 
     async def sse_event_generator() -> AsyncIterator[str]:
+        sources_collector: list[dict[str, str]] = []
+        sources_token = set_request_sources_collector(sources_collector)
         try:
             async for token_chunk in provider.stream_chat(
                 history=payload.history,
@@ -482,6 +488,9 @@ async def chat_stream(
                 mode=payload.mode,
             ):
                 yield f"data: {json.dumps({'token': token_chunk})}\n\n"
+
+            if sources_collector:
+                yield f"event: sources\ndata: {json.dumps(sources_collector)}\n\n"
 
             yield "event: done\ndata: [DONE]\n\n"
 
@@ -505,6 +514,7 @@ async def chat_stream(
             yield f"event: error\ndata: {error_payload}\n\n"
 
         finally:
+            reset_request_sources_collector(sources_token)
             queue.release()
 
     return StreamingResponse(

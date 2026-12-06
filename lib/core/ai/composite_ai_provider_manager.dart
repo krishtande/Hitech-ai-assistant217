@@ -87,6 +87,7 @@ class CompositeAiProviderManager implements AiProvider {
     List<ChatMessage> history, {
     String? persona,
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   }) async* {
     AiProviderConfig config;
     try {
@@ -106,6 +107,7 @@ class CompositeAiProviderManager implements AiProvider {
         history,
         persona: persona,
         creativeMode: creativeMode,
+        onSources: onSources,
       );
       return;
     }
@@ -117,6 +119,7 @@ class CompositeAiProviderManager implements AiProvider {
         history,
         persona: persona,
         creativeMode: creativeMode,
+        onSources: onSources,
       )) {
         yield chunk;
       }

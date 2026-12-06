@@ -1517,6 +1517,41 @@ class SettingsScreen extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
+                    // Allow cloud AI for documents Privacy Toggle (OFF by default)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Allow cloud AI for documents',
+                                style: GoogleFonts.inter(
+                                  fontSize: 14.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor,
+                                ),
+                              ),
+                              const SizedBox(height: 2.0),
+                              Text(
+                                'OFF by default: keeps attached document contents strictly on-device (local BM25 or local Ollama) instead of sending excerpts to cloud models.',
+                                style: GoogleFonts.inter(fontSize: 12.0, color: subtextColor),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Switch(
+                          key: const Key('allow_cloud_ai_for_documents_switch'),
+                          value: settings.allowCloudAiForDocuments,
+                          activeThumbColor: goldColor,
+                          activeTrackColor: goldColor.withValues(alpha: 0.3),
+                          onChanged: (val) => notifier.toggleAllowCloudAiForDocuments(val),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     Divider(color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight, height: 1),
                     const SizedBox(height: AppSpacing.md),
                     // Smart Tools & Quick Commands Feature Switch (Module B)

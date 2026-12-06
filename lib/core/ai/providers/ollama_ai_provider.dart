@@ -25,6 +25,7 @@ class OllamaAiProvider implements AiProvider {
     List<ChatMessage> history, {
     String? persona,
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   }) async* {
     final cleanEndpoint = endpoint.trim().replaceAll(RegExp(r'/$'), '');
     final url = Uri.parse('$cleanEndpoint/api/chat');

@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/ai_provider_provider.dart';
+import 'package:hitech/core/ai/models/ai_provider_config.dart';
+import 'package:hitech/core/ai/providers/ollama_ai_provider.dart';
+import 'package:hitech/core/ai/services/api_key_vault_service.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/vault/services/vault_auth_service.dart';
 import 'package:hitech/features/vault/services/vault_crypto_service.dart';
@@ -25,15 +28,71 @@ final vaultAuthServiceProvider = Provider<VaultAuthService>((ref) {
   return service;
 });
 
-/// Dedicated sovereign AI provider for Vault conversations.
-/// Architectural constraint: Cloud AI is strictly forbidden from processing Vault chats.
-/// Only Local Ollama or local offline Mock engine is permitted.
-final vaultAiProvider = Provider<AiProvider>((ref) {
-  final settings = ref.watch(settingsControllerProvider);
-  if (settings.aiBrain == 'ollama') {
-    return ref.watch(aiProviderProvider);
+/// Strictly local AI wrapper used by Private Vault so local Ollama is permitted
+/// ONLY on loopback hosts, and Mock fallback handles all other configurations.
+class VaultLocalOnlyAiProvider implements AiProvider {
+  final ApiKeyVaultService _keyVault;
+  final AiProvider _offlineMock;
+
+  VaultLocalOnlyAiProvider({
+    required ApiKeyVaultService keyVault,
+    required AiProvider offlineMock,
+  })  : _keyVault = keyVault,
+        _offlineMock = offlineMock;
+
+  static bool isLoopbackEndpoint(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || !uri.hasScheme) return false;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') return false;
+    final host = uri.host.toLowerCase();
+    return host == 'localhost' || host == '127.0.0.1' || host == '::1';
   }
-  return ref.watch(mockAiProvider);
+
+  @override
+  Stream<String> streamReply(
+    List<ChatMessage> history, {
+    String? persona,
+    bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
+  }) async* {
+    final endpoint = await _keyVault.getOllamaEndpoint();
+    if (!isLoopbackEndpoint(endpoint)) {
+      throw const AiProviderException(
+        'Vault privacy guard blocked non-local endpoint. Only localhost Ollama or on-device Mock is permitted inside Private Vault.',
+      );
+    }
+    final model = await _keyVault.getModelName(AiProviderType.ollama);
+    final safeModel = model.trim().isEmpty ? 'llama3' : model.trim();
+    final localOllama = OllamaAiProvider(endpoint: endpoint, model: safeModel);
+    yield* localOllama.streamReply(
+      history,
+      persona: persona,
+      creativeMode: creativeMode,
+      onSources: onSources,
+    );
+  }
+
+  @override
+  Future<String> generateTitle(List<ChatMessage> history) =>
+      _offlineMock.generateTitle(history);
+}
+
+/// Dedicated sovereign AI provider for Vault conversations.
+/// Architectural constraint: Cloud AI (Gemini, Claude, OpenAI, Pollinations, Proxy)
+/// is strictly forbidden from processing Vault chats.
+/// Only Local loopback Ollama or on-device Mock engine is permitted.
+final vaultAiProvider = Provider<AiProvider>((ref) {
+  final mockAi = ref.watch(mockAiProvider);
+  final settings = ref.watch(settingsControllerProvider);
+  if (settings.aiBrain == 'ollama' && !settings.useMockAi) {
+    final keyVault = ref.watch(apiKeyVaultServiceProvider);
+    return VaultLocalOnlyAiProvider(
+      keyVault: keyVault,
+      offlineMock: mockAi,
+    );
+  }
+  return mockAi;
 });
 
 final vaultControllerProvider =

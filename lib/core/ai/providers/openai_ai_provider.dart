@@ -25,6 +25,7 @@ class OpenAiProvider implements AiProvider {
     List<ChatMessage> history, {
     String? persona,
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   }) async* {
     if (apiKey.isEmpty) {
       throw const AiProviderException(

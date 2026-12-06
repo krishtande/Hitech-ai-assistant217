@@ -90,6 +90,8 @@ class Settings(BaseSettings):
         "gemini-2.5-flash-lite",
     ]
     SEARCH_MODEL: str = "gemini-2.5-flash-lite"
+    GROUNDING_PAID: bool = False
+    GROUNDING_DAILY_LIMIT: int = 500
     TEMPERATURE: float = 0.4
     CREATIVE_TEMPERATURE: float = 0.8
     MAX_OUTPUT_TOKENS: int = 4096

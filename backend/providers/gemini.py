@@ -1,8 +1,10 @@
 import asyncio
+from contextvars import ContextVar, Token
 import json
 import logging
 import random
-from typing import AsyncIterator, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 from google import genai
@@ -23,7 +25,15 @@ from backend.services.gemini_models import (
     get_gemini_discovery_state,
     resolve_runtime_chat_models,
 )
-from backend.services.market_snapshot import build_market_context_block
+from backend.services.grounding_quota import (
+    LIMIT_REACHED_NOTICE,
+    check_and_consume_grounding_quota,
+)
+from backend.services.market_snapshot import (
+    build_market_context_block,
+    is_market_or_macro_query,
+)
+from backend.services.query_router import classify_query
 from backend.services.security import redact_secrets
 from backend.services.sovereign_intelligence import (
     _try_extract_datetime,
@@ -32,16 +42,90 @@ from backend.services.sovereign_intelligence import (
 
 logger = logging.getLogger("hitech.gemini")
 
+_GROUNDING_SOURCES_CTX: ContextVar[Optional[List[Dict[str, str]]]] = ContextVar(
+    "hitech_grounding_sources",
+    default=None,
+)
+
+
+def set_request_sources_collector(
+    collector: List[Dict[str, str]],
+) -> Token[Optional[List[Dict[str, str]]]]:
+    """Attaches a per-request sources list to the current async context."""
+    return _GROUNDING_SOURCES_CTX.set(collector)
+
+
+def reset_request_sources_collector(
+    token: Token[Optional[List[Dict[str, str]]]],
+) -> None:
+    """Restores the grounding sources context variable."""
+    _GROUNDING_SOURCES_CTX.reset(token)
+
+
+def _extract_grounding_sources_from_chunk(chunk: Any) -> List[Dict[str, str]]:
+    """Extracts verified HTTP/HTTPS `{title, url}` sources from Gemini grounding metadata."""
+    results: List[Dict[str, str]] = []
+    candidates = getattr(chunk, "candidates", None)
+    if candidates is None and isinstance(chunk, dict):
+        candidates = chunk.get("candidates")
+    if not candidates:
+        return results
+
+    for candidate in candidates:
+        metadata = getattr(candidate, "grounding_metadata", None)
+        if metadata is None and isinstance(candidate, dict):
+            metadata = candidate.get("grounding_metadata") or candidate.get("groundingMetadata")
+        if metadata is None:
+            continue
+
+        chunks = getattr(metadata, "grounding_chunks", None)
+        if chunks is None and isinstance(metadata, dict):
+            chunks = metadata.get("grounding_chunks") or metadata.get("groundingChunks")
+        if not chunks:
+            continue
+
+        for gc in chunks:
+            web = getattr(gc, "web", None)
+            if web is None and isinstance(gc, dict):
+                web = gc.get("web")
+            if web is None:
+                continue
+
+            raw_url = getattr(web, "uri", None) or getattr(web, "url", None)
+            if raw_url is None and isinstance(web, dict):
+                raw_url = web.get("uri") or web.get("url")
+            url = (raw_url or "").strip()
+            if not url:
+                continue
+
+            parsed = urlparse(url)
+            if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+                continue
+
+            raw_title = getattr(web, "title", None)
+            if raw_title is None and isinstance(web, dict):
+                raw_title = web.get("title")
+            title = (raw_title or "").strip()
+            if not title:
+                domain = parsed.netloc.lower()
+                title = domain[4:] if domain.startswith("www.") else domain
+
+            results.append({"title": title, "url": url})
+
+    return results
+
 
 class GeminiProvider(LlmProvider):
     """
     Google Gemini Provider using the unified google-genai SDK.
     Features:
     - Shared HiTech system instruction with IST timestamp & strict honesty rules
+    - Query router (STATIC / FRESH / MARKET / DOC) using TITLE_MODEL JSON + regex fallback
+    - FRESH queries use Gemini Google Search grounding (SEARCH_MODEL or CHAT_MODEL when GROUNDING_PAID=true)
+      subject to daily grounding quota; grounding sources flow cleanly to SSE `event: sources`
+    - DOC queries never invoke web search
     - Up to 30 turns of recent history preserved verbatim + summarized older turns
-    - Live market/macro CONTEXT block injection (never canned tables)
-    - Explicit offline zero-key fallback with 'Offline mode: limited answers' badge
-    - Transparent error classification (429 rate limit, invalid key, network) without silent engine switching
+    - Transparent error classification without silent engine switching on live errors
     """
 
     def __init__(self, api_key: Optional[str] = None, client: Optional[genai.Client] = None):
@@ -52,6 +136,7 @@ class GeminiProvider(LlmProvider):
             logger.info("[GeminiProvider] No GEMINI_API_KEY configured; degraded offline-fallback mode active.")
 
         self.client = client or (genai.Client(api_key=self.api_key) if self.api_key else None)
+        self.last_sources: List[Dict[str, str]] = []
 
     def _build_system_instruction(
         self,
@@ -80,6 +165,31 @@ class GeminiProvider(LlmProvider):
             })
         return contents
 
+    def _resolve_grounding_models(self) -> List[str]:
+        """Selects CHAT_MODEL when GROUNDING_PAID=true, else SEARCH_MODEL first."""
+        primary = (
+            self.settings.CHAT_MODEL
+            if getattr(self.settings, "GROUNDING_PAID", False)
+            else self.settings.SEARCH_MODEL
+        )
+        runtime = resolve_runtime_chat_models(self.settings)
+        discovery = get_gemini_discovery_state()
+        ordered: List[str] = []
+
+        # Respect verified model list when discovery ran, while preferring primary when available
+        if discovery.discovery_succeeded:
+            if primary in discovery.raw_models:
+                ordered.append(primary)
+            for candidate in runtime:
+                if candidate not in ordered:
+                    ordered.append(candidate)
+            return ordered
+
+        for candidate in [primary, *runtime]:
+            if candidate and candidate not in ordered:
+                ordered.append(candidate)
+        return ordered
+
     async def _try_fast_local_or_live_tool(self, query: str, persona: Optional[str]) -> Optional[str]:
         """
         Handles ONLY exact standalone arithmetic (safe parser) and standalone
@@ -90,7 +200,6 @@ class GeminiProvider(LlmProvider):
         if not raw:
             return None
 
-        # Never hijack grounded Document Q&A prompts
         if "=== attached document context ===" in raw.lower():
             return None
 
@@ -134,7 +243,6 @@ class GeminiProvider(LlmProvider):
         yielded_any = False
         badge_sent = False
 
-        # Attempt 1: Streaming SSE
         try:
             async with httpx.AsyncClient(timeout=30.0) as http_client:
                 async with http_client.stream(
@@ -176,7 +284,6 @@ class GeminiProvider(LlmProvider):
         if yielded_any:
             return
 
-        # Attempt 2: Non-streaming JSON fallback after brief backoff
         await asyncio.sleep(0.5)
         try:
             async with httpx.AsyncClient(timeout=25.0) as http_client:
@@ -223,6 +330,7 @@ class GeminiProvider(LlmProvider):
         memories: Optional[List[str]] = None,
         mode: str = "factual",
     ) -> AsyncIterator[str]:
+        self.last_sources = []
         last_user_msg = next((m.text for m in reversed(history) if m.role == "user"), "")
 
         # 1. Exact deterministic tools ONLY (whole-message arithmetic & IST date/time)
@@ -231,10 +339,43 @@ class GeminiProvider(LlmProvider):
             yield tool_reply
             return
 
-        # 2. Inject live Market / Forex / Gold / CPI / FOMC CONTEXT block when relevant
-        context_block = await build_market_context_block(last_user_msg)
+        # 2. Classify message: DOC, MARKET, FRESH, or STATIC
+        route = await classify_query(last_user_msg, client=self.client, settings=self.settings)
 
-        # 3. Preserve ~30 recent turns verbatim and summarize older turns
+        # 3. Prepare context & grounding tools according to route
+        context_block: Optional[str] = None
+        use_search_grounding = False
+        limit_notice_prefix: Optional[str] = None
+
+        if route.category == "DOC":
+            # Rule 5: DOC questions use existing grounded document prompt and NEVER use web search
+            use_search_grounding = False
+            context_block = None
+        elif route.category == "MARKET" or (
+            route.category == "STATIC" and is_market_or_macro_query(last_user_msg)
+        ):
+            context_block = await build_market_context_block(last_user_msg)
+        elif route.category == "FRESH":
+            if self.client:
+                allowed, _, _ = check_and_consume_grounding_quota(
+                    getattr(self.settings, "GROUNDING_DAILY_LIMIT", 500)
+                )
+                if allowed:
+                    use_search_grounding = True
+                else:
+                    use_search_grounding = False
+                    limit_notice_prefix = f"> **Note:** {LIMIT_REACHED_NOTICE}\n\n"
+                    context_block = (
+                        "CONTEXT: Live web search daily limit has been reached. Answer without web search, "
+                        "do not fabricate recent post-cutoff facts, and state clearly what cannot be verified live."
+                    )
+            else:
+                context_block = (
+                    "CONTEXT: Live web search grounding is unavailable without a configured GEMINI_API_KEY. "
+                    "Do not invent current news, live scores, or recent dates; clearly state what live source would verify it."
+                )
+
+        # 4. Preserve ~30 recent turns verbatim and summarize older turns
         earlier_summary, recent_history = prepare_conversation_history(
             history,
             max_recent_turns=self.settings.MAX_HISTORY_TURNS,
@@ -249,7 +390,7 @@ class GeminiProvider(LlmProvider):
             creative_mode=is_creative,
         )
 
-        # 4. When GEMINI_API_KEY is missing, use explicit zero-key Pollinations fallback (with badge)
+        # 5. When GEMINI_API_KEY is missing, use explicit zero-key Pollinations fallback (with badge)
         if not self.client:
             async for chunk in self._stream_pollinations_llm(
                 recent_history,
@@ -259,15 +400,23 @@ class GeminiProvider(LlmProvider):
                 yield chunk
             return
 
-        # 5. Stream via live Google Gemini API (no silent switching to other engines on errors)
+        # 6. Stream via live Google Gemini API (with Google Search tool only for FRESH under quota)
         contents = self._format_contents(recent_history)
-        config = types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            temperature=temperature,
-            max_output_tokens=self.settings.MAX_OUTPUT_TOKENS,
-        )
+        config_kwargs: Dict[str, Any] = {
+            "system_instruction": system_instruction,
+            "temperature": temperature,
+            "max_output_tokens": self.settings.MAX_OUTPUT_TOKENS,
+        }
+        if use_search_grounding:
+            config_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
 
-        candidate_models = resolve_runtime_chat_models(self.settings)
+        config = types.GenerateContentConfig(**config_kwargs)
+
+        candidate_models = (
+            self._resolve_grounding_models()
+            if use_search_grounding
+            else resolve_runtime_chat_models(self.settings)
+        )
         if not candidate_models:
             raise LlmProviderError(
                 "No configured Gemini chat models are available on models.list().",
@@ -298,13 +447,32 @@ class GeminiProvider(LlmProvider):
                         return None
 
                 iterator = iter(response_stream)
+                seen_urls = {s["url"] for s in self.last_sources}
+                collector = _GROUNDING_SOURCES_CTX.get()
+                sent_limit_notice = False
+
                 while True:
                     chunk = await asyncio.to_thread(_next_chunk, iterator)
                     if chunk is None:
                         break
-                    if chunk.text:
-                        yield chunk.text
 
+                    if use_search_grounding:
+                        for src in _extract_grounding_sources_from_chunk(chunk):
+                            if src["url"] not in seen_urls:
+                                seen_urls.add(src["url"])
+                                self.last_sources.append(src)
+                                if collector is not None:
+                                    collector.append(src)
+
+                    chunk_text = getattr(chunk, "text", None)
+                    if chunk_text:
+                        if limit_notice_prefix and not sent_limit_notice:
+                            sent_limit_notice = True
+                            yield limit_notice_prefix
+                        yield chunk_text
+
+                if limit_notice_prefix and not sent_limit_notice:
+                    yield limit_notice_prefix
                 return
 
             except APIError as e:
@@ -358,7 +526,6 @@ class GeminiProvider(LlmProvider):
             f"Return ONLY the plain title with zero quotes, bullets, or punctuation: '{first_user.text[:250]}'"
         )
 
-        # 1. Primary: configured Gemini TITLE_MODEL
         if self.client:
             try:
                 title_model = self.settings.TITLE_MODEL
@@ -384,7 +551,6 @@ class GeminiProvider(LlmProvider):
             except Exception as e:
                 logger.warning(f"[GeminiProvider] TITLE_MODEL generation failed: {redact_secrets(str(e))}")
 
-        # 2. Secondary: Pollinations zero-key LLM before local heuristic fallback
         try:
             async with httpx.AsyncClient(timeout=8.0) as http_client:
                 resp = await http_client.post(
@@ -406,6 +572,5 @@ class GeminiProvider(LlmProvider):
         except Exception as e:
             logger.warning(f"[GeminiProvider] Pollinations title fallback failed: {redact_secrets(str(e))}")
 
-        # 3. Last resort: local word truncation
         words = first_user.text.strip().split()
         return " ".join(words[:4]) if len(words) <= 4 else f"{' '.join(words[:4])}..."

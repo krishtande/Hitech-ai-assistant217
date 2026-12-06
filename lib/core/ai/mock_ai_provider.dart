@@ -39,6 +39,7 @@ class MockAiProvider implements AiProvider {
     List<ChatMessage> history, {
     String? persona,
     bool creativeMode = false,
+    void Function(List<ChatSource>)? onSources,
   }) async* {
     // Simulate thinking delay (600–900 ms)
     await Future.delayed(Duration(milliseconds: 650 + _rng.nextInt(300)));

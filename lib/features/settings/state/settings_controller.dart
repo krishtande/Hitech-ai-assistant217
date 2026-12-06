@@ -47,6 +47,7 @@ class SettingsController extends StateNotifier<SettingsState> {
   static const String _kKeyChatMode = 'hitech_settings_chat_mode';
   static const String _kKeyGeminiApiKey = 'hitech_gemini_api_key';
   static const String _kKeyEnableDocQa = 'hitech_settings_enable_doc_qa';
+  static const String _kKeyAllowCloudAiDocs = 'hitech_settings_allow_cloud_ai_for_documents';
   static const String _kKeyEnableSmartTools = 'hitech_settings_enable_smart_tools';
   static const String _kKeyEnableUniversalCapture = 'hitech_settings_enable_universal_capture';
   static const String _kKeyEnableScreenAwareHelp = 'hitech_settings_enable_screen_aware_help';
@@ -101,6 +102,7 @@ class SettingsController extends StateNotifier<SettingsState> {
       final chatMode = rawChatMode == 'creative' ? 'creative' : 'factual';
       final legacyPlainKey = (prefs.getString(_kKeyGeminiApiKey) ?? '').trim();
       final enableDocQa = prefs.getBool(_kKeyEnableDocQa) ?? true;
+      final allowCloudAiDocs = prefs.getBool(_kKeyAllowCloudAiDocs) ?? false;
       final enableSmartTools = prefs.getBool(_kKeyEnableSmartTools) ?? true;
       final enableUniversalCapture = prefs.getBool(_kKeyEnableUniversalCapture) ?? true;
       final enableScreenAwareHelp = prefs.getBool(_kKeyEnableScreenAwareHelp) ?? false;
@@ -161,6 +163,7 @@ class SettingsController extends StateNotifier<SettingsState> {
         chatMode: chatMode,
         geminiApiKey: legacyPlainKey,
         enableDocumentQa: enableDocQa,
+        allowCloudAiForDocuments: allowCloudAiDocs,
         enableSmartTools: enableSmartTools,
         enableUniversalCapture: enableUniversalCapture,
         enableScreenAwareHelp: enableScreenAwareHelp,
@@ -484,6 +487,14 @@ class SettingsController extends StateNotifier<SettingsState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_kKeyEnableDocQa, value);
+    } catch (_) {}
+  }
+
+  Future<void> toggleAllowCloudAiForDocuments(bool value) async {
+    state = state.copyWith(allowCloudAiForDocuments: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kKeyAllowCloudAiDocs, value);
     } catch (_) {}
   }
 

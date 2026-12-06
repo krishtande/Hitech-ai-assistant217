@@ -28,6 +28,7 @@ class SettingsState {
   final String chatMode; // 'factual' (0.4 temp) | 'creative' (0.8 temp)
   final String geminiApiKey;
   final bool enableDocumentQa;
+  final bool allowCloudAiForDocuments;
   final bool enableSmartTools;
   final bool enableUniversalCapture;
   final bool enableScreenAwareHelp;
@@ -62,6 +63,7 @@ class SettingsState {
     this.chatMode = 'factual',
     this.geminiApiKey = '',
     this.enableDocumentQa = true,
+    this.allowCloudAiForDocuments = false,
     this.enableSmartTools = true,
     this.enableUniversalCapture = true,
     this.enableScreenAwareHelp = false,
@@ -97,6 +99,7 @@ class SettingsState {
     String? chatMode,
     String? geminiApiKey,
     bool? enableDocumentQa,
+    bool? allowCloudAiForDocuments,
     bool? enableSmartTools,
     bool? enableUniversalCapture,
     bool? enableScreenAwareHelp,
@@ -131,6 +134,8 @@ class SettingsState {
       chatMode: chatMode ?? this.chatMode,
       geminiApiKey: geminiApiKey ?? this.geminiApiKey,
       enableDocumentQa: enableDocumentQa ?? this.enableDocumentQa,
+      allowCloudAiForDocuments:
+          allowCloudAiForDocuments ?? this.allowCloudAiForDocuments,
       enableSmartTools: enableSmartTools ?? this.enableSmartTools,
       enableUniversalCapture: enableUniversalCapture ?? this.enableUniversalCapture,
       enableScreenAwareHelp: enableScreenAwareHelp ?? this.enableScreenAwareHelp,

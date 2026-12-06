@@ -69,6 +69,7 @@ class RecentChatsCacheService {
                 'createdAt': m.createdAt.toIso8601String(),
                 'status': m.status.name,
                 'memoryUsed': m.memoryUsed,
+                'sources': m.sources.map((s) => s.toJson()).toList(),
               })
           .toList(),
     };
@@ -91,6 +92,7 @@ class RecentChatsCacheService {
         final m = raw as Map<String, dynamic>;
         final roleName = m['role'] as String? ?? 'user';
         final statusName = m['status'] as String? ?? 'done';
+        final sourcesRaw = m['sources'] as List<dynamic>? ?? const [];
         return ChatMessage(
           id: m['id'] as String? ?? '',
           role: MessageRole.values.where((r) => r.name == roleName).firstOrNull ??
@@ -102,6 +104,11 @@ class RecentChatsCacheService {
               MessageStatus.values.where((s) => s.name == statusName).firstOrNull ??
                   MessageStatus.done,
           memoryUsed: m['memoryUsed'] as String?,
+          sources: sourcesRaw
+              .whereType<Map>()
+              .map((s) => ChatSource.fromJson(Map<String, dynamic>.from(s)))
+              .where((s) => s.url.isNotEmpty)
+              .toList(growable: false),
         );
       }).toList(),
     );

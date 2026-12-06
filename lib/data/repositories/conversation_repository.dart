@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:hitech/data/database/app_database.dart';
 import 'package:hitech/data/database/database_provider.dart';
+import 'package:hitech/data/repositories/message_sources_cache.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/models/conversation.dart';
 
@@ -21,9 +22,10 @@ class ConversationRepository {
   /// Emits the full conversation list (with messages) whenever anything changes.
   Stream<List<Conversation>> watchConversations() {
     return _db.watchAllConversations().asyncMap((rows) async {
+      final sourcesMap = await MessageSourcesCache.loadAll();
       final convFutures = rows.map((row) async {
         final messages = await _db.getMessagesForConversation(row.id);
-        return _rowToConversation(row, messages);
+        return _rowToConversation(row, messages, sourcesMap);
       });
       return Future.wait(convFutures);
     });
@@ -33,8 +35,9 @@ class ConversationRepository {
   Future<Conversation?> getConversation(String id) async {
     final row = await _db.getConversationById(id);
     if (row == null) return null;
+    final sourcesMap = await MessageSourcesCache.loadAll();
     final messages = await _db.getMessagesForConversation(id);
-    return _rowToConversation(row, messages);
+    return _rowToConversation(row, messages, sourcesMap);
   }
 
   /// Creates a new conversation and returns its id.
@@ -62,10 +65,11 @@ class ConversationRepository {
 
   /// Searches conversations by title substring.
   Future<List<Conversation>> searchConversations(String query) async {
+    final sourcesMap = await MessageSourcesCache.loadAll();
     final rows = await _db.searchConversationsByTitle(query);
     final convFutures = rows.map((row) async {
       final messages = await _db.getMessagesForConversation(row.id);
-      return _rowToConversation(row, messages);
+      return _rowToConversation(row, messages, sourcesMap);
     });
     return Future.wait(convFutures);
   }
@@ -87,6 +91,9 @@ class ConversationRepository {
         memoryUsed: message.memoryUsed != null ? Value(message.memoryUsed) : const Value.absent(),
       ),
     );
+    if (message.sources.isNotEmpty) {
+      await MessageSourcesCache.saveForMessage(message.id, message.sources);
+    }
     await _db.touchConversation(conversationId);
   }
 
@@ -101,11 +108,17 @@ class ConversationRepository {
       message.status.name,
       memoryUsed: message.memoryUsed,
     );
+    if (message.sources.isNotEmpty) {
+      await MessageSourcesCache.saveForMessage(message.id, message.sources);
+    }
     await _db.touchConversation(conversationId);
   }
 
   /// Deletes a single message by id.
-  Future<void> deleteMessage(String id) => _db.deleteMessageById(id);
+  Future<void> deleteMessage(String id) async {
+    await _db.deleteMessageById(id);
+    await MessageSourcesCache.removeForMessage(id);
+  }
 
   /// Toggle vault status of conversation.
   Future<void> setVaultStatus(String id, bool isVault) =>
@@ -123,14 +136,19 @@ class ConversationRepository {
   }
 
   /// Clears all non-vault chat history
-  Future<void> clearAllChatHistory({bool includeVault = false}) =>
-      _db.clearAllChatHistory(includeVault: includeVault);
+  Future<void> clearAllChatHistory({bool includeVault = false}) async {
+    await _db.clearAllChatHistory(includeVault: includeVault);
+    await MessageSourcesCache.clear();
+  }
 
   /// Exports all non-vault data as a JSON-serializable Map
   Future<Map<String, dynamic>> exportAllData() => _db.exportAllData();
 
   /// Hard purge of all application data
-  Future<void> purgeAllData() => _db.purgeAllData();
+  Future<void> purgeAllData() async {
+    await _db.purgeAllData();
+    await MessageSourcesCache.clear();
+  }
 
   /// Generates N mock messages using Drift batch insertion to benchmark scrolling performance
   Future<String> generateStressTestMessages({int count = 2000}) async {
@@ -165,19 +183,23 @@ class ConversationRepository {
 
   Conversation _rowToConversation(
     ConversationRow row,
-    List<MessageRow> messageRows,
-  ) {
+    List<MessageRow> messageRows, [
+    Map<String, List<ChatSource>> sourcesMap = const {},
+  ]) {
     return Conversation(
       id: row.id,
       title: row.title,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
-      messages: messageRows.map(_rowToMessage).toList(),
+      messages: messageRows.map((m) => _rowToMessage(m, sourcesMap)).toList(),
       isVault: row.isVault,
     );
   }
 
-  ChatMessage _rowToMessage(MessageRow row) {
+  ChatMessage _rowToMessage(
+    MessageRow row, [
+    Map<String, List<ChatSource>> sourcesMap = const {},
+  ]) {
     return ChatMessage(
       id: row.id,
       role: MessageRole.values.firstWhere((e) => e.name == row.role),
@@ -188,6 +210,7 @@ class ConversationRepository {
         orElse: () => MessageStatus.done,
       ),
       memoryUsed: row.memoryUsed,
+      sources: sourcesMap[row.id] ?? const [],
     );
   }
 }
