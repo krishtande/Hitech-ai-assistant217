@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/mock_ai_provider.dart';
 import 'package:hitech/core/ai/models/ai_provider_config.dart';
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/ai/providers/claude_ai_provider.dart';
 import 'package:hitech/core/ai/providers/gemini_ai_provider.dart';
 import 'package:hitech/core/ai/providers/ollama_ai_provider.dart';
@@ -16,8 +17,9 @@ import 'package:hitech/models/chat_message.dart';
 /// Central composite AI provider orchestrator.
 ///
 /// Dispatches requests to the active configured provider (Gemini, Claude,
-/// OpenAI, Ollama) and guarantees zero unhandled crashes by automatically
-/// falling back to [MockAiProvider] if credentials are not configured or on network drops.
+/// OpenAI, Ollama). Surfaces real stream errors (rate limit, invalid key, network)
+/// for Retry instead of silently switching engines, and uses [MockAiProvider]
+/// only when mock mode is selected or no credentials are configured.
 class CompositeAiProviderManager implements AiProvider {
   final ApiKeyVaultService _keyVault;
   final MockAiProvider _mockProvider;
@@ -34,14 +36,57 @@ class CompositeAiProviderManager implements AiProvider {
 
   MockAiProvider get mockProvider => _mockProvider;
 
+  AiProvider? _buildLiveProvider(AiProviderConfig config) {
+    switch (config.type) {
+      case AiProviderType.gemini:
+        if (config.apiKey != null && config.apiKey!.isNotEmpty) {
+          return GeminiAiProvider(
+            apiKey: config.apiKey!,
+            model: config.modelName,
+            client: _client,
+          );
+        }
+        return null;
+      case AiProviderType.claude:
+        if (config.apiKey != null && config.apiKey!.isNotEmpty) {
+          return ClaudeAiProvider(
+            apiKey: config.apiKey!,
+            model: config.modelName,
+            client: _client,
+          );
+        }
+        return null;
+      case AiProviderType.openai:
+        if (config.apiKey != null && config.apiKey!.isNotEmpty) {
+          return OpenAiProvider(
+            apiKey: config.apiKey!,
+            model: config.modelName,
+            client: _client,
+          );
+        }
+        return null;
+      case AiProviderType.ollama:
+        return OllamaAiProvider(
+          endpoint: config.endpointUrl.isNotEmpty
+              ? config.endpointUrl
+              : 'http://localhost:11434',
+          model: config.modelName,
+          client: _client,
+        );
+      case AiProviderType.mock:
+        return null;
+    }
+  }
+
   // ---------------------------------------------------------------------------
-  // Stream Reply with Automatic Sovereign Fallback
+  // Stream Reply
   // ---------------------------------------------------------------------------
 
   @override
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
+    bool creativeMode = false,
   }) async* {
     AiProviderConfig config;
     try {
@@ -50,80 +95,64 @@ class CompositeAiProviderManager implements AiProvider {
       config = const AiProviderConfig(type: AiProviderType.mock, modelName: 'mock');
     }
 
-    // Determine target provider
-    AiProvider? activeProvider;
-    switch (config.type) {
-      case AiProviderType.gemini:
-        if (config.apiKey != null && config.apiKey!.isNotEmpty) {
-          activeProvider = GeminiAiProvider(
-            apiKey: config.apiKey!,
-            model: config.modelName,
-            client: _client,
-          );
-        }
-        break;
-      case AiProviderType.claude:
-        if (config.apiKey != null && config.apiKey!.isNotEmpty) {
-          activeProvider = ClaudeAiProvider(
-            apiKey: config.apiKey!,
-            model: config.modelName,
-            client: _client,
-          );
-        }
-        break;
-      case AiProviderType.openai:
-        if (config.apiKey != null && config.apiKey!.isNotEmpty) {
-          activeProvider = OpenAiProvider(
-            apiKey: config.apiKey!,
-            model: config.modelName,
-            client: _client,
-          );
-        }
-        break;
-      case AiProviderType.ollama:
-        activeProvider = OllamaAiProvider(
-          endpoint: config.endpointUrl.isNotEmpty ? config.endpointUrl : 'http://localhost:11434',
-          model: config.modelName,
-          client: _client,
-        );
-        break;
-      case AiProviderType.mock:
-        activeProvider = _mockProvider;
-        break;
-    }
+    final activeProvider = _buildLiveProvider(config);
 
-    // Fall back to Mock if active provider is unconfigured or null
+    // Explicit offline/mock fallback only when mock is chosen or no key is configured
     if (activeProvider == null) {
-      debugPrint('[CompositeAi] No API key found for ${config.type.name}. Routing to MockAiProvider fallback.');
-      yield* _mockProvider.streamReply(history, persona: persona);
+      debugPrint(
+        '[CompositeAi] Using explicit offline fallback for ${config.type.name}.',
+      );
+      yield* _mockProvider.streamReply(
+        history,
+        persona: persona,
+        creativeMode: creativeMode,
+      );
       return;
     }
 
-    // Attempt streaming with try-catch fallback
-    bool yieldedAny = false;
+    // Stream directly from active live provider; propagate classified error reasons
+    // instead of silently switching engines.
     try {
-      await for (final chunk in activeProvider.streamReply(history, persona: persona)) {
-        yieldedAny = true;
+      await for (final chunk in activeProvider.streamReply(
+        history,
+        persona: persona,
+        creativeMode: creativeMode,
+      )) {
         yield chunk;
       }
+    } on AiProviderException {
+      rethrow;
     } catch (e) {
-      debugPrint('[CompositeAi] Error streaming from ${config.type.name}: ${redactSecrets('$e')}');
-      if (!yieldedAny) {
-        // Provide notice and seamlessly stream from mock engine
-        yield '> [!NOTE]\n> *Live provider (${config.type.displayName}) unavailable. Falling back to local sovereign mock engine.*\n\n';
-        yield* _mockProvider.streamReply(history, persona: persona);
-      } else {
-        yield '\n\n*(Stream interrupted: $e)*';
-      }
+      debugPrint(
+        '[CompositeAi] Error streaming from ${config.type.name}: ${redactSecrets('$e')}',
+      );
+      throw AiSystemPrompt.classifyError(
+        e,
+        providerName: config.type.displayName,
+      );
     }
   }
 
   // ---------------------------------------------------------------------------
-  // Title Generation
+  // Title Generation (Real LLM primary, Mock last fallback only)
   // ---------------------------------------------------------------------------
 
   @override
   Future<String> generateTitle(List<ChatMessage> history) async {
+    try {
+      final config = await _keyVault.resolveCurrentConfig();
+      final activeProvider = _buildLiveProvider(config);
+      if (activeProvider != null) {
+        final title = await activeProvider.generateTitle(history);
+        if (title.trim().isNotEmpty) {
+          return title.trim();
+        }
+      }
+    } catch (e) {
+      debugPrint(
+        '[CompositeAi] Real LLM title generation failed, using mock fallback: ${redactSecrets('$e')}',
+      );
+    }
     return _mockProvider.generateTitle(history);
   }
 
@@ -199,7 +228,11 @@ class CompositeAiProviderManager implements AiProvider {
 
         case AiProviderType.mock:
           await Future.delayed(const Duration(milliseconds: 30));
-          return (success: true, message: 'Mock Engine is ready and operational (offline).', latencyMs: 30);
+          return (
+            success: true,
+            message: 'Mock Engine is ready and operational (offline fallback).',
+            latencyMs: 30
+          );
       }
 
       // Stream first token to verify auth and network handshake

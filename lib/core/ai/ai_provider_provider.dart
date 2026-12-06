@@ -1,25 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/mock_ai_provider.dart';
-
-// ============================================================
-// ⚡ THE ONE SWAP LINE — Phase 3 integration point
-//
-// To switch to a real AI provider (e.g. Gemini), replace:
-//   MockAiProvider()
-// with:
-//   GeminiAiProvider(apiKey: const String.fromEnvironment('GEMINI_API_KEY'))
-//
-// File:  lib/core/ai/ai_provider_provider.dart
-// Line:  ~17 (the Provider body)
-// ============================================================
-
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/ai/providers/gemini_ai_provider.dart';
 import 'package:hitech/core/ai/providers/pollinations_text_ai_provider.dart';
 import 'package:hitech/core/ai/proxy_ai_provider.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/network/backend_health_controller.dart';
+import 'package:hitech/core/network/connectivity_controller.dart';
 import 'package:hitech/features/image_studio/services/image_generator_service.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
@@ -29,36 +18,27 @@ import 'package:hitech/models/chat_message.dart';
 const bool kForceMockAi = bool.fromEnvironment('FORCE_MOCK_AI', defaultValue: false);
 const String kEnvGeminiKey = String.fromEnvironment('GEMINI_API_KEY');
 
-/// Resilient fallback provider that routes to real Google Gemini on-device when
-/// an API key is present, tries the live zero-key Pollinations LLM engine next,
-/// and gracefully cascades to the offline sovereign engine if disconnected.
+/// Routes to live Google Gemini when a personal API key is configured (propagating
+/// stream errors transparently for Retry), and uses Pollinations zero-key or Mock
+/// only as an explicit offline/no-key fallback (badged with 'Offline mode: limited answers').
 class SmartSovereignFallbackAiProvider implements AiProvider {
   final String geminiApiKey;
   final MockAiProvider mockAi;
   final PollinationsTextAiProvider _pollinationsAi;
   final String Function()? languageCodeProvider;
+  final bool Function()? isOfflineChecker;
 
   SmartSovereignFallbackAiProvider({
     required this.geminiApiKey,
     required this.mockAi,
     PollinationsTextAiProvider? pollinationsAi,
     this.languageCodeProvider,
+    this.isOfflineChecker,
   }) : _pollinationsAi = pollinationsAi ?? PollinationsTextAiProvider();
 
-  bool _isLocalAppCommand(String text) {
+  bool _isLocalUiHelpCommand(String text) {
     final lower = text.trim().toLowerCase();
-    const cmds = [
-      '/help',
-      '/command',
-      '/shortcuts',
-      '/briefing',
-      '/vault',
-      '/workflows',
-      '/memory',
-      '/plan',
-      'plan my day',
-      'aaj ka plan',
-    ];
+    const cmds = ['/help', '/command', '/shortcuts'];
     return cmds.any((c) => lower == c || lower.startsWith('$c '));
   }
 
@@ -66,12 +46,17 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
+    bool creativeMode = false,
   }) async* {
     final lastUserText =
         history.where((m) => m.role == MessageRole.user).lastOrNull?.text ?? '';
 
-    if (_isLocalAppCommand(lastUserText)) {
-      yield* mockAi.streamReply(history, persona: persona);
+    if (_isLocalUiHelpCommand(lastUserText)) {
+      yield* mockAi.streamReply(
+        history,
+        persona: persona,
+        creativeMode: creativeMode,
+      );
       return;
     }
 
@@ -89,54 +74,75 @@ class SmartSovereignFallbackAiProvider implements AiProvider {
 
     final key = geminiApiKey.trim();
     if (key.isNotEmpty) {
+      // Real Gemini direct path — never silently switch engines on errors
       final gemini = GeminiAiProvider(apiKey: key);
-      bool anyChunk = false;
-      try {
-        await for (final chunk
-            in gemini.streamReply(history, persona: effectivePersona)) {
-          anyChunk = true;
-          yield chunk;
-        }
-        return;
-      } catch (e) {
-        if (anyChunk) {
-          yield '\n\n*(Stream connection interrupted: $e)*';
-          return;
-        }
-      }
-    }
-
-    // Try live zero-key LLM before local static knowledge fallback
-    bool yieldedLive = false;
-    try {
-      await for (final chunk
-          in _pollinationsAi.streamReply(history, persona: effectivePersona)) {
-        yieldedLive = true;
+      await for (final chunk in gemini.streamReply(
+        history,
+        persona: effectivePersona,
+        creativeMode: creativeMode,
+      )) {
         yield chunk;
       }
-      if (yieldedLive) return;
-    } catch (_) {
-      if (yieldedLive) return;
+      return;
     }
 
-    yield* mockAi.streamReply(history, persona: persona);
+    // Explicit offline / no-key fallback mode
+    if (isOfflineChecker?.call() == true) {
+      yield* mockAi.streamReply(
+        history,
+        persona: persona,
+        creativeMode: creativeMode,
+      );
+      return;
+    }
+
+    try {
+      await for (final chunk in _pollinationsAi.streamReply(
+        history,
+        persona: effectivePersona,
+        creativeMode: creativeMode,
+      )) {
+        yield chunk;
+      }
+    } on AiProviderException {
+      rethrow;
+    } catch (e) {
+      throw AiSystemPrompt.classifyError(e, providerName: 'Pollinations Fallback AI');
+    }
   }
 
   @override
-  Future<String> generateTitle(List<ChatMessage> history) {
+  Future<String> generateTitle(List<ChatMessage> history) async {
+    final key = geminiApiKey.trim();
+    if (key.isNotEmpty) {
+      try {
+        final geminiTitle = await GeminiAiProvider(apiKey: key).generateTitle(history);
+        if (geminiTitle.trim().isNotEmpty) {
+          return geminiTitle.trim();
+        }
+      } catch (_) {}
+    }
+
+    if (isOfflineChecker?.call() != true) {
+      try {
+        final polyTitle = await _pollinationsAi.generateTitle(history);
+        if (polyTitle.trim().isNotEmpty) {
+          return polyTitle.trim();
+        }
+      } catch (_) {}
+    }
+
     return mockAi.generateTitle(history);
   }
 }
 
 /// The global Riverpod provider that vends an [AiProvider] instance.
-/// In Phase 7, routes to [ProxyAiProvider] by default, with instant fallback
-/// to [SmartSovereignFallbackAiProvider] (real Gemini on-device or local sovereign engine).
 final aiProviderProvider = Provider<AiProvider>((ref) {
   final memoryService = ref.watch(memoryServiceProvider);
   final useMock = ref.watch(settingsControllerProvider.select((s) => s.useMockAi || s.aiBrain == 'mock'));
   final mockAi = ref.watch(mockAiProvider);
 
-  // Instant switch to Mock mode if requested via build flag or developer settings
+  // Explicit mock mode when requested via build flag or developer settings
   if (kForceMockAi || useMock) {
     return mockAi;
   }
@@ -152,17 +158,21 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
   // Keep singleton ImageGeneratorService synchronized with active backend URL
   ImageGeneratorService.setBackendUrl(backendUrl);
 
-  final effectiveGeminiKey = geminiKey.isNotEmpty
-      ? geminiKey
-      : kEnvGeminiKey;
+  final effectiveGeminiKey = geminiKey.isNotEmpty ? geminiKey : kEnvGeminiKey;
 
   final fallback = SmartSovereignFallbackAiProvider(
     geminiApiKey: effectiveGeminiKey,
     mockAi: mockAi,
     languageCodeProvider: () => ref.read(settingsControllerProvider).language,
+    isOfflineChecker: () {
+      try {
+        return ref.read(connectivityProvider).isOffline;
+      } catch (_) {
+        return false;
+      }
+    },
   );
 
-  // Use resilient SmartSovereignFallback (Gemini -> Pollinations -> BM25/Local) directly when Gemini key is set
   if (effectiveGeminiKey.isNotEmpty && (aiBrain == 'gemini' || aiBrain.isEmpty)) {
     return fallback;
   }
@@ -178,7 +188,7 @@ final aiProviderProvider = Provider<AiProvider>((ref) {
   );
 });
 
-/// Dedicated provider for the MockAiProvider for testing and error diagnostics.
+/// Dedicated provider for the MockAiProvider for testing and explicit offline fallback.
 final mockAiProvider = Provider<MockAiProvider>((ref) {
   final memoryService = ref.watch(memoryServiceProvider);
   return MockAiProvider(

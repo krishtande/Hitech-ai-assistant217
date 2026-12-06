@@ -41,6 +41,7 @@ from backend.models import (
     IntentRouteRequest,
     IntentRouteResponse,
 )
+from backend.prompts.system import classify_provider_error
 from backend.providers import get_llm_provider
 from backend.providers.base import LlmProviderError, LlmRateLimitError
 from backend.providers.image import (
@@ -478,6 +479,7 @@ async def chat_stream(
                 history=payload.history,
                 persona=payload.persona,
                 memories=payload.memories,
+                mode=payload.mode,
             ):
                 yield f"data: {json.dumps({'token': token_chunk})}\n\n"
 
@@ -494,8 +496,12 @@ async def chat_stream(
             yield f"event: error\ndata: {error_payload}\n\n"
 
         except Exception as e:
+            code, reason, _ = classify_provider_error(
+                e,
+                provider_name=get_settings().LLM_PROVIDER.title(),
+            )
             logger.error(f"Unhandled stream exception: {redact_secrets(str(e))}")
-            error_payload = json.dumps({"code": "INTERNAL_ERROR", "message": "An unexpected error occurred."})
+            error_payload = json.dumps({"code": code, "message": reason})
             yield f"event: error\ndata: {error_payload}\n\n"
 
         finally:

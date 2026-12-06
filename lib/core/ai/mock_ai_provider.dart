@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:intl/intl.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/ai/services/local_knowledge_engine.dart';
 import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/features/documents/models/document_chunk.dart';
@@ -37,6 +38,7 @@ class MockAiProvider implements AiProvider {
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
+    bool creativeMode = false,
   }) async* {
     // Simulate thinking delay (600–900 ms)
     await Future.delayed(Duration(milliseconds: 650 + _rng.nextInt(300)));
@@ -67,7 +69,8 @@ class MockAiProvider implements AiProvider {
       }
     }
 
-    yield* _streamWords(response);
+    final badgedResponse = '${AiSystemPrompt.offlineModeBadge}\n\n$response';
+    yield* _streamWords(badgedResponse);
   }
 
   @override
@@ -263,29 +266,16 @@ class MockAiProvider implements AiProvider {
     final knowledgeAns = LocalKnowledgeEngine.findAnswer(rawInput);
     if (knowledgeAns != null) return knowledgeAns;
 
-    // 5. Forex & Economic Calendar Views (Specific Calendar triggers)
+    // 5. Market / Forex / Macro queries in offline mode: never present canned tables as live data
     if (_matches(input, [
       '/forex',
       '/calendar',
       'forex calendar',
       'forex market calendar',
       'economic calendar',
-      'fomc schedule',
-      'fomc meeting',
-      'nfp release',
-      'cpi release date',
-      'fed meeting date',
-      'interest rate decision date',
-      'economic release schedule',
-      'economic events',
-      'investing.com calendar',
-      'forex schedule',
-      'upcoming economic events',
-    ])) {
-      return _economicCalendarResponse;
-    }
-
-    if (_matches(input, [
+      'fomc',
+      'nfp',
+      'cpi',
       'market rate',
       'real rate',
       'live rate',
@@ -299,7 +289,7 @@ class MockAiProvider implements AiProvider {
       'global market rates',
       'market sentinel',
     ])) {
-      return _marketSentinelResponse;
+      return _offlineMarketUnavailableResponse;
     }
 
     // 6. Real-Time Zero-Key Knowledge Search (CORS-Safe Wikipedia live search for encyclopedic items)
@@ -395,11 +385,19 @@ class MockAiProvider implements AiProvider {
 
   String? _tryMath(String input) {
     try {
-      var clean = input.toLowerCase();
-      clean = clean.replaceAll(RegExp(r'^(what is|calculate|solve|math|ans|answer|batao|karo|kitna hota hai|equals)\s*'), '');
-      clean = clean.replaceAll(RegExp(r'\s*(calculate|karo|batao|ans|answer|kitna hota hai|\?|\!|\.)+$'), '').trim();
+      var clean = input.toLowerCase().trim();
+      clean = clean.replaceAll(
+        RegExp(r'^(?:what\s+is|calculate|solve|math|ans|answer|batao|karo|kitna\s+hota\s+hai|equals)\b\s*'),
+        '',
+      );
+      clean = clean
+          .replaceAll(
+            RegExp(r'(?:[\s?!.]+|\b(?:calculate|karo|batao|ans|answer|kitna\s+hota\s+hai)\b)+$'),
+            '',
+          )
+          .trim();
 
-      final pctMatch = RegExp(r'(\d+(?:\.\d+)?)\s*%\s*(?:of|ka)\s*(\d+(?:\.\d+)?)').firstMatch(clean);
+      final pctMatch = RegExp(r'^(\d+(?:\.\d+)?)\s*%\s*(?:of|ka)\s*(\d+(?:\.\d+)?)$').firstMatch(clean);
       if (pctMatch != null) {
         final pct = double.parse(pctMatch.group(1)!);
         final total = double.parse(pctMatch.group(2)!);
@@ -410,25 +408,92 @@ class MockAiProvider implements AiProvider {
             '**Formula:** `($pct ÷ 100) × $total = $res`';
       }
 
-      final mathMatch = RegExp(r'(\d+(?:\.\d+)?)\s*([\+\-\*\/])\s*(\d+(?:\.\d+)?)').firstMatch(clean);
-      if (mathMatch != null) {
-        final a = double.parse(mathMatch.group(1)!);
-        final op = mathMatch.group(2)!;
-        final b = double.parse(mathMatch.group(3)!);
-        double res = 0;
-        if (op == '+') res = a + b;
-        if (op == '-') res = a - b;
-        if (op == '*') res = a * b;
-        if (op == '/') res = b != 0 ? a / b : double.nan;
-
-        final formattedRes = res.truncateToDouble() == res ? res.toInt().toString() : res.toStringAsFixed(4);
-        return '### 🔢 Calculation Result\n\n'
-            '**Expression:** `$a $op $b`\n\n'
-            '**Result:** **`$formattedRes`**\n\n'
-            'Computed with 100% precision.';
+      if (RegExp(r'^[\d\s\+\-\*\/\(\)\.]+$').hasMatch(clean) &&
+          RegExp(r'[\+\-\*\/]').hasMatch(clean)) {
+        final res = _evalArithmeticExpr(clean);
+        if (res != null && !res.isNaN && !res.isInfinite) {
+          final formattedRes = res.truncateToDouble() == res ? res.toInt().toString() : res.toStringAsFixed(4);
+          return '### 🔢 Calculation Result\n\n'
+              '**Expression:** `$clean`\n\n'
+              '**Result:** **`$formattedRes`**\n\n'
+              'Computed with 100% precision.';
+        }
       }
     } catch (_) {}
     return null;
+  }
+
+  double? _evalArithmeticExpr(String expr) {
+    final sanitized = expr.replaceAll(' ', '');
+    if (sanitized.isEmpty) return null;
+    int pos = 0;
+
+    late double Function() parseExpr;
+    late double Function() parseTerm;
+    late double Function() parseFactor;
+
+    parseExpr = () {
+      var val = parseTerm();
+      while (pos < sanitized.length) {
+        final ch = sanitized[pos];
+        if (ch == '+' || ch == '-') {
+          pos++;
+          final right = parseTerm();
+          val = ch == '+' ? val + right : val - right;
+        } else {
+          break;
+        }
+      }
+      return val;
+    };
+
+    parseTerm = () {
+      var val = parseFactor();
+      while (pos < sanitized.length) {
+        final ch = sanitized[pos];
+        if (ch == '*' || ch == '/') {
+          pos++;
+          final right = parseFactor();
+          if (ch == '/') {
+            if (right == 0) throw ArgumentError('Division by zero');
+            val /= right;
+          } else {
+            val *= right;
+          }
+        } else {
+          break;
+        }
+      }
+      return val;
+    };
+
+    parseFactor = () {
+      if (pos >= sanitized.length) throw const FormatException('Unexpected end');
+      if (sanitized[pos] == '(') {
+        pos++;
+        final val = parseExpr();
+        if (pos < sanitized.length && sanitized[pos] == ')') {
+          pos++;
+        } else {
+          throw const FormatException('Unbalanced parentheses');
+        }
+        return val;
+      }
+      if (sanitized[pos] == '-') {
+        pos++;
+        return -parseFactor();
+      }
+      final start = pos;
+      while (pos < sanitized.length && RegExp(r'[0-9.]').hasMatch(sanitized[pos])) {
+        pos++;
+      }
+      if (start == pos) throw const FormatException('Expected number');
+      return double.parse(sanitized.substring(start, pos));
+    };
+
+    final result = parseExpr();
+    if (pos != sanitized.length) return null;
+    return result;
   }
 
   String? _tryDateTime(String input) {
@@ -453,24 +518,24 @@ class MockAiProvider implements AiProvider {
       "समय क्या है",
       "कितना बजा",
     ])) {
-      final now = DateTime.now();
-      final dateFormatted = DateFormat('EEEE, d MMMM y').format(now);
-      final timeFormatted = DateFormat('hh:mm:ss a').format(now);
+      final nowIst = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+      final dateFormatted = DateFormat('EEEE, d MMMM y').format(nowIst);
+      final timeFormatted = DateFormat('hh:mm:ss a').format(nowIst);
       final lang = LanguageService.resolveEffectiveLanguage(
         settingCode: languageCodeProvider?.call() ?? 'auto',
         input: input,
       );
       if (lang == DetectedLanguage.hindi) {
-        return '### 🕒 आज की तारीख और समय\n\n'
+        return '### 🕒 आज की तारीख और समय (IST)\n\n'
             '- **तारीख:** **$dateFormatted**\n'
-            '- **दिन:** **${DateFormat('EEEE').format(now)}**\n'
-            '- **समय:** **$timeFormatted**\n';
+            '- **दिन:** **${DateFormat('EEEE').format(nowIst)}**\n'
+            '- **समय:** **$timeFormatted IST** (UTC+05:30)\n';
       }
-      return '### 🕒 Current Date & Time Snapshot\n\n'
+      return '### 🕒 Current Date & Time Snapshot (IST)\n\n'
           '- **Date:** **$dateFormatted**\n'
-          '- **Day:** **${DateFormat('EEEE').format(now)}**\n'
-          '- **Time:** **$timeFormatted**\n'
-          '- **Local Timestamp:** `${now.toIso8601String()}`\n';
+          '- **Day:** **${DateFormat('EEEE').format(nowIst)}**\n'
+          '- **Time:** **$timeFormatted IST** (Asia/Kolkata, UTC+05:30)\n'
+          '- **IST Timestamp:** `${nowIst.toIso8601String()}`\n';
     }
     return null;
   }
@@ -908,48 +973,10 @@ Here are all the operational commands and shortcuts available at your fingertips
 
 > 💡 *Use the navigation bar or action button below to view the interactive live Briefing dashboard.*''';
 
-  static const _economicCalendarResponse = r'''# 🏛️ High-Impact Economic Calendar & Live Central Bank Schedule
+  static const _offlineMarketUnavailableResponse = '''Live market quotes, forex rates, gold prices, CPI releases, and FOMC schedules are unavailable in offline mode.
 
-**Live Data Feed:** Powered by Investing.com & Central Bank Direct Feeds  
-**TimeZone Display:** Dual EST / EDT & Indian Standard Time (IST)  
-
----
-
-### 🔴 Upcoming High-Impact Releases & FOMC Schedule
-
-| Event / Meeting | Date | Exact Time (US / IST) | Impact | Forecast / Prev |
-| :--- | :--- | :--- | :---: | :--- |
-| **US CB Consumer Confidence & JOLTS** | **2026-10-28** | 10:00 AM EDT (07:30 PM IST) | 🔴 High | `100.8` / `98.7` |
-| **US Advance GDP (Q3 Annualized)** | **2026-10-29** | 08:30 AM EDT (06:00 PM IST) | 🔴 High | `2.8%` / `3.0%` |
-| **US Core PCE Price Index MoM/YoY** | **2026-10-30** | 08:30 AM EDT (06:00 PM IST) | 🔴 High | `2.7% YoY` / `2.7%` |
-| **FOMC Interest Rate Decision** | **2026-11-04** | 02:00 PM EST (11:30 PM IST) | 🔴 High | `4.75%` / `5.00%` |
-| **FOMC Press Conf (Fed Chair Live)** | **2026-11-04** | 02:30 PM EST (12:00 AM IST) | 🔴 High | Live Address |
-| **US Non-Farm Payrolls (NFP)** | **2026-11-06** | 08:30 AM EST (07:00 PM IST) | 🔴 High | `+160K` / `+254K` |
-| **US CPI Inflation Rate (Headline/Core)** | **2026-11-12** | 08:30 AM EST (07:00 PM IST) | 🔴 High | `2.5% YoY` / `2.4%` |
-| **FOMC Rate Decision & Dot Plot** | **2026-12-16** | 02:00 PM EST (12:30 AM IST) | 🔴 High | `4.50%` / `4.75%` |
-
----
-
-### ⏱️ Critical Watch Notes
-- **Federal Reserve Protocol:** Rate decision statements release precisely at **02:00 PM EST** followed by the Fed Chair press conference at **02:30 PM EST**.
-- **Inflation & Labor Reports:** BLS CPI, PCE, and NFP release at **08:30 AM EST (06:00 / 07:00 PM IST)**.
-
-> 💡 *You can also track these live with real-time countdown timers on the **Executive Briefing** screen (`#/briefing`).*''';
-
-  static const _marketSentinelResponse = r'''# 📈 Real-Time Global Market Benchmarks & Sentinel
-
-**Stream Status:** Active Live Aggregator (Binance & Yahoo Finance API)  
-
-### 📊 Benchmark Asset Snapshot
-- **Bitcoin (BTC/USD):** `~$80,360` — Digital Reserve & Institutional Inflow Index
-- **Ethereum (ETH/USD):** `~$2,328` — Smart Contract Layer 1
-- **S&P 500 Index (^GSPC):** `~7,623` — US Large-Cap Equity Benchmark
-- **NASDAQ 100 (QQQ):** `~704.40` — Technology Mega-Cap Leaders
-- **COMEX Gold (XAU/USD):** `~$4,007 / oz` — Safe-Haven Precious Metals
-- **Crude Oil (WTI):** `~$103.27 / bbl` — Global Energy Benchmark
-- **US 10-Year Treasury Yield (^TNX):** `~4.99%` — Sovereign Risk-Free Benchmark
-
-> 💡 *The **Macro Market Strip** at the top of your **Executive Briefing** dashboard refreshes these live every 30 seconds.*''';
+- Connect to the HiTech backend or restore internet access, then retry your question so the LLM can answer using live market data.
+- You can also inspect the cached **Executive Briefing** (`#/briefing`) for previously saved macro cards.''';
 
   static const _vaultResponse = '''# 🔒 HiTech Private Vault Safe
 

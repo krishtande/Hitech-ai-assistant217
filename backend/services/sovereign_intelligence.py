@@ -6,6 +6,7 @@ import re
 from typing import Optional
 import urllib.parse
 import urllib.request
+from backend.prompts.system import get_ist_now
 from backend.services.image_generation import enhance_prompt
 
 # Safe math operators
@@ -20,22 +21,62 @@ _SAFE_OPERATORS = {
     ast.UAdd: operator.pos,
 }
 
+_PCT_FULLMATCH_RE = re.compile(
+    r"^\s*(?:(?:what\s+is|calculate|compute|solve|evaluate|find)\s+)?"
+    r"(?P<pct>\d+(?:\.\d+)?)\s*%\s*\b(?:of|ka)\b\s*(?P<total>\d+(?:\.\d+)?)"
+    r"(?:\s*\b(?:kitna\s+hota\s+hai|kitna\s+hai|equals|batao|karo)\b)?\s*[?!.=]*\s*$",
+    re.IGNORECASE,
+)
+
+_MATH_WRAPPER_RE = re.compile(
+    r"^\s*(?:(?:what\s+is|calculate|compute|solve|evaluate|find)\s+)?"
+    r"(?P<expr>.+?)"
+    r"(?:\s*(?:=\s*\??|\b(?:equals|kitna\s+hota\s+hai|kitna\s+hai|batao|karo)\b))?\s*[?!.]*\s*$",
+    re.IGNORECASE,
+)
+
+_DATETIME_WHOLE_PATTERNS = [
+    re.compile(
+        r"^(?:tell\s+me\s+|please\s+)?(?:what\s+is\s+)?(?:today'?s\s+date|the\s+date\s+today|today\s+date|current\s+date|date\s+today)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:aaj\s+(?:kya\s+date\s+hai|ki\s+date(?:\s+kya\s+hai)?|kya\s+tarikh\s+hai|ki\s+tarikh(?:\s+kya\s+hai)?|"
+        r"konsa\s+din\s+hai|kaunsa\s+din\s+hai|kya\s+din\s+hai|ka\s+din)|date\s+kya\s+hai|tarikh\s+kya\s+hai)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:what\s+(?:time\s+is\s+it|is\s+the\s+(?:current\s+)?time|day\s+is\s+(?:it|today)|is\s+today'?s\s+day|year\s+is\s+it)|"
+        r"which\s+day\s+is\s+today|current\s+(?:time|year)|"
+        r"(?:abhi\s+)?(?:time\s+kya\s+hai|kya\s+time\s+hai|kitne\s+baje\s+hai[n]?)|kya\s+saal\s+hai)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:आज\s+(?:की\s+तारीख(?:\s+क्या\s+है)?|क्या\s+तारीख(?:\s+है)?|कौन\s*सा\s+दिन\s+है|क्या\s+दिन\s+है)|"
+        r"(?:अभी\s+)?(?:समय\s+क्या\s+है|कितने\s+बजे\s+हैं))$",
+    ),
+]
+
 
 def _safe_eval_math(expr_str: str) -> Optional[float]:
     """Safely evaluates basic arithmetic expressions without eval() vulnerability."""
     try:
-        clean_expr = expr_str.strip().replace("^", "**").replace("x", "*").replace("X", "*")
+        clean_expr = expr_str.strip().replace("^", "**")
+        # Convert `x` / `X` only when used explicitly between numeric/paren operands.
+        clean_expr = re.sub(r"(?<=[0-9\)])\s*[xX]\s*(?=[0-9\(])", "*", clean_expr)
         node = ast.parse(clean_expr, mode="eval")
 
         def _eval_node(n):
             if isinstance(n, ast.Expression):
                 return _eval_node(n.body)
-            elif isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
+            elif isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
                 return n.value
             elif isinstance(n, ast.BinOp):
                 left = _eval_node(n.left)
                 right = _eval_node(n.right)
                 op_type = type(n.op)
+                if op_type is ast.Pow and abs(right) > 1000:
+                    raise ValueError("Exponent too large")
                 if op_type in _SAFE_OPERATORS:
                     return _SAFE_OPERATORS[op_type](left, right)
             elif isinstance(n, ast.UnaryOp):
@@ -52,28 +93,37 @@ def _safe_eval_math(expr_str: str) -> Optional[float]:
 
 
 def _try_extract_math(text: str) -> Optional[str]:
-    """Extracts and solves math/percentage queries if present."""
-    t = text.lower().strip()
+    """Extracts and solves exact whole-message arithmetic or percentage queries."""
+    raw = text.strip()
+    if not raw:
+        return None
 
-    # Percentage: e.g. "20% of 500" or "what is 15% of 200"
-    pct_match = re.search(r"(\d+(?:\.\d+)?)\s*%\s*(?:of|ka)\s*(\d+(?:\.\d+)?)", t)
+    pct_match = _PCT_FULLMATCH_RE.fullmatch(raw)
     if pct_match:
-        pct = float(pct_match.group(1))
-        total = float(pct_match.group(2))
+        pct = float(pct_match.group("pct"))
+        total = float(pct_match.group("total"))
         res = (pct / 100.0) * total
+        formatted_res = int(res) if res.is_integer() else round(res, 6)
         return (
             f"### 🔢 Calculation Result\n\n"
             f"**Query:** {pct}% of {total}\n\n"
-            f"**Answer:** **`{res:g}`**\n\n"
-            f"**Formula:** `({pct} ÷ 100) × {total} = {res:g}`\n"
+            f"**Answer:** **`{formatted_res}`**\n\n"
+            f"**Formula:** `({pct} ÷ 100) × {total} = {formatted_res}`\n"
         )
 
-    # Direct math regex e.g. "2 + 2", "15 * 80", "100 / 4", "calculate 50 + 25"
-    math_candidate = re.sub(r"^(calculate|what is|solve|math|ans|answer|batao|karo|kitna hota hai|equals)\s*", "", t)
-    math_candidate = re.sub(r"[?!=]+$", "", math_candidate).strip()
+    wrapper_match = _MATH_WRAPPER_RE.fullmatch(raw)
+    if not wrapper_match:
+        return None
 
-    # Check if string consists primarily of numbers and operators
-    if re.match(r"^[\d\s\+\-\*\/\(\)\.\^xX]+$", math_candidate) and any(op in math_candidate for op in "+-*/^xX"):
+    math_candidate = wrapper_match.group("expr").strip()
+    if (
+        re.fullmatch(r"[\d\s\+\-\*\/\%\(\)\.\^xX]+", math_candidate)
+        and re.search(r"\d", math_candidate)
+        and (
+            any(op in math_candidate for op in "+-*/^%")
+            or re.search(r"(?<=[0-9\)])\s*[xX]\s*(?=[0-9\(])", math_candidate) is not None
+        )
+    ):
         ans = _safe_eval_math(math_candidate)
         if ans is not None:
             formatted_ans = int(ans) if ans.is_integer() else round(ans, 6)
@@ -88,26 +138,22 @@ def _try_extract_math(text: str) -> Optional[str]:
 
 
 def _try_extract_datetime(text: str) -> Optional[str]:
-    """Answers date, time, weekday, and year queries."""
-    t = text.lower().strip()
-    date_keywords = [
-        "what is today's date", "today's date", "today date", "current date", "date today",
-        "aaj kya date hai", "aaj ki date", "aaj ki tarikh", "what time is it", "current time",
-        "time kya hai", "aaj konsa din hai", "what day is today", "what day is it", "which day is today",
-        "current year", "kya saal hai", "aaj ka din"
-    ]
+    """Answers standalone whole-message date/time queries in IST (UTC+05:30)."""
+    cleaned = re.sub(r"[?!.।,\s]+$", "", text.strip())
+    if not cleaned:
+        return None
 
-    if any(k in t for k in date_keywords):
-        now = datetime.now()
-        date_str = now.strftime("%A, %d %B %Y")
-        time_str = now.strftime("%I:%M:%S %p")
+    if any(pattern.fullmatch(cleaned) for pattern in _DATETIME_WHOLE_PATTERNS):
+        now_ist = get_ist_now()
+        date_str = now_ist.strftime("%A, %d %B %Y")
+        time_str = now_ist.strftime("%I:%M:%S %p IST")
         return (
             f"### 🕒 Current Date & Time Snapshot\n\n"
             f"- **Date:** **{date_str}**\n"
-            f"- **Day of Week:** **{now.strftime('%A')}**\n"
-            f"- **Time:** **{time_str}** (Local System Time)\n"
-            f"- **ISO-8601:** `{now.isoformat()}`\n\n"
-            f"*Synced with local host clock.*"
+            f"- **Day of Week:** **{now_ist.strftime('%A')}**\n"
+            f"- **Time:** **{time_str}** (Asia/Kolkata, UTC+05:30)\n"
+            f"- **ISO-8601:** `{now_ist.isoformat()}`\n\n"
+            f"*Synced with IST clock.*"
         )
     return None
 

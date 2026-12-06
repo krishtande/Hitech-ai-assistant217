@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/core/theme/app_theme.dart';
@@ -287,46 +288,93 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                             padding: EdgeInsets.symmetric(vertical: 4.0),
                             child: ThinkingIndicator(),
                           )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              MessageMarkdown(
-                                data: widget.message.text,
-                                isStreaming: _isStreaming,
-                                onTapLink: (text, href, title) {
-                                  final pageMatch = RegExp(
-                                    r'\b(?:page|p\.)\s*(\d+)\b',
-                                    caseSensitive: false,
-                                  ).firstMatch(text);
-                                  final citeHrefMatch = RegExp(r'#cite-(\d+)').firstMatch(href ?? '');
-                                  final pageNum = int.tryParse(
-                                        citeHrefMatch?.group(1) ?? pageMatch?.group(1) ?? '1',
-                                      ) ??
-                                      1;
+                        : Builder(
+                            builder: (context) {
+                              final extracted = AiSystemPrompt.extractOfflineBadge(
+                                widget.message.text,
+                              );
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (extracted.hasOfflineBadge) ...[
+                                    Container(
+                                      key: const Key('offline_limited_answers_badge'),
+                                      margin: const EdgeInsets.only(bottom: 8.0),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8.0,
+                                        vertical: 3.0,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                                        borderRadius: AppRadius.pillBorderRadius,
+                                        border: Border.all(
+                                          color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
+                                          width: 0.9,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.cloud_off_rounded,
+                                            size: 12.0,
+                                            color: Color(0xFFD97706),
+                                          ),
+                                          const SizedBox(width: 5.0),
+                                          Text(
+                                            AiSystemPrompt.offlineModeBadge,
+                                            style: GoogleFonts.inter(
+                                              fontSize: 11.0,
+                                              fontWeight: FontWeight.w600,
+                                              color: isDark
+                                                  ? const Color(0xFFFCD34D)
+                                                  : const Color(0xFFB45309),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  if (extracted.body.isNotEmpty)
+                                    MessageMarkdown(
+                                      data: extracted.body,
+                                      isStreaming: _isStreaming,
+                                      onTapLink: (text, href, title) {
+                                        final pageMatch = RegExp(
+                                          r'\b(?:page|p\.)\s*(\d+)\b',
+                                          caseSensitive: false,
+                                        ).firstMatch(text);
+                                        final citeHrefMatch = RegExp(r'#cite-(\d+)').firstMatch(href ?? '');
+                                        final pageNum = int.tryParse(
+                                              citeHrefMatch?.group(1) ?? pageMatch?.group(1) ?? '1',
+                                            ) ??
+                                            1;
 
-                                  final activeDoc = ref.read(activeAttachedDocumentProvider) ??
-                                      ref.read(documentLibraryProvider).documents.firstOrNull;
-                                  final matchedChunk = activeDoc?.chunks
-                                      .where((c) => c.pageNumber == pageNum)
-                                      .firstOrNull;
-                                  final excerpt = title.isNotEmpty
-                                      ? title
-                                      : matchedChunk?.text ??
-                                          'Excerpt citation from source document (Page $pageNum): "$text"';
+                                        final activeDoc = ref.read(activeAttachedDocumentProvider) ??
+                                            ref.read(documentLibraryProvider).documents.firstOrNull;
+                                        final matchedChunk = activeDoc?.chunks
+                                            .where((c) => c.pageNumber == pageNum)
+                                            .firstOrNull;
+                                        final excerpt = title.isNotEmpty
+                                            ? title
+                                            : matchedChunk?.text ??
+                                                'Excerpt citation from source document (Page $pageNum): "$text"';
 
-                                  CitationExcerptSheet.show(
-                                    context,
-                                    documentName: activeDoc?.name ?? 'Source Citation',
-                                    pageNumber: pageNum,
-                                    excerptText: excerpt,
-                                  );
-                                },
-                              ),
-                              if (_isStreaming) ...[
-                                const SizedBox(height: 4.0),
-                                const StreamingCursor(),
-                              ],
-                            ],
+                                        CitationExcerptSheet.show(
+                                          context,
+                                          documentName: activeDoc?.name ?? 'Source Citation',
+                                          pageNumber: pageNum,
+                                          excerptText: excerpt,
+                                        );
+                                      },
+                                    ),
+                                  if (_isStreaming) ...[
+                                    const SizedBox(height: 4.0),
+                                    const StreamingCursor(),
+                                  ],
+                                ],
+                              );
+                            },
                           ),
                   ),
                   if (widget.message.memoryUsed != null && !widget.isThinking) ...[

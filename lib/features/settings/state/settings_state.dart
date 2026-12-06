@@ -25,6 +25,7 @@ class SettingsState {
   final String backendUrl;
   final String backendUrlOverride;
   final String aiBrain; // 'gemini' | 'ollama' | 'mock'
+  final String chatMode; // 'factual' (0.4 temp) | 'creative' (0.8 temp)
   final String geminiApiKey;
   final bool enableDocumentQa;
   final bool enableSmartTools;
@@ -58,6 +59,7 @@ class SettingsState {
     this.backendUrl = 'http://localhost:8000',
     this.backendUrlOverride = '',
     this.aiBrain = 'gemini',
+    this.chatMode = 'factual',
     this.geminiApiKey = '',
     this.enableDocumentQa = true,
     this.enableSmartTools = true,
@@ -92,6 +94,7 @@ class SettingsState {
     String? backendUrl,
     String? backendUrlOverride,
     String? aiBrain,
+    String? chatMode,
     String? geminiApiKey,
     bool? enableDocumentQa,
     bool? enableSmartTools,
@@ -125,6 +128,7 @@ class SettingsState {
       backendUrl: backendUrl ?? this.backendUrl,
       backendUrlOverride: backendUrlOverride ?? this.backendUrlOverride,
       aiBrain: aiBrain ?? this.aiBrain,
+      chatMode: chatMode ?? this.chatMode,
       geminiApiKey: geminiApiKey ?? this.geminiApiKey,
       enableDocumentQa: enableDocumentQa ?? this.enableDocumentQa,
       enableSmartTools: enableSmartTools ?? this.enableSmartTools,

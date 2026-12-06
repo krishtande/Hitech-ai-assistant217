@@ -28,6 +28,7 @@ class LlmProvider(ABC):
         history: List[ChatMessageSchema],
         persona: Optional[str] = None,
         memories: Optional[List[str]] = None,
+        mode: str = "factual",
     ) -> AsyncIterator[str]:
         """
         Streams response tokens as string chunks.

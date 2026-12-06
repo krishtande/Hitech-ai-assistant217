@@ -16,6 +16,7 @@ abstract class AiProvider {
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
+    bool creativeMode = false,
   });
 
   /// Generates a short, descriptive title for the conversation

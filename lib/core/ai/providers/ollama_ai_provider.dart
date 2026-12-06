@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/models/ai_model_constants.dart';
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
+import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/models/chat_message.dart';
 
 /// Local Ollama streaming provider for 100% on-device air-gapped LLM inference.
@@ -21,32 +24,35 @@ class OllamaAiProvider implements AiProvider {
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
+    bool creativeMode = false,
   }) async* {
     final cleanEndpoint = endpoint.trim().replaceAll(RegExp(r'/$'), '');
     final url = Uri.parse('$cleanEndpoint/api/chat');
+    final prepared = AiSystemPrompt.prepareConversationHistory(history);
 
     final messages = <Map<String, dynamic>>[
       {
         'role': 'system',
-        'content': 'You are HiTech, a sovereign AI assistant. '
-            'Persona: ${persona ?? "Executive Advisor"}. '
-            'Be concise, sharp, and structured.',
-      }
+        'content': AiSystemPrompt.build(
+          persona: persona,
+          earlierSummary: prepared.summary,
+          creativeMode: creativeMode,
+        ),
+      },
+      for (final msg in prepared.recent)
+        {
+          'role': msg.isUser ? 'user' : 'assistant',
+          'content': msg.text,
+        },
     ];
-
-    for (final msg in history) {
-      messages.add({
-        'role': msg.isUser ? 'user' : 'assistant',
-        'content': msg.text,
-      });
-    }
 
     final requestBody = {
       'model': model,
       'messages': messages,
       'stream': true,
       'options': {
-        'temperature': 0.7,
+        'temperature': AiSystemPrompt.resolveTemperature(creativeMode: creativeMode),
+        'num_predict': AiModelConstants.maxOutputTokens,
       },
     };
 
@@ -58,15 +64,19 @@ class OllamaAiProvider implements AiProvider {
     try {
       response = await _client.send(request);
     } catch (e) {
-      throw AiProviderException('Cannot reach local Ollama daemon at $endpoint: $e', cause: e);
+      throw AiSystemPrompt.classifyError(e, providerName: 'Local Ollama');
     }
 
     if (response.statusCode != 200) {
       final errBody = await response.stream.bytesToString();
-      throw AiProviderException('Ollama Error (${response.statusCode}): $errBody');
+      throw AiSystemPrompt.classifyError(
+        errBody,
+        providerName: 'Local Ollama',
+        statusCode: response.statusCode,
+        responseBody: errBody,
+      );
     }
 
-    // Ollama streams line-delimited JSON (NDJSON)
     final lines = response.stream.transform(utf8.decoder).transform(const LineSplitter());
 
     await for (final line in lines) {
@@ -79,7 +89,7 @@ class OllamaAiProvider implements AiProvider {
           yield content;
         }
       } catch (e) {
-        debugPrint('[OllamaProvider] NDJSON parse error: $e');
+        debugPrint('[OllamaProvider] NDJSON parse error: ${redactSecrets('$e')}');
       }
     }
   }
@@ -90,10 +100,45 @@ class OllamaAiProvider implements AiProvider {
       (m) => m.isUser,
       orElse: () => history.first,
     );
-
     final cleanText = firstUserMsg.text.replaceAll('\n', ' ').trim();
-    if (cleanText.length <= 32) return cleanText;
 
+    if (cleanText.isNotEmpty) {
+      try {
+        final cleanEndpoint = endpoint.trim().replaceAll(RegExp(r'/$'), '');
+        final resp = await _client
+            .post(
+              Uri.parse('$cleanEndpoint/api/chat'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'model': model,
+                'stream': false,
+                'options': {'temperature': 0.2, 'num_predict': 30},
+                'messages': [
+                  {
+                    'role': 'user',
+                    'content':
+                        'Generate a crisp 3 to 5 word executive title for this topic. '
+                            'Return ONLY plain title text: '
+                            '${cleanText.length > 250 ? cleanText.substring(0, 250) : cleanText}',
+                  }
+                ],
+              }),
+            )
+            .timeout(const Duration(seconds: 8));
+        if (resp.statusCode == 200) {
+          final data = jsonDecode(resp.body) as Map<String, dynamic>;
+          final text = data['message']?['content'] as String?;
+          final title = text?.trim().replaceAll(RegExp(r'^[\"\x27]+|[\"\x27]+$'), '').trim();
+          if (title != null && title.length >= 2 && title.length <= 60) {
+            return title;
+          }
+        }
+      } catch (e) {
+        debugPrint('[OllamaProvider] Title fallback triggered: ${redactSecrets('$e')}');
+      }
+    }
+
+    if (cleanText.length <= 32) return cleanText;
     final words = cleanText.split(' ');
     if (words.length <= 5) return cleanText;
     return '${words.take(5).join(' ')}...';

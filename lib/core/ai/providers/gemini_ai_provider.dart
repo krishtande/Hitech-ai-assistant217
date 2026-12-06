@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/models/ai_model_constants.dart';
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
@@ -29,14 +30,17 @@ class GeminiAiProvider implements AiProvider {
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
+    bool creativeMode = false,
   }) async* {
     if (apiKey.isEmpty) {
-      throw const AiProviderException('Google Gemini API Key is missing');
+      throw const AiProviderException(
+        'Invalid API key (Google Gemini): API key is missing.',
+      );
     }
 
-    // Build contents
+    final prepared = AiSystemPrompt.prepareConversationHistory(history);
     final contents = <Map<String, dynamic>>[];
-    for (final msg in history) {
+    for (final msg in prepared.recent) {
       final role = msg.isUser ? 'user' : 'model';
       contents.add({
         'role': role,
@@ -44,28 +48,22 @@ class GeminiAiProvider implements AiProvider {
       });
     }
 
-    final systemText = persona != null && persona.isNotEmpty
-        ? 'You are HiTech, an executive sovereign AI assistant. Persona: $persona. '
-            'Be concise, decisive, and adopt a bottom-line-up-front (BLUF) presentation style. '
-            'You speak fluently in English, Hindi, and Hinglish (Hindi written in Roman script). Match user tone.'
-        : 'You are HiTech, a sovereign, high-intelligence executive AI assistant. '
-            'You speak fluently in English, Hindi, and Hinglish (Hindi written in Roman/Latin script). '
-            'Always match the language and tone of the user. '
-            'Provide direct, accurate, structured, and helpful answers using clean Markdown formatting, code snippets, and bullet points. '
-            'If the user writes in Hindi or Hinglish, reply naturally and warmly in Hinglish/Hindi. Never give robotic boilerplate.';
-
-    final systemInstruction = {
-      'parts': [
-        {'text': systemText}
-      ]
-    };
+    final systemText = AiSystemPrompt.build(
+      persona: persona,
+      earlierSummary: prepared.summary,
+      creativeMode: creativeMode,
+    );
 
     final requestBody = {
       'contents': contents,
-      'systemInstruction': systemInstruction,
+      'systemInstruction': {
+        'parts': [
+          {'text': systemText}
+        ]
+      },
       'generationConfig': {
-        'temperature': AiModelConstants.geminiTemperature,
-        'maxOutputTokens': AiModelConstants.geminiMaxOutputTokens,
+        'temperature': AiSystemPrompt.resolveTemperature(creativeMode: creativeMode),
+        'maxOutputTokens': AiModelConstants.maxOutputTokens,
       },
     };
 
@@ -75,7 +73,7 @@ class GeminiAiProvider implements AiProvider {
     }.toList();
 
     http.StreamedResponse? response;
-    String lastError = 'Gemini API request failed';
+    AiProviderException? lastError;
 
     for (final activeModel in candidateModels) {
       final url = Uri.parse(
@@ -90,10 +88,7 @@ class GeminiAiProvider implements AiProvider {
       try {
         candidateResponse = await _client.send(request);
       } catch (e) {
-        throw AiProviderException(
-          'Failed to connect to Google Gemini: ${redactSecrets('$e')}',
-          cause: e,
-        );
+        throw AiSystemPrompt.classifyError(e, providerName: 'Google Gemini');
       }
 
       if (candidateResponse.statusCode == 200) {
@@ -102,29 +97,38 @@ class GeminiAiProvider implements AiProvider {
       }
 
       final errBody = await candidateResponse.stream.bytesToString();
-      lastError = 'Gemini API Error (${candidateResponse.statusCode})';
+      var detail = 'Gemini API Error (${candidateResponse.statusCode})';
       try {
         final errJson = jsonDecode(errBody) as Map<String, dynamic>;
         final errObj = errJson['error'];
         if (errObj is Map && errObj['message'] != null) {
-          lastError = errObj['message'] as String;
+          detail = errObj['message'] as String;
         }
-      } catch (_) {}
+      } catch (_) {
+        if (errBody.trim().isNotEmpty) {
+          detail = errBody.trim();
+        }
+      }
 
-      // If model retired / not found on v1beta (404), try next candidate model automatically
+      lastError = AiSystemPrompt.classifyError(
+        detail,
+        providerName: 'Google Gemini',
+        statusCode: candidateResponse.statusCode,
+        responseBody: detail,
+      );
+
       final isModelMissing = candidateResponse.statusCode == 404 ||
-          lastError.toLowerCase().contains('is not found') ||
-          lastError.toLowerCase().contains('not supported for generatecontent');
+          detail.toLowerCase().contains('is not found') ||
+          detail.toLowerCase().contains('not supported for generatecontent');
       if (!isModelMissing) {
-        throw AiProviderException(lastError);
+        throw lastError;
       }
     }
 
     if (response == null) {
-      throw AiProviderException(lastError);
+      throw lastError ?? const AiProviderException('Google Gemini request failed.');
     }
 
-    // Stream SSE data chunks
     final lines = response.stream.transform(utf8.decoder).transform(const LineSplitter());
 
     await for (final line in lines) {
@@ -164,13 +168,74 @@ class GeminiAiProvider implements AiProvider {
     final rawText = firstUserMsg.text;
     final docName = DocumentLibraryController.extractDocumentNameFromPrompt(rawText);
     final extractedQuery = DocumentLibraryController.extractUserQueryFromPrompt(rawText);
-    final cleanText = (docName != null ? '$docName: $extractedQuery' : extractedQuery)
+    final cleanInput = (docName != null ? '$docName: $extractedQuery' : extractedQuery)
         .replaceAll('\n', ' ')
         .trim();
-    if (cleanText.length <= 32) return cleanText;
 
-    final words = cleanText.split(' ');
-    if (words.length <= 5) return cleanText;
+    if (apiKey.trim().isNotEmpty && cleanInput.isNotEmpty) {
+      final candidateModels = <String>{
+        AiModelConstants.geminiTitleModel,
+        if (model.isNotEmpty) model,
+        ..._fallbackModels,
+      }.toList();
+
+      final prompt =
+          'Generate a crisp, concise 3 to 5 word title for this user message. '
+          'Return ONLY the plain title with no quotes, punctuation, or explanation: '
+          '${cleanInput.length > 250 ? cleanInput.substring(0, 250) : cleanInput}';
+
+      for (final activeModel in candidateModels) {
+        try {
+          final url = Uri.parse(
+            'https://generativelanguage.googleapis.com/v1beta/models/$activeModel:generateContent',
+          );
+          final resp = await _client
+              .post(
+                url,
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': apiKey,
+                },
+                body: jsonEncode({
+                  'contents': [
+                    {
+                      'role': 'user',
+                      'parts': [
+                        {'text': prompt}
+                      ],
+                    }
+                  ],
+                  'generationConfig': {
+                    'temperature': 0.2,
+                    'maxOutputTokens': 30,
+                  },
+                }),
+              )
+              .timeout(const Duration(seconds: 10));
+
+          if (resp.statusCode == 200) {
+            final data = jsonDecode(resp.body) as Map<String, dynamic>;
+            final candidates = data['candidates'] as List?;
+            final text = candidates != null && candidates.isNotEmpty
+                ? ((candidates[0]['content']?['parts'] as List?)?.first?['text'] as String?)
+                : null;
+            final title = text?.trim().replaceAll(RegExp(r'^[\"\x27]+|[\"\x27]+$'), '').trim();
+            if (title != null && title.length >= 2 && title.length <= 60) {
+              return title;
+            }
+          } else if (resp.statusCode != 404) {
+            break;
+          }
+        } catch (e) {
+          debugPrint('[GeminiProvider] Title generation failed on $activeModel: ${redactSecrets('$e')}');
+          break;
+        }
+      }
+    }
+
+    if (cleanInput.length <= 32) return cleanInput;
+    final words = cleanInput.split(RegExp(r'\s+'));
+    if (words.length <= 5) return cleanInput;
     return '${words.take(5).join(' ')}...';
   }
 }

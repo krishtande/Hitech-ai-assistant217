@@ -15,8 +15,12 @@ class AiModelConstants {
     'gemini-2.5-flash-lite',
   ];
 
-  static const double geminiTemperature = 0.4;
-  static const int geminiMaxOutputTokens = 4096;
+  static const double factualTemperature = 0.4;
+  static const double geminiTemperature = factualTemperature;
+  static const double creativeTemperature = 0.8;
+  static const int maxOutputTokens = 4096;
+  static const int geminiMaxOutputTokens = maxOutputTokens;
+  static const int maxHistoryTurns = 30;
 
   // Current Claude model ID verified from Anthropic docs (platform.claude.com/docs/en/models/overview)
   static const String claudeDefaultModel = 'claude-sonnet-5-5';

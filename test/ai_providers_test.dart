@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/composite_ai_provider_manager.dart';
 import 'package:hitech/core/ai/mock_ai_provider.dart';
 import 'package:hitech/core/ai/models/ai_model_constants.dart';
@@ -98,7 +99,7 @@ void main() {
       expect(fullResponse.length, greaterThan(20));
     });
 
-    test('CompositeAiProviderManager handles simulated network drop with graceful fallback', () async {
+    test('CompositeAiProviderManager surfaces classified network error instead of silent fallback', () async {
       await keyVault.setActiveProvider(AiProviderType.openai);
       await keyVault.storeApiKey(AiProviderType.openai, 'sk-test-key');
 
@@ -122,14 +123,16 @@ void main() {
         )
       ];
 
-      final chunks = <String>[];
-      await for (final chunk in manager.streamReply(history)) {
-        chunks.add(chunk);
-      }
-
-      final response = chunks.join();
-      expect(response, contains('Live provider'));
-      expect(response, contains('Falling back to local sovereign mock engine'));
+      await expectLater(
+        () => manager.streamReply(history).toList(),
+        throwsA(
+          isA<AiProviderException>().having(
+            (e) => e.message.toLowerCase(),
+            'message',
+            contains('network error'),
+          ),
+        ),
+      );
     });
 
     test('GeminiAiProvider streams SSE chunks properly', () async {

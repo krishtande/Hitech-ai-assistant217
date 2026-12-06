@@ -2,13 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/models/ai_model_constants.dart';
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 
 /// Zero-key OpenAI-compatible AI provider backed by Pollinations Text AI.
 ///
-/// Works natively across Web (CORS enabled), Desktop, and Mobile even when the
-/// user has not yet configured a personal Gemini / Claude / OpenAI key.
+/// Kept strictly as an explicit zero-key / offline fallback engine and always
+/// prefixes responses with `'Offline mode: limited answers'`.
 class PollinationsTextAiProvider implements AiProvider {
   final String model;
   final http.Client _client;
@@ -24,22 +26,19 @@ class PollinationsTextAiProvider implements AiProvider {
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
+    bool creativeMode = false,
   }) async* {
-    final trimmedHistory = history.length > 14
-        ? history.sublist(history.length - 14)
-        : history;
-
-    final systemPrompt =
-        'You are HiTech, a sovereign, intelligent executive AI assistant. '
-        'Active Persona: ${persona ?? "Executive Advisor"}. '
-        'You speak fluently in English, Hindi, and Hinglish (Hindi written in Roman script). '
-        'Always match the user\'s language cleanly. Give accurate, truthful, direct, well-structured '
-        'Markdown answers with practical code examples when asked. If you are unsure about live real-time '
-        'facts after your knowledge cutoff, clearly state what is known rather than fabricating details.';
+    final prepared = AiSystemPrompt.prepareConversationHistory(history);
+    final systemPrompt = AiSystemPrompt.build(
+      persona: persona,
+      earlierSummary: prepared.summary,
+      creativeMode: creativeMode,
+    );
+    final temperature = AiSystemPrompt.resolveTemperature(creativeMode: creativeMode);
 
     final messages = <Map<String, String>>[
       {'role': 'system', 'content': systemPrompt},
-      for (final msg in trimmedHistory)
+      for (final msg in prepared.recent)
         if (msg.text.trim().isNotEmpty)
           {
             'role': msg.role == MessageRole.user ? 'user' : 'assistant',
@@ -49,6 +48,7 @@ class PollinationsTextAiProvider implements AiProvider {
 
     // 1. Try true SSE streaming first
     bool yieldedAnyContent = false;
+    bool badgeSent = false;
     try {
       final req = http.Request('POST', Uri.parse(_endpoint))
         ..headers['Content-Type'] = 'application/json'
@@ -56,6 +56,8 @@ class PollinationsTextAiProvider implements AiProvider {
         ..body = jsonEncode({
           'model': model,
           'stream': true,
+          'temperature': temperature,
+          'max_tokens': AiModelConstants.maxOutputTokens,
           'messages': messages,
         });
 
@@ -79,15 +81,16 @@ class PollinationsTextAiProvider implements AiProvider {
             final choices = data['choices'] as List<dynamic>?;
             if (choices == null || choices.isEmpty) continue;
             final delta = choices.first['delta'] as Map<String, dynamic>?;
-            // Strictly stream user-facing content; skip internal reasoning tokens
             final content = delta?['content'] as String?;
             if (content != null && content.isNotEmpty) {
+              if (!badgeSent) {
+                badgeSent = true;
+                yield '${AiSystemPrompt.offlineModeBadge}\n\n';
+              }
               yieldedAnyContent = true;
               yield content;
             }
-          } catch (_) {
-            // Skip malformed SSE line
-          }
+          } catch (_) {}
         }
 
         if (yieldedAnyContent) {
@@ -98,22 +101,32 @@ class PollinationsTextAiProvider implements AiProvider {
       if (yieldedAnyContent) rethrow;
     }
 
-    // 2. Fallback: Non-streaming JSON request
-    final resp = await _client
-        .post(
-          Uri.parse(_endpoint),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'model': model,
-            'stream': false,
-            'messages': messages,
-          }),
-        )
-        .timeout(const Duration(seconds: 25));
+    // 2. Non-streaming fallback request
+    http.Response resp;
+    try {
+      resp = await _client
+          .post(
+            Uri.parse(_endpoint),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'model': model,
+              'stream': false,
+              'temperature': temperature,
+              'max_tokens': AiModelConstants.maxOutputTokens,
+              'messages': messages,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+    } catch (e) {
+      throw AiSystemPrompt.classifyError(e, providerName: 'Pollinations Fallback AI');
+    }
 
     if (resp.statusCode != 200) {
-      throw AiProviderException(
-        'Pollinations Text AI returned HTTP ${resp.statusCode}',
+      throw AiSystemPrompt.classifyError(
+        resp.body,
+        providerName: 'Pollinations Fallback AI',
+        statusCode: resp.statusCode,
+        responseBody: resp.body,
       );
     }
 
@@ -126,14 +139,11 @@ class PollinationsTextAiProvider implements AiProvider {
     final content = msgMap?['content'] as String?;
 
     if (content == null || content.trim().isEmpty) {
-      throw const AiProviderException('Empty response from AI provider');
+      throw const AiProviderException('Empty response from fallback AI provider.');
     }
 
-    final words = content.split(' ');
-    for (int i = 0; i < words.length; i++) {
-      yield i == words.length - 1 ? words[i] : '${words[i]} ';
-      await Future.delayed(const Duration(milliseconds: 12));
-    }
+    yield '${AiSystemPrompt.offlineModeBadge}\n\n';
+    yield content;
   }
 
   @override
@@ -144,6 +154,44 @@ class PollinationsTextAiProvider implements AiProvider {
     final docName = DocumentLibraryController.extractDocumentNameFromPrompt(firstUser);
     final query = DocumentLibraryController.extractUserQueryFromPrompt(firstUser);
     final clean = (docName != null ? '$docName: $query' : query).trim();
+
+    if (clean.isNotEmpty) {
+      try {
+        final resp = await _client
+            .post(
+              Uri.parse(_endpoint),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'model': model,
+                'stream': false,
+                'temperature': 0.2,
+                'max_tokens': 30,
+                'messages': [
+                  {
+                    'role': 'user',
+                    'content':
+                        'Generate a crisp 3 to 5 word title for this message. '
+                            'Return ONLY plain text: '
+                            '${clean.length > 250 ? clean.substring(0, 250) : clean}',
+                  }
+                ],
+              }),
+            )
+            .timeout(const Duration(seconds: 8));
+        if (resp.statusCode == 200) {
+          final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+          final choices = decoded['choices'] as List<dynamic>?;
+          final text = (choices != null && choices.isNotEmpty)
+              ? (choices.first['message']?['content'] as String?)
+              : null;
+          final title = text?.trim().replaceAll(RegExp(r'^[\"\x27]+|[\"\x27]+$'), '').trim();
+          if (title != null && title.length >= 2 && title.length <= 60) {
+            return title;
+          }
+        }
+      } catch (_) {}
+    }
+
     final words = clean.split(RegExp(r'\s+'));
     return words.length <= 5 ? clean : '${words.take(5).join(' ')}...';
   }

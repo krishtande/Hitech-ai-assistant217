@@ -5,7 +5,8 @@ import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
 import 'package:hitech/shared/widgets/ghost_button.dart';
 
-/// Styled error card shown when AI generation fails
+/// Styled error card shown when AI generation fails, surfacing the real reason
+/// (rate limit, invalid API key, network, etc.) alongside a Retry button.
 class ChatErrorCard extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
@@ -16,9 +17,34 @@ class ChatErrorCard extends StatelessWidget {
     this.onRetry,
   });
 
+  String _classifyHeading(String msg) {
+    final lower = msg.toLowerCase();
+    if (lower.contains('rate limit') ||
+        lower.contains('resting') ||
+        lower.contains('quota') ||
+        lower.contains('429')) {
+      return 'Rate limit reached';
+    }
+    if (lower.contains('invalid api key') ||
+        lower.contains('key is missing') ||
+        lower.contains('authentication') ||
+        lower.contains('401') ||
+        lower.contains('403')) {
+      return 'API key error';
+    }
+    if (lower.contains('network') ||
+        lower.contains('connection') ||
+        lower.contains('timeout') ||
+        lower.contains('offline')) {
+      return 'Network error';
+    }
+    return 'Stream error';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final heading = _classifyHeading(message);
 
     return Center(
       child: ConstrainedBox(
@@ -52,7 +78,7 @@ class ChatErrorCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Something went wrong',
+                        heading,
                         style: GoogleFonts.inter(
                           fontSize: 14.0,
                           fontWeight: FontWeight.w700,
@@ -77,6 +103,7 @@ class ChatErrorCard extends StatelessWidget {
                 if (onRetry != null) ...[
                   const SizedBox(width: AppSpacing.md),
                   GhostButton(
+                    key: const Key('chat_error_retry_button'),
                     text: 'Retry',
                     icon: Icons.refresh_rounded,
                     onPressed: onRetry,

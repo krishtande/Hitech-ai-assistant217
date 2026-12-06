@@ -35,6 +35,10 @@ class ChatStreamRequest(BaseModel):
     memories: List[Annotated[str, StringConstraints(min_length=1, max_length=2048)]] = Field(
         default_factory=list, description="Top-k relevant memory snippets to inject", max_length=10
     )
+    mode: Literal["factual", "creative"] = Field(
+        default="factual",
+        description="Generation mode: 'factual' (temperature 0.4) or 'creative' (temperature 0.8)",
+    )
 
 
 class TitleRequest(BaseModel):

@@ -5,14 +5,22 @@ import httpx
 
 from backend.config import get_settings
 from backend.models import ChatMessageSchema
-from backend.providers.base import LlmProvider, LlmProviderError
+from backend.prompts.system import (
+    build_system_prompt,
+    classify_provider_error,
+    prepare_conversation_history,
+    resolve_temperature,
+)
+from backend.providers.base import LlmProvider, LlmProviderError, LlmRateLimitError
+from backend.services.market_snapshot import build_market_context_block
+from backend.services.security import redact_secrets
 
 logger = logging.getLogger("hitech.ollama")
 
 
 class OllamaProvider(LlmProvider):
     """
-    Local Ollama Provider for 100% on-device, air-gapped sovereign inference.
+    Local Ollama Provider for 100% on-device, air-gapped inference.
     Connects to local Ollama daemon at OLLAMA_ENDPOINT (default: http://localhost:11434).
     """
 
@@ -22,70 +30,130 @@ class OllamaProvider(LlmProvider):
         self.model = model or self.settings.OLLAMA_MODEL
 
     def _build_system_prompt(
-        self, persona: Optional[str] = None, memories: Optional[List[str]] = None
+        self,
+        persona: Optional[str] = None,
+        memories: Optional[List[str]] = None,
+        *,
+        context_block: Optional[str] = None,
+        earlier_summary: Optional[str] = None,
+        creative_mode: bool = False,
     ) -> str:
-        prompt = (
-            "You are HiTech, a sovereign AI assistant. "
-            "Be concise, sharp, and structured with bottom-line-up-front (BLUF) delivery."
+        return build_system_prompt(
+            persona=persona,
+            memories=memories,
+            context_block=context_block,
+            earlier_summary=earlier_summary,
+            creative_mode=creative_mode,
         )
-        if persona:
-            prompt += f" Active Persona: {persona}."
-        if memories and len(memories) > 0:
-            prompt += "\nExecutive Memory Context:\n" + "\n".join(f"- {m}" for m in memories)
-        return prompt
 
     async def stream_chat(
         self,
         history: List[ChatMessageSchema],
         persona: Optional[str] = None,
         memories: Optional[List[str]] = None,
+        mode: str = "factual",
     ) -> AsyncIterator[str]:
-        url = f"{self.endpoint}/api/chat"
-        messages = [{"role": "system", "content": self._build_system_prompt(persona, memories)}]
+        last_user_msg = next((m.text for m in reversed(history) if m.role == "user"), "")
+        context_block = await build_market_context_block(last_user_msg)
+        earlier_summary, recent_history = prepare_conversation_history(
+            history,
+            max_recent_turns=self.settings.MAX_HISTORY_TURNS,
+        )
+        is_creative = (mode or "").strip().lower() == "creative"
+        temperature = resolve_temperature(mode, self.settings)
 
-        for msg in history:
+        url = f"{self.endpoint}/api/chat"
+        messages = [
+            {
+                "role": "system",
+                "content": self._build_system_prompt(
+                    persona=persona,
+                    memories=memories,
+                    context_block=context_block,
+                    earlier_summary=earlier_summary,
+                    creative_mode=is_creative,
+                ),
+            }
+        ]
+        for msg in recent_history:
             messages.append({"role": msg.role, "content": msg.text})
 
         payload = {
             "model": self.model,
             "messages": messages,
             "stream": True,
-            "options": {"temperature": self.settings.TEMPERATURE},
+            "options": {
+                "temperature": temperature,
+                "num_predict": self.settings.MAX_OUTPUT_TOKENS,
+            },
         }
 
         async with httpx.AsyncClient(timeout=self.settings.REQUEST_TIMEOUT_SECONDS) as client:
             try:
                 async with client.stream("POST", url, json=payload) as response:
                     if response.status_code != 200:
-                        err_text = await response.aread()
-                        raise LlmProviderError(
-                            f"Ollama server returned HTTP {response.status_code}: {err_text.decode('utf-8', 'ignore')}",
-                            code="OLLAMA_ERROR",
+                        err_text = (await response.aread()).decode("utf-8", "ignore")
+                        code, reason, http_status = classify_provider_error(
+                            err_text or f"HTTP {response.status_code}",
+                            provider_name="Local Ollama",
                             status_code=response.status_code,
                         )
+                        if http_status == 429:
+                            raise LlmRateLimitError(reason)
+                        raise LlmProviderError(reason, code=code, status_code=http_status)
 
                     async for line in response.aiter_lines():
                         if not line or not line.strip():
                             continue
                         try:
                             data = json.loads(line)
-                            message_obj = data.get("message", {})
-                            content = message_obj.get("content", "")
+                            content = data.get("message", {}).get("content", "")
                             if content:
                                 yield content
                         except json.JSONDecodeError:
                             continue
 
-            except httpx.ConnectError:
+            except (LlmProviderError, LlmRateLimitError):
+                raise
+            except httpx.ConnectError as e:
                 raise LlmProviderError(
-                    f"Cannot reach local Ollama daemon at {self.endpoint}. Ensure 'ollama serve' is running.",
-                    code="OLLAMA_UNREACHABLE",
+                    f"Network error reaching Local Ollama at {self.endpoint}: ensure 'ollama serve' is running and retry.",
+                    code="NETWORK_ERROR",
                     status_code=503,
-                )
+                ) from e
             except Exception as e:
-                raise LlmProviderError(f"Ollama streaming failure: {e}")
+                code, reason, http_status = classify_provider_error(e, provider_name="Local Ollama")
+                logger.error(f"[OllamaProvider] Streaming failure: {redact_secrets(str(e))}")
+                raise LlmProviderError(reason, code=code, status_code=http_status) from e
 
     async def generate_title(self, history: List[ChatMessageSchema]) -> str:
         first_user = next((m for m in history if m.role == "user"), history[0])
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.post(
+                    f"{self.endpoint}/api/chat",
+                    json={
+                        "model": self.model,
+                        "stream": False,
+                        "options": {"temperature": 0.2, "num_predict": 30},
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": (
+                                    "Generate a concise 3 to 5 word executive title for this topic. "
+                                    f"Return ONLY plain title text: '{first_user.text[:250]}'"
+                                ),
+                            }
+                        ],
+                    },
+                )
+                if resp.status_code == 200:
+                    raw = (resp.json().get("message", {}).get("content", "") or "").strip()
+                    clean = raw.strip('"').strip("'").splitlines()[0].strip() if raw else ""
+                    if 2 <= len(clean) <= 60:
+                        return clean
+        except Exception as e:
+            logger.warning(f"[OllamaProvider] Title generation fallback: {redact_secrets(str(e))}")
+
         words = first_user.text.strip().split()
         return " ".join(words[:4]) if len(words) <= 4 else f"{' '.join(words[:4])}..."

@@ -4,19 +4,20 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
 import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/models/chat_message.dart';
 
 /// Real AI Provider that communicates with the local/remote HiTech FastAPI proxy.
-/// 
+///
 /// Guarantees:
 /// - Zero API keys stored on device or sent in network requests
 /// - Automatic anonymous device registration and token lifecycle
 /// - SSE streaming with real-time cancellation support (Stop button)
-/// - Memory injection respect (controlled via user settings)
-/// - Friendly executive error mapping for offline, 429 backoff, and 5xx conditions
+/// - Surfaces real stream errors (rate limit, invalid key, network) for Retry
+/// - Delegates to [fallbackProvider] only when URL is empty or explicit offline/demo mode is active
 class ProxyAiProvider implements AiProvider {
   final String baseUrl;
   final MemoryService? memoryService;
@@ -64,12 +65,13 @@ class ProxyAiProvider implements AiProvider {
       }
     }
 
-    // Fast-fail briefly if same backend was recently unreachable (4 seconds cooldown)
     if (!forceRefresh &&
         _lastBackendOfflineTime != null &&
         _lastOfflineBaseUrl == _cleanBaseUrl &&
         DateTime.now().difference(_lastBackendOfflineTime!) < const Duration(seconds: 4)) {
-      throw const AiProviderException('Operating in sovereign offline mode.');
+      throw const AiProviderException(
+        'Network connection unavailable (sovereign offline mode). Check connection and retry.',
+      );
     }
 
     final cachedDeviceId = prefs.getString(_kKeyDeviceId);
@@ -98,16 +100,21 @@ class ProxyAiProvider implements AiProvider {
       } else {
         _lastBackendOfflineTime = DateTime.now();
         _lastOfflineBaseUrl = _cleanBaseUrl;
-        throw AiProviderException('Device registration failed (HTTP ${response.statusCode})');
+        throw AiProviderException(
+          'Backend authentication failed (HTTP ${response.statusCode}). Please retry.',
+        );
       }
     } on http.ClientException catch (e) {
       _lastBackendOfflineTime = DateTime.now();
       _lastOfflineBaseUrl = _cleanBaseUrl;
-      throw AiProviderException('Network connection unavailable. Operating in sovereign offline mode.', cause: e);
+      throw AiProviderException(
+        'Network connection unavailable (sovereign offline mode): ${redactSecrets(e.message)}',
+        cause: e,
+      );
     } on TimeoutException catch (e) {
       _lastBackendOfflineTime = DateTime.now();
       _lastOfflineBaseUrl = _cleanBaseUrl;
-      throw AiProviderException('Device registration timed out.', cause: e);
+      throw AiProviderException('Network timeout reaching backend server. Please retry.', cause: e);
     } catch (e) {
       _lastBackendOfflineTime = DateTime.now();
       _lastOfflineBaseUrl = _cleanBaseUrl;
@@ -118,9 +125,12 @@ class ProxyAiProvider implements AiProvider {
           str.contains('Connection refused') ||
           str.contains('SocketException') ||
           str.contains('Failed host lookup')) {
-        throw AiProviderException('Network connection unavailable. Operating in sovereign offline mode.', cause: e);
+        throw AiProviderException(
+          'Network connection unavailable. Operating in sovereign offline mode.',
+          cause: e,
+        );
       }
-      throw AiProviderException('Authentication failure: $e', cause: e);
+      throw AiProviderException('Authentication failure: ${redactSecrets(str)}', cause: e);
     }
   }
 
@@ -132,6 +142,7 @@ class ProxyAiProvider implements AiProvider {
   Stream<String> streamReply(
     List<ChatMessage> history, {
     String? persona,
+    bool creativeMode = false,
   }) {
     late StreamController<String> controller;
     bool isCancelled = false;
@@ -165,10 +176,16 @@ class ProxyAiProvider implements AiProvider {
         } catch (_) {}
       }
 
-      // 3. Fast-fallback when backend is unconfigured or marked Offline/Demo
+      // 3. Explicit offline fallback ONLY when backend is unconfigured or marked offlineDemo
       if (forceFallback || _cleanBaseUrl.isEmpty) {
         if (fallbackProvider != null && !isCancelled) {
-          await _delegateToFallback(controller, history, persona, isCancelled);
+          await _delegateToFallback(
+            controller,
+            history,
+            persona,
+            creativeMode,
+            isCancelled,
+          );
           return;
         }
         if (!isCancelled) {
@@ -182,18 +199,19 @@ class ProxyAiProvider implements AiProvider {
         return;
       }
 
-      // 4. Acquire signed token
+      // 4. Acquire signed token (surface network/auth error on live backend instead of silently switching)
       String token;
       try {
         token = await _getOrRegisterToken();
       } catch (e) {
-        if (fallbackProvider != null && !isCancelled) {
-          debugPrint('[ProxyAiProvider] Backend unavailable, seamlessly falling back to sovereign AI engine: ${redactSecrets('$e')}');
-          await _delegateToFallback(controller, history, persona, isCancelled);
-          return;
+        if (!isCancelled) {
+          controller.addError(
+            e is AiProviderException
+                ? e
+                : AiSystemPrompt.classifyError(e, providerName: 'HiTech Backend'),
+          );
+          await controller.close();
         }
-        if (!isCancelled) controller.addError(e);
-        await controller.close();
         return;
       }
 
@@ -202,17 +220,24 @@ class ProxyAiProvider implements AiProvider {
         return;
       }
 
-      // 4. Construct request payload
+      // Send up to backend schema limit (100 msgs); backend summarizes turns older than 30.
+      final outboundHistory = history.length > 100
+          ? history.sublist(history.length - 100)
+          : history;
+
       final streamUrl = Uri.parse('$_cleanBaseUrl/v1/chat/stream');
       final payload = {
-        'history': history.map((m) => {
-          'id': m.id,
-          'role': m.isUser ? 'user' : 'assistant',
-          'text': m.text,
-          'created_at': m.createdAt.toIso8601String(),
-        }).toList(),
+        'history': outboundHistory
+            .map((m) => {
+                  'id': m.id,
+                  'role': m.isUser ? 'user' : 'assistant',
+                  'text': m.text,
+                  'created_at': m.createdAt.toIso8601String(),
+                })
+            .toList(),
         if (persona != null) 'persona': persona,
         'memories': memories,
+        'mode': creativeMode ? 'creative' : 'factual',
       };
 
       http.Request buildRequest(String authToken) {
@@ -233,7 +258,7 @@ class ProxyAiProvider implements AiProvider {
           return;
         }
 
-        // Automatically refresh token once if 401 (e.g. backend restarted with new JWT secret)
+        // Automatically refresh device JWT once if 401
         if (streamedResponse.statusCode == 401) {
           token = await _getOrRegisterToken(forceRefresh: true);
           if (isCancelled) {
@@ -245,24 +270,32 @@ class ProxyAiProvider implements AiProvider {
           );
         }
 
-        // Handle HTTP Status Codes with friendly messages
         if (streamedResponse.statusCode == 401) {
           final prefs = await SharedPreferences.getInstance();
           await prefs.remove(_kKeyDeviceToken);
-          throw const AiProviderException('Authentication refreshed. Please retry your message.');
+          throw const AiProviderException('Authentication expired or invalid key. Please retry.');
         } else if (streamedResponse.statusCode == 429) {
-          throw const AiProviderException('HiTech is resting, try again in a minute');
+          throw const AiProviderException(
+            'Rate limit reached (429): HiTech is resting, try again in a minute',
+          );
         } else if (streamedResponse.statusCode >= 500) {
-          throw AiProviderException('AI service temporarily unavailable (HTTP ${streamedResponse.statusCode}).');
+          final errBody = await streamedResponse.stream.bytesToString();
+          throw AiProviderException(
+            'Backend error (HTTP ${streamedResponse.statusCode}): ${redactSecrets(errBody)}',
+          );
         } else if (streamedResponse.statusCode != 200) {
           final errBody = await streamedResponse.stream.bytesToString();
-          throw AiProviderException('Proxy error (${streamedResponse.statusCode}): $errBody');
+          throw AiSystemPrompt.classifyError(
+            errBody,
+            providerName: 'HiTech Backend',
+            statusCode: streamedResponse.statusCode,
+            responseBody: errBody,
+          );
         }
 
-        // On successful connection, increment daily message count
         onMessageSent?.call();
 
-        // 5. Parse Server-Sent Events stream
+        // 5. Parse Server-Sent Events stream — surface errors explicitly instead of switching engines
         final lines = streamedResponse.stream
             .transform(utf8.decoder)
             .transform(const LineSplitter());
@@ -290,14 +323,11 @@ class ProxyAiProvider implements AiProvider {
             }
 
             if (currentEvent == 'error') {
-              if (fallbackProvider != null && !isCancelled) {
-                debugPrint('[ProxyAiProvider] Backend emitted error event, delegating to fallback: ${redactSecrets(dataStr)}');
-                await _delegateToFallback(controller, history, persona, isCancelled);
-                return;
-              }
               try {
                 final errJson = jsonDecode(dataStr) as Map<String, dynamic>;
-                final msg = redactSecrets((errJson['message'] ?? 'An error occurred during generation').toString());
+                final msg = redactSecrets(
+                  (errJson['message'] ?? 'Stream failed on backend server').toString(),
+                );
                 controller.addError(AiProviderException(msg));
               } catch (_) {
                 controller.addError(AiProviderException(redactSecrets(dataStr)));
@@ -321,35 +351,23 @@ class ProxyAiProvider implements AiProvider {
           await controller.close();
         }
       } on http.ClientException catch (e) {
-        if (fallbackProvider != null && !isCancelled) {
-          debugPrint('[ProxyAiProvider] Network client error, falling back: ${redactSecrets('$e')}');
-          await _delegateToFallback(controller, history, persona, isCancelled);
-          return;
-        }
         if (!isCancelled) {
           controller.addError(
-            AiProviderException('Connection to AI proxy lost: ${redactSecrets(e.message)}', cause: e),
+            AiProviderException(
+              'Network connection lost to AI proxy: ${redactSecrets(e.message)}',
+              cause: e,
+            ),
           );
           await controller.close();
         }
-      } on TimeoutException catch (e) {
-        if (fallbackProvider != null && !isCancelled) {
-          debugPrint('[ProxyAiProvider] Timeout, falling back: ${redactSecrets('$e')}');
-          await _delegateToFallback(controller, history, persona, isCancelled);
-          return;
-        }
+      } on TimeoutException {
         if (!isCancelled) {
           controller.addError(
-            const AiProviderException('Generation timed out. Please try again.'),
+            const AiProviderException('Network timeout waiting for stream response. Please retry.'),
           );
           await controller.close();
         }
       } catch (e) {
-        if (fallbackProvider != null && !isCancelled) {
-          debugPrint('[ProxyAiProvider] Exception, falling back: ${redactSecrets('$e')}');
-          await _delegateToFallback(controller, history, persona, isCancelled);
-          return;
-        }
         if (!isCancelled) {
           if (e is AiProviderException) {
             controller.addError(e);
@@ -361,10 +379,15 @@ class ProxyAiProvider implements AiProvider {
                 str.contains('SocketException') ||
                 str.contains('Failed host lookup')) {
               controller.addError(
-                AiProviderException('Network connection unavailable. Operating in sovereign offline mode.', cause: e),
+                AiProviderException(
+                  'Network connection unavailable (sovereign offline mode): ${redactSecrets(str)}',
+                  cause: e,
+                ),
               );
             } else {
-              controller.addError(AiProviderException('AI Proxy generation failed: $e', cause: e));
+              controller.addError(
+                AiProviderException('AI Proxy generation failed: ${redactSecrets(str)}', cause: e),
+              );
             }
           }
           await controller.close();
@@ -379,6 +402,7 @@ class ProxyAiProvider implements AiProvider {
     StreamController<String> controller,
     List<ChatMessage> history,
     String? persona,
+    bool creativeMode,
     bool isCancelled,
   ) async {
     if (fallbackProvider == null) {
@@ -386,7 +410,11 @@ class ProxyAiProvider implements AiProvider {
       return;
     }
     try {
-      final fallbackStream = fallbackProvider!.streamReply(history, persona: persona);
+      final fallbackStream = fallbackProvider!.streamReply(
+        history,
+        persona: persona,
+        creativeMode: creativeMode,
+      );
       await for (final chunk in fallbackStream) {
         if (isCancelled) break;
         controller.add(chunk);
@@ -399,7 +427,7 @@ class ProxyAiProvider implements AiProvider {
   }
 
   // ---------------------------------------------------------------------------
-  // Title Generation
+  // Title Generation (Backend /v1/title -> Real fallback LLM -> Local heuristic)
   // ---------------------------------------------------------------------------
 
   @override
@@ -418,21 +446,25 @@ class ProxyAiProvider implements AiProvider {
       final url = Uri.parse('$_cleanBaseUrl/v1/title');
 
       final payload = {
-        'history': history.map((m) => {
-          'id': m.id,
-          'role': m.isUser ? 'user' : 'assistant',
-          'text': m.text,
-        }).toList(),
+        'history': history
+            .map((m) => {
+                  'id': m.id,
+                  'role': m.isUser ? 'user' : 'assistant',
+                  'text': m.text,
+                })
+            .toList(),
       };
 
-      final response = await _client.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode(payload),
-      ).timeout(const Duration(seconds: 10));
+      final response = await _client
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;

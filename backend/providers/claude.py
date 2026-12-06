@@ -1,21 +1,9 @@
 """
-================================================================================
-HiTech Anthropic Claude Provider Stub & Upgrade Module
-================================================================================
-This file is the single-file upgrade point for adding Anthropic's paid Claude API
-(e.g., Claude 3.5 Sonnet / Claude 3 Haiku).
+HiTech Anthropic Claude Provider.
 
-How to Activate:
-----------------
-1. Set the environment variable in .env:
-     LLM_PROVIDER=claude
-     ANTHROPIC_API_KEY=sk-ant-api03-...
-     CLAUDE_MODEL=claude-sonnet-5-5
-2. Restart the FastAPI backend server.
-3. Zero changes are needed in the Flutter client UI!
-
-See docs/ADD_CLAUDE_PROVIDER.md for comprehensive setup and spend limit guides.
-================================================================================
+Uses the verified CLAUDE_MODEL, shared system prompt with IST time injection,
+30-turn conversation windowing + summary, temperature 0.4/0.8, 4096 max tokens,
+and real LLM title generation.
 """
 
 import json
@@ -25,7 +13,14 @@ import httpx
 
 from backend.config import get_settings
 from backend.models import ChatMessageSchema
-from backend.providers.base import LlmProvider, LlmProviderError
+from backend.prompts.system import (
+    build_system_prompt,
+    classify_provider_error,
+    prepare_conversation_history,
+    resolve_temperature,
+)
+from backend.providers.base import LlmProvider, LlmProviderError, LlmRateLimitError
+from backend.services.market_snapshot import build_market_context_block
 from backend.services.security import redact_secrets
 
 logger = logging.getLogger("hitech.claude")
@@ -43,31 +38,44 @@ class ClaudeProvider(LlmProvider):
         self.model = model or self.settings.CLAUDE_MODEL
 
     def _build_system_prompt(
-        self, persona: Optional[str] = None, memories: Optional[List[str]] = None
+        self,
+        persona: Optional[str] = None,
+        memories: Optional[List[str]] = None,
+        *,
+        context_block: Optional[str] = None,
+        earlier_summary: Optional[str] = None,
+        creative_mode: bool = False,
     ) -> str:
-        prompt = (
-            "You are HiTech, a sovereign executive AI assistant. "
-            "Adopt an authoritative, structured, and bottom-line-up-front (BLUF) presentation style."
+        return build_system_prompt(
+            persona=persona,
+            memories=memories,
+            context_block=context_block,
+            earlier_summary=earlier_summary,
+            creative_mode=creative_mode,
         )
-        if persona:
-            prompt += f" Persona: {persona}."
-        if memories and len(memories) > 0:
-            prompt += "\nExecutive Memory Injections:\n" + "\n".join(f"- {m}" for m in memories)
-        return prompt
 
     async def stream_chat(
         self,
         history: List[ChatMessageSchema],
         persona: Optional[str] = None,
         memories: Optional[List[str]] = None,
+        mode: str = "factual",
     ) -> AsyncIterator[str]:
         if not self.api_key:
             raise LlmProviderError(
-                "ANTHROPIC_API_KEY is not configured on the backend proxy server. "
-                "See docs/ADD_CLAUDE_PROVIDER.md to activate.",
+                "Invalid API key (Anthropic Claude): ANTHROPIC_API_KEY is missing or not configured on the backend proxy server.",
                 code="CLAUDE_KEY_MISSING",
-                status_code=500,
+                status_code=401,
             )
+
+        last_user_msg = next((m.text for m in reversed(history) if m.role == "user"), "")
+        context_block = await build_market_context_block(last_user_msg)
+        earlier_summary, recent_history = prepare_conversation_history(
+            history,
+            max_recent_turns=self.settings.MAX_HISTORY_TURNS,
+        )
+        is_creative = (mode or "").strip().lower() == "creative"
+        temperature = resolve_temperature(mode, self.settings)
 
         url = "https://api.anthropic.com/v1/messages"
         headers = {
@@ -76,15 +84,25 @@ class ClaudeProvider(LlmProvider):
             "content-type": "application/json",
         }
 
-        messages = []
-        for msg in history:
-            role = "user" if msg.role == "user" else "assistant"
-            messages.append({"role": role, "content": msg.text})
+        messages = [
+            {
+                "role": "user" if msg.role == "user" else "assistant",
+                "content": msg.text,
+            }
+            for msg in recent_history
+        ]
 
         payload = {
             "model": self.model,
             "max_tokens": self.settings.MAX_OUTPUT_TOKENS,
-            "system": self._build_system_prompt(persona, memories),
+            "temperature": temperature,
+            "system": self._build_system_prompt(
+                persona=persona,
+                memories=memories,
+                context_block=context_block,
+                earlier_summary=earlier_summary,
+                creative_mode=is_creative,
+            ),
             "messages": messages,
             "stream": True,
         }
@@ -93,12 +111,15 @@ class ClaudeProvider(LlmProvider):
             try:
                 async with client.stream("POST", url, headers=headers, json=payload) as response:
                     if response.status_code != 200:
-                        err_text = await response.aread()
-                        raise LlmProviderError(
-                            f"Claude API Error ({response.status_code}): {err_text.decode('utf-8', 'ignore')}",
-                            code="CLAUDE_API_ERROR",
+                        err_text = (await response.aread()).decode("utf-8", "ignore")
+                        code, reason, http_status = classify_provider_error(
+                            err_text or f"HTTP {response.status_code}",
+                            provider_name="Anthropic Claude",
                             status_code=response.status_code,
                         )
+                        if http_status == 429:
+                            raise LlmRateLimitError(reason)
+                        raise LlmProviderError(reason, code=code, status_code=http_status)
 
                     async for line in response.aiter_lines():
                         if not line or not line.startswith("data: "):
@@ -108,20 +129,58 @@ class ClaudeProvider(LlmProvider):
                             break
                         try:
                             data = json.loads(data_str)
-                            event_type = data.get("type")
-                            if event_type == "content_block_delta":
+                            if data.get("type") == "content_block_delta":
                                 delta = data.get("delta", {})
                                 if delta.get("type") == "text_delta":
-                                    yield delta.get("text", "")
+                                    text = delta.get("text", "")
+                                    if text:
+                                        yield text
                         except json.JSONDecodeError:
                             continue
 
+            except (LlmProviderError, LlmRateLimitError):
+                raise
             except Exception as e:
-                safe_err = redact_secrets(str(e))
-                logger.error(f"[ClaudeProvider] Streaming error: {safe_err}")
-                raise LlmProviderError(f"Claude streaming failure: {safe_err}")
+                code, reason, http_status = classify_provider_error(e, provider_name="Anthropic Claude")
+                logger.error(f"[ClaudeProvider] Streaming error: {redact_secrets(str(e))}")
+                if http_status == 429:
+                    raise LlmRateLimitError(reason) from e
+                raise LlmProviderError(reason, code=code, status_code=http_status) from e
 
     async def generate_title(self, history: List[ChatMessageSchema]) -> str:
         first_user = next((m for m in history if m.role == "user"), history[0])
+        if self.api_key:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    resp = await client.post(
+                        "https://api.anthropic.com/v1/messages",
+                        headers={
+                            "x-api-key": self.api_key,
+                            "anthropic-version": "2023-06-01",
+                            "content-type": "application/json",
+                        },
+                        json={
+                            "model": self.model,
+                            "max_tokens": 30,
+                            "temperature": 0.2,
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": (
+                                        "Generate a concise 3 to 5 word executive title for this topic. "
+                                        f"Return ONLY plain title text: '{first_user.text[:250]}'"
+                                    ),
+                                }
+                            ],
+                        },
+                    )
+                    if resp.status_code == 200:
+                        blocks = resp.json().get("content") or []
+                        raw = (blocks[0].get("text", "") if blocks else "").strip().strip('"').strip("'")
+                        if 2 <= len(raw) <= 60:
+                            return raw
+            except Exception as e:
+                logger.warning(f"[ClaudeProvider] Title generation fallback: {redact_secrets(str(e))}")
+
         words = first_user.text.strip().split()
         return " ".join(words[:4]) if len(words) <= 4 else f"{' '.join(words[:4])}..."

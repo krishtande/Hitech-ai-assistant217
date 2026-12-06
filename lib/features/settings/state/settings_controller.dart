@@ -44,6 +44,7 @@ class SettingsController extends StateNotifier<SettingsState> {
   static const String _kKeyUseMockAi = 'hitech_settings_use_mock_ai';
   static const String _kKeyBackendUrl = 'hitech_settings_backend_url';
   static const String _kKeyAiBrain = 'hitech_settings_ai_brain';
+  static const String _kKeyChatMode = 'hitech_settings_chat_mode';
   static const String _kKeyGeminiApiKey = 'hitech_gemini_api_key';
   static const String _kKeyEnableDocQa = 'hitech_settings_enable_doc_qa';
   static const String _kKeyEnableSmartTools = 'hitech_settings_enable_smart_tools';
@@ -96,6 +97,8 @@ class SettingsController extends StateNotifier<SettingsState> {
           ? storedBackendOverride
           : '';
       final aiBrain = prefs.getString(_kKeyAiBrain) ?? 'gemini';
+      final rawChatMode = prefs.getString(_kKeyChatMode) ?? 'factual';
+      final chatMode = rawChatMode == 'creative' ? 'creative' : 'factual';
       final legacyPlainKey = (prefs.getString(_kKeyGeminiApiKey) ?? '').trim();
       final enableDocQa = prefs.getBool(_kKeyEnableDocQa) ?? true;
       final enableSmartTools = prefs.getBool(_kKeyEnableSmartTools) ?? true;
@@ -155,6 +158,7 @@ class SettingsController extends StateNotifier<SettingsState> {
         backendUrlOverride:
             _backendUrlMutated ? state.backendUrlOverride : backendUrlOverride,
         aiBrain: aiBrain,
+        chatMode: chatMode,
         geminiApiKey: legacyPlainKey,
         enableDocumentQa: enableDocQa,
         enableSmartTools: enableSmartTools,
@@ -226,6 +230,15 @@ class SettingsController extends StateNotifier<SettingsState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kKeyPersona, persona);
+    } catch (_) {}
+  }
+
+  Future<void> setChatMode(String mode) async {
+    final normalized = mode.trim().toLowerCase() == 'creative' ? 'creative' : 'factual';
+    state = state.copyWith(chatMode: normalized);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyChatMode, normalized);
     } catch (_) {}
   }
 

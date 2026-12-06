@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/ai_provider_provider.dart';
+import 'package:hitech/core/ai/prompts/system_prompt.dart';
 import 'package:hitech/core/localization/language_service.dart';
 import 'package:hitech/core/network/connectivity_controller.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
@@ -272,6 +273,7 @@ class ChatController extends StateNotifier<ChatState> {
     }
 
     String? activePersona;
+    bool isCreativeMode = false;
     try {
       final settings = _ref.read(settingsControllerProvider);
       final langInstruction = LanguageService.buildLanguageInstruction(
@@ -279,6 +281,7 @@ class ChatController extends StateNotifier<ChatState> {
         latestUserInput: lastUserMsg,
       );
       activePersona = '${settings.selectedPersona}\n$langInstruction';
+      isCreativeMode = settings.chatMode == 'creative';
     } catch (_) {
       // Settings provider may be omitted in isolated tests
     }
@@ -306,8 +309,12 @@ class ChatController extends StateNotifier<ChatState> {
       } catch (_) {}
 
       final Stream<String> stream = isOfflineCloud
-          ? _offlineNoticeStream(history, activePersona)
-          : _ai.streamReply(history, persona: activePersona);
+          ? _offlineNoticeStream(history, activePersona, creativeMode: isCreativeMode)
+          : _ai.streamReply(
+              history,
+              persona: activePersona,
+              creativeMode: isCreativeMode,
+            );
       var accumulated = '';
       var isFirst = true;
 
@@ -370,13 +377,14 @@ class ChatController extends StateNotifier<ChatState> {
                   currentMsgs.last.copyWith(status: MessageStatus.done),
                 ]
               : currentMsgs;
+          final reason = err is AiProviderException
+              ? err.message
+              : AiSystemPrompt.classifyError(err, providerName: 'AI Assistant').message;
           state = state.copyWith(
             messages: finalizedMsgs,
             isStreaming: false,
             isThinking: false,
-            error: err is AiProviderException
-                ? err.message
-                : 'An unexpected error occurred. Please try again.',
+            error: reason,
           );
         },
         cancelOnError: true,
@@ -391,17 +399,21 @@ class ChatController extends StateNotifier<ChatState> {
       state = state.copyWith(
         isThinking: false,
         isStreaming: false,
-        error: 'An unexpected error occurred.',
+        error: AiSystemPrompt.classifyError(e, providerName: 'AI Assistant').message,
       );
     }
   }
 
   Stream<String> _offlineNoticeStream(
     List<ChatMessage> history,
-    String? persona,
-  ) async* {
-    yield '**Offline Mode:** Live Cloud AI internet maangta hai — abhi internet nahi hai, isliye on-device offline engine se jawab diya ja raha hai:\n\n';
-    yield* _ref.read(mockAiProvider).streamReply(history, persona: persona);
+    String? persona, {
+    bool creativeMode = false,
+  }) async* {
+    yield* _ref.read(mockAiProvider).streamReply(
+          history,
+          persona: persona,
+          creativeMode: creativeMode,
+        );
   }
 
   void _cancelStream() {
