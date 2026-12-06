@@ -183,6 +183,49 @@ class EconomicCalendarResponse(BaseModel):
     error: Optional[str] = None
 
 
+class MarketQuoteSchema(BaseModel):
+    """Normalized market quote from Yahoo Finance or Binance."""
+    symbol: str
+    ticker: str
+    name: str
+    price: float
+    displayPrice: str
+    change: float
+    changePercent: float
+    dayHigh: Optional[float] = None
+    dayLow: Optional[float] = None
+    asOf: str
+    source: str
+    marketState: Literal["open", "closed", "pre", "post"]
+
+
+class MarketSnapshotResponse(BaseModel):
+    """Response payload for GET /v1/market/snapshot."""
+    status: Literal["ok", "error"] = "ok"
+    timestamp: float
+    asOf: str
+    quotes: List[MarketQuoteSchema] = Field(default_factory=list)
+    missingSymbols: List[str] = Field(default_factory=list)
+    mood: Literal["risk-on", "risk-off", "mixed"]
+    reasons: List[str] = Field(default_factory=list)
+
+
+class MarketBriefResponse(BaseModel):
+    """Response payload for GET /v1/market/brief."""
+    status: Literal["ok", "error"] = "ok"
+    timestamp: float
+    asOf: str
+    cached: bool = False
+    cacheTtlSeconds: int = 600
+    mood: Literal["risk-on", "risk-off", "mixed"]
+    lines: List[str] = Field(default_factory=list)
+    footer: str
+    brief: str
+    eventsUsed: List[EconomicEventSchema] = Field(default_factory=list)
+    missingData: List[str] = Field(default_factory=list)
+    error: Optional[str] = None
+
+
 # ==============================================================================
 # Image Studio Models
 # ==============================================================================

@@ -41,6 +41,8 @@ from backend.models import (
     ImageDescribeResponse,
     MagicPromptRequest,
     MagicPromptResponse,
+    MarketBriefResponse,
+    MarketSnapshotResponse,
     IntentRouteRequest,
     IntentRouteResponse,
 )
@@ -73,7 +75,11 @@ from backend.services.gemini_models import (
     get_gemini_discovery_state,
     verify_gemini_models,
 )
-from backend.services.market import fetch_live_market_quotes
+from backend.services.market import (
+    fetch_live_market_quotes,
+    get_market_brief,
+    get_market_snapshot,
+)
 from backend.services.request_meta import (
     reset_request_meta_collector,
     set_request_meta_collector,
@@ -411,6 +417,23 @@ async def get_market_quotes(request: Request, refresh: bool = False):
     """Returns real-time global financial market benchmarks and sentiment."""
     quotes = await fetch_live_market_quotes(force_refresh=refresh)
     return {"status": "ok", "timestamp": time.time(), "markets": quotes}
+
+
+@app.get("/v1/market/snapshot", response_model=MarketSnapshotResponse)
+@limiter.limit(ai_rate_limit)
+async def get_market_snapshot_route(request: Request, refresh: bool = False):
+    """Returns live Yahoo + Binance quotes with deterministic risk mood and reasons."""
+    return await get_market_snapshot(force_refresh=refresh)
+
+
+@app.get("/v1/market/brief", response_model=MarketBriefResponse)
+@limiter.limit(ai_rate_limit)
+async def get_market_brief_route(request: Request, refresh: bool = False):
+    """Returns a 10-min cached 5-line Hinglish AI brief grounded in live snapshot & top 3 high-impact events."""
+    payload = await get_market_brief(force_refresh=refresh)
+    if payload.get("status") == "error":
+        return JSONResponse(status_code=503, content=payload)
+    return payload
 
 
 @app.get("/v1/market/economic-calendar", response_model=EconomicCalendarResponse)
