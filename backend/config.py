@@ -141,6 +141,13 @@ class Settings(BaseSettings):
     SIGNALS_CACHE_TTL_SECONDS: int = 720  # 12 minutes (within 10-15 min window)
     SIGNALS_FETCH_TIMEOUT_SECONDS: float = 8.0
 
+    # Economic Calendar & Optional FRED Actuals Configuration
+    FRED_API_KEY: Optional[str] = None
+    ECONOMIC_CALENDAR_NEXT_WEEK_URL: Optional[str] = None
+    ECONOMIC_CALENDAR_CACHE_TTL_SECONDS: int = 900      # 15 minutes
+    ECONOMIC_CALENDAR_STALE_TTL_SECONDS: int = 21600    # 6 hours
+    ECONOMIC_CALENDAR_TIMEOUT_SECONDS: float = 8.0
+
     model_config = SettingsConfigDict(
         env_file=str(_ENV_FILE_CANDIDATE) if _ENV_FILE_CANDIDATE.exists() else ".env",
         env_file_encoding="utf-8",
@@ -258,6 +265,10 @@ class Settings(BaseSettings):
     def get_sanitized_huggingface_key(self) -> Optional[str]:
         """Returns valid HUGGINGFACE_API_KEY or None if placeholder or empty."""
         return _sanitize_secret(self.HUGGINGFACE_API_KEY)
+
+    def get_sanitized_fred_key(self) -> Optional[str]:
+        """Returns valid FRED_API_KEY or None if placeholder or empty."""
+        return _sanitize_secret(self.FRED_API_KEY)
 
 
 @lru_cache()

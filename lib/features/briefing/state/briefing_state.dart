@@ -21,6 +21,9 @@ class BriefingState {
   final bool signalsUsingDemoData;
   final bool signalsFromOfflineCache;
   final String? signalsErrorMessage;
+  final String? calendarError;
+  final bool calendarStale;
+  final String? calendarFetchedAt;
 
   const BriefingState({
     this.status = BriefingStatus.loading,
@@ -40,6 +43,9 @@ class BriefingState {
     this.signalsUsingDemoData = false,
     this.signalsFromOfflineCache = false,
     this.signalsErrorMessage,
+    this.calendarError,
+    this.calendarStale = false,
+    this.calendarFetchedAt,
   });
 
   int get pendingTasksCount => tasks.where((t) => !t.isCompleted).length;
@@ -89,6 +95,10 @@ class BriefingState {
     bool? signalsFromOfflineCache,
     String? signalsErrorMessage,
     bool clearSignalsError = false,
+    String? calendarError,
+    bool clearCalendarError = false,
+    bool? calendarStale,
+    String? calendarFetchedAt,
   }) {
     return BriefingState(
       status: status ?? this.status,
@@ -111,6 +121,11 @@ class BriefingState {
       signalsErrorMessage: clearSignalsError
           ? null
           : (signalsErrorMessage ?? this.signalsErrorMessage),
+      calendarError: clearCalendarError
+          ? null
+          : (calendarError ?? this.calendarError),
+      calendarStale: calendarStale ?? this.calendarStale,
+      calendarFetchedAt: calendarFetchedAt ?? this.calendarFetchedAt,
     );
   }
 }

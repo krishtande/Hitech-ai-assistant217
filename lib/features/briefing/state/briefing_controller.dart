@@ -133,12 +133,18 @@ class BriefingController extends StateNotifier<BriefingState> {
             signals: cachedSignals,
             recommendedActions: effectiveDigest.recommendedActions,
             economicEvents: effectiveDigest.economicEvents,
+            calendarError: effectiveDigest.calendarError,
+            calendarStale: effectiveDigest.calendarStale,
+            calendarFetchedAt: effectiveDigest.calendarFetchedAt,
           );
           state = state.copyWith(
             status: BriefingStatus.ready,
             digest: merged,
             signalsFromOfflineCache: true,
             signalsUsingDemoData: false,
+            calendarError: merged.calendarError,
+            calendarStale: merged.calendarStale,
+            calendarFetchedAt: merged.calendarFetchedAt,
           );
         } else if (cachedDigest != null) {
           state = state.copyWith(
@@ -296,6 +302,9 @@ class BriefingController extends StateNotifier<BriefingState> {
       signals: signals,
       recommendedActions: base.recommendedActions,
       economicEvents: base.economicEvents,
+      calendarError: base.calendarError,
+      calendarStale: base.calendarStale,
+      calendarFetchedAt: base.calendarFetchedAt,
     );
   }
 
@@ -336,6 +345,7 @@ class BriefingController extends StateNotifier<BriefingState> {
       final base = cachedDigest ?? state.digest ?? _repo.getExecutiveBriefing();
       final hasCachedLive = cachedSignals != null && cachedSignals.isNotEmpty;
       final merged = hasCachedLive ? _withSignals(base, cachedSignals) : base;
+      final hasCachedCalendar = merged.economicEvents.isNotEmpty;
       state = state.copyWith(
         status: BriefingStatus.ready,
         isManualRefreshing: false,
@@ -348,6 +358,10 @@ class BriefingController extends StateNotifier<BriefingState> {
         signalsFromOfflineCache: hasCachedLive,
         signalsUsingDemoData: !hasCachedLive,
         clearSignalsError: true,
+        calendarError: hasCachedCalendar ? null : 'CALENDAR_UNAVAILABLE',
+        clearCalendarError: hasCachedCalendar,
+        calendarStale: hasCachedCalendar,
+        calendarFetchedAt: merged.calendarFetchedAt,
       );
       return;
     }
@@ -390,6 +404,10 @@ class BriefingController extends StateNotifier<BriefingState> {
         signalsFromOfflineCache: signalsResult.isFromOfflineCache,
         signalsErrorMessage: signalsResult.errorMessage,
         clearSignalsError: signalsResult.errorMessage == null,
+        calendarError: digest.calendarError,
+        clearCalendarError: digest.calendarError == null,
+        calendarStale: digest.calendarStale,
+        calendarFetchedAt: digest.calendarFetchedAt,
       );
     } catch (e) {
       if (!mounted) return;
@@ -399,6 +417,7 @@ class BriefingController extends StateNotifier<BriefingState> {
       final base = cached ?? _repo.getExecutiveBriefing();
       final hasCachedLive = cachedSignals != null && cachedSignals.isNotEmpty;
       final merged = hasCachedLive ? _withSignals(base, cachedSignals) : base;
+      final hasCalendarRows = merged.economicEvents.isNotEmpty;
       state = state.copyWith(
         status: cached != null ? BriefingStatus.ready : BriefingStatus.error,
         isManualRefreshing: false,
@@ -407,6 +426,10 @@ class BriefingController extends StateNotifier<BriefingState> {
         signalsUsingDemoData: !hasCachedLive,
         signalsFromOfflineCache: hasCachedLive,
         signalsErrorMessage: 'Unable to refresh signals feed.',
+        calendarError: hasCalendarRows ? null : 'CALENDAR_UNAVAILABLE',
+        clearCalendarError: hasCalendarRows,
+        calendarStale: hasCalendarRows,
+        calendarFetchedAt: merged.calendarFetchedAt,
         errorMessage: cached != null ? null : 'Unable to refresh briefing: $e',
       );
     }
@@ -433,6 +456,9 @@ class BriefingController extends StateNotifier<BriefingState> {
       signals: digest.signals,
       recommendedActions: digest.recommendedActions,
       economicEvents: digest.economicEvents,
+      calendarError: digest.calendarError,
+      calendarStale: digest.calendarStale,
+      calendarFetchedAt: digest.calendarFetchedAt,
     );
 
     state = state.copyWith(digest: updatedDigest);

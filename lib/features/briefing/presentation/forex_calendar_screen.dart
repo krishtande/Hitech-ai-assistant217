@@ -37,6 +37,9 @@ class ForexCalendarScreen extends ConsumerWidget {
     final digest = state.digest;
     final reduced = MotionHelper.isReduced(context, ref);
     final events = digest?.economicEvents ?? const [];
+    final calendarError = state.calendarError ?? digest?.calendarError;
+    final calendarStale = state.calendarStale || (digest?.calendarStale ?? false);
+    final calendarFetchedAt = state.calendarFetchedAt ?? digest?.calendarFetchedAt;
     final highImpactCount = events.where((e) => e.impact == 'High' || e.category == 'FOMC').length;
     final centralBankCount = events.where((e) => e.category == 'CENTRAL BANK' || e.category == 'FOMC').length;
     final cardRadius = isDark ? 28.0 : 18.0;
@@ -89,7 +92,12 @@ class ForexCalendarScreen extends ConsumerWidget {
                                 children: [
                                   _buildCurrencyStrengthCard(appTheme, reduced),
                                   const SizedBox(height: 20.0),
-                                  _buildNextReleaseAlertCard(appTheme, reduced),
+                                  _buildNextReleaseAlertCard(
+                                    appTheme,
+                                    reduced,
+                                    events: events,
+                                    calendarError: calendarError,
+                                  ),
                                 ],
                               ),
                             ),
@@ -110,7 +118,12 @@ class ForexCalendarScreen extends ConsumerWidget {
                             const SizedBox(height: 20.0),
                             _buildCurrencyStrengthCard(appTheme, reduced),
                             const SizedBox(height: 20.0),
-                            _buildNextReleaseAlertCard(appTheme, reduced),
+                            _buildNextReleaseAlertCard(
+                              appTheme,
+                              reduced,
+                              events: events,
+                              calendarError: calendarError,
+                            ),
                           ],
                         );
                       }
@@ -143,6 +156,10 @@ class ForexCalendarScreen extends ConsumerWidget {
                               ),
                               child: ForexMarketCalendarCard(
                                 events: events,
+                                calendarError: calendarError,
+                                calendarStale: calendarStale,
+                                calendarFetchedAt: calendarFetchedAt,
+                                onRetry: () => notifier.refreshBriefing(userInitiated: true),
                               ),
                             ),
                           )
@@ -169,6 +186,10 @@ class ForexCalendarScreen extends ConsumerWidget {
                             ),
                             child: ForexMarketCalendarCard(
                               events: events,
+                              calendarError: calendarError,
+                              calendarStale: calendarStale,
+                              calendarFetchedAt: calendarFetchedAt,
+                              onRetry: () => notifier.refreshBriefing(userInitiated: true),
                             ),
                           ),
                   ),
@@ -637,9 +658,32 @@ class ForexCalendarScreen extends ConsumerWidget {
   }
 
   // Bento Card 2: Upcoming High-Impact Release Alert
-  Widget _buildNextReleaseAlertCard(AppThemeExtension appTheme, bool reduced) {
+  Widget _buildNextReleaseAlertCard(
+    AppThemeExtension appTheme,
+    bool reduced, {
+    required List<dynamic> events,
+    String? calendarError,
+  }) {
     final isDark = appTheme.isDark;
     final cardRadius = isDark ? 28.0 : 18.0;
+    dynamic nextEvent;
+    for (final ev in events) {
+      if (ev.impact == 'High' || ev.category == 'FOMC') {
+        nextEvent = ev;
+        break;
+      }
+    }
+    nextEvent ??= events.isNotEmpty ? events.first : null;
+    final hasEvent = nextEvent != null;
+    final badgeText = !hasEvent
+        ? (calendarError != null ? 'FEED OFFLINE' : 'NO RELEASES')
+        : '🔴 3★ VOLATILE';
+    final headlineText = hasEvent
+        ? nextEvent.title as String
+        : (calendarError != null ? 'Calendar unavailable' : 'No upcoming releases');
+    final subText = hasEvent
+        ? '${nextEvent.date} • ${nextEvent.time}${nextEvent.forecast != '--' ? ' (Fcst: ${nextEvent.forecast})' : ''}'
+        : 'Live economic calendar feed will appear here once connected.';
 
     final card = Container(
       height: 190.0,
@@ -694,7 +738,7 @@ class ForexCalendarScreen extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(10.0),
                       ),
                       child: Text(
-                        '🔴 3★ VOLATILE',
+                        badgeText,
                         style: GoogleFonts.inter(
                           fontSize: 10.0,
                           fontWeight: FontWeight.w700,
@@ -705,7 +749,7 @@ class ForexCalendarScreen extends ConsumerWidget {
                   ],
                 ),
                 Text(
-                  'FOMC Rate Decision',
+                  headlineText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(
@@ -715,7 +759,9 @@ class ForexCalendarScreen extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  '14:00 EST • 11:30 PM IST (Fcst: 4.75%)',
+                  subText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(
                     fontSize: 11.0,
                     fontWeight: FontWeight.w500,

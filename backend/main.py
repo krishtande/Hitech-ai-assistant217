@@ -25,6 +25,7 @@ from backend.models import (
     AuthRegisterRequest,
     AuthRegisterResponse,
     ChatStreamRequest,
+    EconomicCalendarResponse,
     FollowUpsRequest,
     FollowUpsResponse,
     HealthResponse,
@@ -67,7 +68,7 @@ from backend.services.limiter import (
     limiter,
     rate_limit_exceeded_handler,
 )
-from backend.services.economic_calendar import fetch_economic_calendar
+from backend.services.economic_calendar import get_economic_calendar
 from backend.services.gemini_models import (
     get_gemini_discovery_state,
     verify_gemini_models,
@@ -412,12 +413,41 @@ async def get_market_quotes(request: Request, refresh: bool = False):
     return {"status": "ok", "timestamp": time.time(), "markets": quotes}
 
 
-@app.get("/v1/market/economic-calendar")
+@app.get("/v1/market/economic-calendar", response_model=EconomicCalendarResponse)
 @limiter.limit(ai_rate_limit)
-async def get_economic_calendar(request: Request, refresh: bool = False):
-    """Returns high-impact economic calendar events."""
-    events = await fetch_economic_calendar(force_refresh=refresh)
-    return {"status": "ok", "timestamp": time.time(), "events": events}
+async def get_economic_calendar_route(
+    request: Request,
+    refresh: bool = False,
+    impact: Optional[str] = Query(
+        default=None,
+        description="Comma-separated impact filter (e.g. high,medium,low,holiday)",
+    ),
+    currency: Optional[str] = Query(
+        default=None,
+        description="Comma-separated currency filter (e.g. USD,INR,EUR)",
+    ),
+    days: Optional[int] = Query(
+        default=None,
+        ge=0,
+        le=30,
+        description="Filter events within the next N days starting today UTC",
+    ),
+):
+    """Returns live economic calendar events with optional impact/currency/days filters."""
+    payload = await get_economic_calendar(
+        force_refresh=refresh,
+        impact=impact,
+        currency=currency,
+        days=days,
+    )
+    return {
+        "status": payload["status"],
+        "timestamp": time.time(),
+        "events": payload["events"],
+        "stale": payload["stale"],
+        "fetchedAt": payload["fetchedAt"],
+        "error": payload["error"],
+    }
 
 
 @app.get("/signals", response_model=SignalsResponse)

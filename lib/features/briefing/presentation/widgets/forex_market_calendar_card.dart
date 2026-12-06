@@ -13,12 +13,20 @@ class ForexMarketCalendarCard extends StatefulWidget {
   final List<EconomicEventItem> events;
   final void Function(String eventTitle)? onEventTap;
   final VoidCallback? onExpandFullscreen;
+  final String? calendarError;
+  final bool calendarStale;
+  final String? calendarFetchedAt;
+  final VoidCallback? onRetry;
 
   const ForexMarketCalendarCard({
     super.key,
     required this.events,
     this.onEventTap,
     this.onExpandFullscreen,
+    this.calendarError,
+    this.calendarStale = false,
+    this.calendarFetchedAt,
+    this.onRetry,
   });
 
   @override
@@ -630,50 +638,93 @@ Why It Matters: ${event.whyItMatters ?? event.note}''';
                         ),
                       ),
                       const SizedBox(width: 8.0),
-                      // Live Radar Pulse Indicator
-                      AnimatedBuilder(
-                        animation: _pulseCtrl,
-                        builder: (context, child) {
-                          final glow = _pulseCtrl.value;
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 2.5),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(4.0),
-                              border: Border.all(
-                                color: const Color(0xFFEF4444).withValues(alpha: 0.3 + glow * 0.4),
+                      // Live / Stale / Unavailable Status Badge
+                      if (widget.calendarError != null && widget.events.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 2.5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444).withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(4.0),
+                            border: Border.all(
+                              color: const Color(0xFFEF4444).withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Text(
+                            'UNAVAILABLE',
+                            style: GoogleFonts.inter(
+                              fontSize: 9.0,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.8,
+                              color: const Color(0xFFEF4444),
+                            ),
+                          ),
+                        )
+                      else
+                        AnimatedBuilder(
+                          animation: _pulseCtrl,
+                          builder: (context, child) {
+                            final glow = _pulseCtrl.value;
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(4.0),
+                                border: Border.all(
+                                  color: const Color(0xFFEF4444).withValues(alpha: 0.3 + glow * 0.4),
+                                ),
                               ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 6.0,
-                                  height: 6.0,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFEF4444),
-                                    shape: BoxShape.circle,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6.0,
+                                    height: 6.0,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFEF4444),
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 4.0),
-                                Text(
-                                  'LIVE',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 9.0,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 0.8,
-                                    color: const Color(0xFFEF4444),
+                                  const SizedBox(width: 4.0),
+                                  Text(
+                                    widget.calendarStale ? 'CACHED' : 'LIVE',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 9.0,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.8,
+                                      color: const Color(0xFFEF4444),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      if (widget.calendarStale) ...[
+                        const SizedBox(width: 6.0),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(4.0),
+                            border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+                          ),
+                          child: Text(
+                            'STALE CACHE',
+                            style: GoogleFonts.inter(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: const Color(0xFFF59E0B),
                             ),
-                          );
-                        },
-                      ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   Text(
-                    'Investing.com Global Macro Feed • Central Bank & Currency Volatility Sentinel',
+                    widget.calendarStale && widget.calendarFetchedAt != null
+                        ? 'ForexFactory Macro Feed • Stale Cache (${widget.calendarFetchedAt})'
+                        : 'ForexFactory Live Macro Feed • Central Bank & Currency Sentinel',
                     style: GoogleFonts.inter(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w400,
@@ -1252,8 +1303,44 @@ Why It Matters: ${event.whyItMatters ?? event.note}''';
 
         const SizedBox(height: AppSpacing.md),
 
-        // EVENT LIST CARDS (INVESTING.COM FORMAT)
-        if (displayEvents.isEmpty)
+        // EVENT LIST CARDS (CALENDAR FEED)
+        if (widget.calendarError != null || widget.events.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.03) : Colors.black.withValues(alpha: 0.02),
+              borderRadius: BorderRadius.circular(12.0),
+              border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.25)),
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.event_busy_rounded, size: 36.0, color: mutedColor),
+                const SizedBox(height: 8.0),
+                Text(
+                  'Calendar unavailable',
+                  style: GoogleFonts.inter(fontSize: 14.0, fontWeight: FontWeight.w700, color: textColor),
+                ),
+                const SizedBox(height: 4.0),
+                Text(
+                  widget.calendarError != null
+                      ? 'Unable to load live economic calendar feed right now (${widget.calendarError}).'
+                      : 'No live economic calendar events are available right now.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(fontSize: 12.0, color: mutedColor),
+                ),
+                if (widget.onRetry != null) ...[
+                  const SizedBox(height: 8.0),
+                  TextButton.icon(
+                    onPressed: widget.onRetry,
+                    icon: Icon(Icons.refresh_rounded, size: 16.0, color: gold),
+                    label: Text('Retry', style: GoogleFonts.inter(color: gold, fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              ],
+            ),
+          )
+        else if (displayEvents.isEmpty)
           Container(
             padding: const EdgeInsets.all(AppSpacing.xl),
             alignment: Alignment.center,
@@ -1474,6 +1561,18 @@ Why It Matters: ${event.whyItMatters ?? event.note}''';
                                 ),
                               ],
                             ),
+                            if (e.latestReleasedValue != null &&
+                                e.latestReleasedValue!.isNotEmpty) ...[
+                              const SizedBox(height: 3.0),
+                              Text(
+                                'FRED Latest${e.latestReleasedPeriod != null ? ' (${e.latestReleasedPeriod})' : ''}: ${e.latestReleasedValue}',
+                                style: GoogleFonts.inter(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF10B981),
+                                ),
+                              ),
+                            ],
 
                             if (e.affectedPairs.isNotEmpty) ...[
                               const SizedBox(height: 4.0),

@@ -145,7 +145,7 @@ class EconomicEventItem {
   final String title;
   final String category; // 'FOMC' | 'CPI' | 'NFP' | 'GDP' | 'CENTRAL BANK' | 'EMPLOYMENT'
   final String country;
-  final String impact; // 'High' | 'Medium' | 'Low'
+  final String impact; // 'High' | 'Medium' | 'Low' | 'Holiday'
   final String date;
   final String time;
   final String isoDatetime;
@@ -162,6 +162,12 @@ class EconomicEventItem {
   final String? whyItMatters;
   final String? bullishScenario;
   final String? bearishScenario;
+  final String status; // 'upcoming' | 'live' | 'released'
+  final int? minutesToEvent;
+  final String? utcDatetime;
+  final String? istDatetime;
+  final String? latestReleasedValue;
+  final String? latestReleasedPeriod;
 
   const EconomicEventItem({
     required this.id,
@@ -178,14 +184,157 @@ class EconomicEventItem {
     this.actual = '--',
     this.currency = 'USD',
     this.flag = '🇺🇸',
-    this.source = 'Investing.com Direct Feed',
+    this.source = 'ForexFactory Live Feed',
     this.affectedPairs = const ['EUR/USD', 'USD/JPY', 'Gold'],
     this.hasLiveStream = false,
     this.horizon = 'THIS_WEEK',
     this.whyItMatters,
     this.bullishScenario,
     this.bearishScenario,
+    this.status = 'upcoming',
+    this.minutesToEvent,
+    this.utcDatetime,
+    this.istDatetime,
+    this.latestReleasedValue,
+    this.latestReleasedPeriod,
   });
+
+  static String flagForCurrency(String currency) {
+    switch (currency.toUpperCase()) {
+      case 'USD':
+        return '🇺🇸';
+      case 'EUR':
+        return '🇪🇺';
+      case 'GBP':
+        return '🇬🇧';
+      case 'JPY':
+        return '🇯🇵';
+      case 'INR':
+        return '🇮🇳';
+      case 'AUD':
+        return '🇦🇺';
+      case 'CAD':
+        return '🇨🇦';
+      case 'CHF':
+        return '🇨🇭';
+      case 'NZD':
+        return '🇳🇿';
+      case 'CNY':
+        return '🇨🇳';
+      default:
+        return '🌐';
+    }
+  }
+
+  factory EconomicEventItem.fromApiJson(Map<String, dynamic> e) {
+    final cur = (e['currency'] as String? ?? e['country'] as String? ?? 'USD')
+        .trim()
+        .toUpperCase();
+    final utcIso = (e['utcDatetime'] as String? ?? e['isoDatetime'] as String? ?? '').trim();
+    final istIso = (e['istDatetime'] as String? ?? '').trim();
+    final parsedIst = DateTime.tryParse(istIso)?.toUtc().add(const Duration(hours: 5, minutes: 30)) ??
+        DateTime.tryParse(utcIso)?.toUtc().add(const Duration(hours: 5, minutes: 30));
+
+    final nowIst = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+    String dateLabel = (e['date'] as String? ?? '').trim();
+    String timeLabel = (e['time'] as String? ?? '').trim();
+    String horizon = (e['horizon'] as String? ?? 'THIS_WEEK').trim();
+
+    if (parsedIst != null) {
+      if (dateLabel.isEmpty) {
+        final y = parsedIst.year.toString().padLeft(4, '0');
+        final m = parsedIst.month.toString().padLeft(2, '0');
+        final d = parsedIst.day.toString().padLeft(2, '0');
+        dateLabel = '$y-$m-$d';
+      }
+      if (timeLabel.isEmpty) {
+        final hour24 = parsedIst.hour;
+        final ampm = hour24 >= 12 ? 'PM' : 'AM';
+        final hour12 = (hour24 % 12 == 0) ? 12 : (hour24 % 12);
+        final min = parsedIst.minute.toString().padLeft(2, '0');
+        timeLabel = '${hour12.toString().padLeft(2, '0')}:$min $ampm IST';
+      }
+      final istDateOnly = DateTime.utc(parsedIst.year, parsedIst.month, parsedIst.day);
+      final todayOnly = DateTime.utc(nowIst.year, nowIst.month, nowIst.day);
+      final dayDiff = istDateOnly.difference(todayOnly).inDays;
+      if (dayDiff == 0) {
+        horizon = 'TODAY';
+      } else if (dayDiff == 1) {
+        horizon = 'TOMORROW';
+      } else if (dayDiff <= 7) {
+        horizon = 'THIS_WEEK';
+      } else {
+        horizon = 'NEXT_WEEK';
+      }
+    }
+
+    final statusVal = (e['status'] as String? ?? 'upcoming').trim();
+    final rawLatest = e['latestReleased'];
+    final latestMap = rawLatest is Map<String, dynamic> ? rawLatest : null;
+    final actualVal = (e['actual'] as String?)?.trim();
+    final forecastVal = (e['forecast'] as String?)?.trim();
+    final prevVal = (e['previous'] as String?)?.trim();
+
+    return EconomicEventItem(
+      id: (e['id'] as String? ?? '').trim(),
+      title: (e['title'] as String? ?? '').trim(),
+      category: (e['category'] as String? ?? 'MACRO').trim(),
+      country: (e['country'] as String? ?? cur).trim(),
+      impact: (e['impact'] as String? ?? 'Low').trim(),
+      date: dateLabel,
+      time: timeLabel.isEmpty ? 'Scheduled' : timeLabel,
+      isoDatetime: utcIso.isNotEmpty ? utcIso : istIso,
+      forecast: (forecastVal == null || forecastVal.isEmpty) ? '--' : forecastVal,
+      previous: (prevVal == null || prevVal.isEmpty) ? '--' : prevVal,
+      note: (e['note'] as String?)?.trim() ??
+          '${(e['title'] as String? ?? '').trim()} (${cur.toUpperCase()})',
+      actual: (actualVal == null || actualVal.isEmpty) ? '--' : actualVal,
+      currency: cur,
+      flag: (e['flag'] as String?)?.trim().isNotEmpty == true
+          ? (e['flag'] as String).trim()
+          : flagForCurrency(cur),
+      source: (e['source'] as String?)?.trim().isNotEmpty == true
+          ? (e['source'] as String).trim()
+          : 'ForexFactory Live Feed',
+      affectedPairs: e['affectedPairs'] is List
+          ? List<String>.from(e['affectedPairs'] as List<dynamic>)
+          : _defaultPairsForCurrency(cur),
+      hasLiveStream: statusVal == 'live' || (e['hasLiveStream'] as bool? ?? false),
+      horizon: horizon,
+      whyItMatters: e['whyItMatters'] as String?,
+      bullishScenario: e['bullishScenario'] as String?,
+      bearishScenario: e['bearishScenario'] as String?,
+      status: statusVal,
+      minutesToEvent: (e['minutesToEvent'] as num?)?.toInt(),
+      utcDatetime: utcIso.isEmpty ? null : utcIso,
+      istDatetime: istIso.isEmpty ? null : istIso,
+      latestReleasedValue:
+          (latestMap?['value'] as String?)?.trim() ?? e['latestReleasedValue'] as String?,
+      latestReleasedPeriod:
+          (latestMap?['period'] as String?)?.trim() ?? e['latestReleasedPeriod'] as String?,
+    );
+  }
+
+  static List<String> _defaultPairsForCurrency(String currency) {
+    switch (currency.toUpperCase()) {
+      case 'USD':
+        return const ['EUR/USD', 'USD/JPY', 'Gold'];
+      case 'EUR':
+        return const ['EUR/USD', 'EUR/GBP', 'EUR/JPY'];
+      case 'GBP':
+        return const ['GBP/USD', 'EUR/GBP', 'GBP/JPY'];
+      case 'JPY':
+        return const ['USD/JPY', 'EUR/JPY', 'Nikkei 225'];
+      case 'INR':
+        return const ['USD/INR', 'NIFTY 50', 'SENSEX'];
+      case 'AUD':
+        return const ['AUD/USD', 'AUD/JPY', 'AUD/NZD'];
+      case 'CAD':
+        return const ['USD/CAD', 'CAD/JPY'];
+      default:
+        return [currency];
+    }
+  }
 }
 
 class BriefingDigest {
@@ -198,6 +347,9 @@ class BriefingDigest {
   final List<IntelligenceSignal> signals;
   final List<String> recommendedActions;
   final List<EconomicEventItem> economicEvents;
+  final String? calendarError;
+  final bool calendarStale;
+  final String? calendarFetchedAt;
 
   const BriefingDigest({
     required this.greeting,
@@ -209,5 +361,8 @@ class BriefingDigest {
     required this.signals,
     required this.recommendedActions,
     this.economicEvents = const [],
+    this.calendarError,
+    this.calendarStale = false,
+    this.calendarFetchedAt,
   });
 }

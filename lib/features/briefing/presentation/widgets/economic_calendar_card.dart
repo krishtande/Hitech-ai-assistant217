@@ -8,12 +8,20 @@ class EconomicCalendarCard extends StatelessWidget {
   final List<EconomicEventItem> events;
   final void Function(String eventTitle)? onEventTap;
   final VoidCallback? onExpandFullscreen;
+  final String? calendarError;
+  final bool calendarStale;
+  final String? calendarFetchedAt;
+  final VoidCallback? onRetry;
 
   const EconomicCalendarCard({
     super.key,
     required this.events,
     this.onEventTap,
     this.onExpandFullscreen,
+    this.calendarError,
+    this.calendarStale = false,
+    this.calendarFetchedAt,
+    this.onRetry,
   });
 
   @override
@@ -22,6 +30,10 @@ class EconomicCalendarCard extends StatelessWidget {
       events: events,
       onEventTap: onEventTap,
       onExpandFullscreen: onExpandFullscreen,
+      calendarError: calendarError,
+      calendarStale: calendarStale,
+      calendarFetchedAt: calendarFetchedAt,
+      onRetry: onRetry,
     );
   }
 }

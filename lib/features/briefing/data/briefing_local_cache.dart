@@ -110,6 +110,8 @@ class BriefingLocalCache {
                 })
             .toList(),
         'signals': d.signals.map((s) => s.toJson()).toList(),
+        'calendarStale': d.calendarStale,
+        if (d.calendarFetchedAt != null) 'calendarFetchedAt': d.calendarFetchedAt,
         'economicEvents': d.economicEvents
             .map((e) => {
                   'id': e.id,
@@ -133,6 +135,14 @@ class BriefingLocalCache {
                   'whyItMatters': e.whyItMatters,
                   'bullishScenario': e.bullishScenario,
                   'bearishScenario': e.bearishScenario,
+                  'status': e.status,
+                  if (e.minutesToEvent != null) 'minutesToEvent': e.minutesToEvent,
+                  if (e.utcDatetime != null) 'utcDatetime': e.utcDatetime,
+                  if (e.istDatetime != null) 'istDatetime': e.istDatetime,
+                  if (e.latestReleasedValue != null)
+                    'latestReleasedValue': e.latestReleasedValue,
+                  if (e.latestReleasedPeriod != null)
+                    'latestReleasedPeriod': e.latestReleasedPeriod,
                 })
             .toList(),
       };
@@ -177,6 +187,8 @@ class BriefingLocalCache {
           .whereType<Map<String, dynamic>>()
           .map(IntelligenceSignal.fromJson)
           .toList(),
+      calendarStale: map['calendarStale'] as bool? ?? false,
+      calendarFetchedAt: map['calendarFetchedAt'] as String?,
       economicEvents: eventsRaw.map((item) {
         final e = item as Map<String, dynamic>;
         return EconomicEventItem(
@@ -201,6 +213,12 @@ class BriefingLocalCache {
           whyItMatters: e['whyItMatters'] as String?,
           bullishScenario: e['bullishScenario'] as String?,
           bearishScenario: e['bearishScenario'] as String?,
+          status: e['status'] as String? ?? 'upcoming',
+          minutesToEvent: (e['minutesToEvent'] as num?)?.toInt(),
+          utcDatetime: e['utcDatetime'] as String?,
+          istDatetime: e['istDatetime'] as String?,
+          latestReleasedValue: e['latestReleasedValue'] as String?,
+          latestReleasedPeriod: e['latestReleasedPeriod'] as String?,
         );
       }).toList(),
     );

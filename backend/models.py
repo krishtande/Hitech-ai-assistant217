@@ -150,6 +150,39 @@ class SignalsResponse(BaseModel):
     signals: List[SignalItemSchema]
 
 
+class LatestReleasedSchema(BaseModel):
+    """Latest official US release published by FRED."""
+    value: str
+    period: str
+
+
+class EconomicEventSchema(BaseModel):
+    """Normalized live economic calendar event."""
+    id: str
+    title: str
+    currency: str
+    impact: Literal["High", "Medium", "Low", "Holiday"]
+    utcDatetime: str
+    istDatetime: str
+    forecast: Optional[str] = None
+    previous: Optional[str] = None
+    actual: Optional[str] = None
+    status: Literal["upcoming", "live", "released"]
+    minutesToEvent: int
+    category: Optional[str] = None
+    latestReleased: Optional[LatestReleasedSchema] = None
+
+
+class EconomicCalendarResponse(BaseModel):
+    """Response payload for GET /v1/market/economic-calendar."""
+    status: Literal["ok", "error"] = "ok"
+    timestamp: float
+    events: List[EconomicEventSchema] = Field(default_factory=list)
+    stale: bool = False
+    fetchedAt: Optional[str] = None
+    error: Optional[str] = None
+
+
 # ==============================================================================
 # Image Studio Models
 # ==============================================================================
