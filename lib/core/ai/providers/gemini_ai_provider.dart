@@ -3,18 +3,17 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/models/ai_model_constants.dart';
 import 'package:hitech/core/utils/log_redactor.dart';
 import 'package:hitech/features/documents/state/document_library_controller.dart';
 import 'package:hitech/models/chat_message.dart';
 
-/// Real Google Gemini streaming provider using active Gemini 2.5 / 2.0 models.
+/// Real Google Gemini streaming provider using shared model & generation constants.
 class GeminiAiProvider implements AiProvider {
-  static const List<String> _fallbackModels = [
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-flash-latest',
-  ];
+  static const List<String> _fallbackModels =
+      AiModelConstants.geminiChatModelFallbacks;
+
+  static List<String> get fallbackModels => _fallbackModels;
 
   final String apiKey;
   final String model;
@@ -22,7 +21,7 @@ class GeminiAiProvider implements AiProvider {
 
   GeminiAiProvider({
     required this.apiKey,
-    this.model = 'gemini-2.5-flash',
+    this.model = AiModelConstants.geminiChatModel,
     http.Client? client,
   }) : _client = client ?? http.Client();
 
@@ -65,8 +64,8 @@ class GeminiAiProvider implements AiProvider {
       'contents': contents,
       'systemInstruction': systemInstruction,
       'generationConfig': {
-        'temperature': 0.7,
-        'maxOutputTokens': 2048,
+        'temperature': AiModelConstants.geminiTemperature,
+        'maxOutputTokens': AiModelConstants.geminiMaxOutputTokens,
       },
     };
 

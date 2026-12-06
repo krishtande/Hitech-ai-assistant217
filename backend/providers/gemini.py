@@ -12,6 +12,10 @@ from backend.config import get_settings
 from backend.models import ChatMessageSchema
 from backend.providers.base import LlmProvider, LlmProviderError, LlmRateLimitError
 from backend.services.economic_calendar import fetch_economic_calendar
+from backend.services.gemini_models import (
+    get_gemini_discovery_state,
+    resolve_runtime_chat_models,
+)
 from backend.services.market import fetch_live_market_quotes
 from backend.services.security import redact_secrets
 from backend.services.sovereign_intelligence import (
@@ -272,15 +276,16 @@ class GeminiProvider(LlmProvider):
             max_output_tokens=self.settings.MAX_OUTPUT_TOKENS,
         )
 
-        candidate_models = []
-        if self.settings.CHAT_MODEL and "1.5" not in self.settings.CHAT_MODEL:
-            candidate_models.append(self.settings.CHAT_MODEL)
-        for m in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"):
-            if m not in candidate_models:
-                candidate_models.append(m)
+        candidate_models = resolve_runtime_chat_models(self.settings)
+        if not candidate_models:
+            raise LlmProviderError(
+                "No configured Gemini chat models are available on models.list().",
+                code="GEMINI_MODEL_UNAVAILABLE",
+                status_code=503,
+            )
 
-        # Retry parameters for handling free-tier 429 quota exhaustion & retired model fallback
-        max_retries = 3
+        # Retry parameters for handling free-tier 429 quota exhaustion & missing model fallback
+        max_retries = max(3, len(candidate_models))
         base_delay = 1.5
         model_idx = 0
 
@@ -382,9 +387,15 @@ class GeminiProvider(LlmProvider):
         )
 
         try:
+            title_model = self.settings.TITLE_MODEL
+            discovery = get_gemini_discovery_state()
+            if discovery.discovery_succeeded and title_model not in discovery.raw_models:
+                if discovery.active_chat_model:
+                    title_model = discovery.active_chat_model
+
             def _call_generate():
                 return self.client.models.generate_content(
-                    model=self.settings.TITLE_MODEL,
+                    model=title_model,
                     contents=prompt,
                     config=types.GenerateContentConfig(
                         temperature=0.2,

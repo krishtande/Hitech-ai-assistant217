@@ -77,7 +77,19 @@ class HealthResponse(BaseModel):
     """Service health and telemetry response."""
     status: str = Field(default="ok", description="Server status")
     provider: str = Field(..., description="Configured LLM provider")
-    chat_model: str = Field(..., description="Configured active model")
+    chat_model: str = Field(..., description="Configured or verified active chat model")
+    available_models: List[str] = Field(
+        default_factory=list,
+        description="Configured models confirmed present by Gemini models.list()",
+    )
+    key_present: bool = Field(
+        default=False,
+        description="Whether a valid, non-placeholder API key is configured for the active provider",
+    )
+    chat_mode: Literal["live", "degraded"] = Field(
+        default="degraded",
+        description="'live' when active key and verified model are available; otherwise 'degraded'",
+    )
     version: str = Field(default="1.0.0", description="HiTech Backend API version")
 
 

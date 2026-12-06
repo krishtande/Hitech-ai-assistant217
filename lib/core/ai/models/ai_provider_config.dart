@@ -1,3 +1,5 @@
+import 'package:hitech/core/ai/models/ai_model_constants.dart';
+
 /// Supported AI provider backends in HiTech
 enum AiProviderType {
   mock,
@@ -11,9 +13,9 @@ enum AiProviderType {
       case AiProviderType.mock:
         return 'Mock Engine (Offline)';
       case AiProviderType.gemini:
-        return 'Google Gemini (2.5 / 2.0 Flash)';
+        return 'Google Gemini (3.8 Flash)';
       case AiProviderType.claude:
-        return 'Anthropic Claude (3.5 Sonnet)';
+        return 'Anthropic Claude (Sonnet 5.5)';
       case AiProviderType.openai:
         return 'OpenAI (GPT-4o)';
       case AiProviderType.ollama:
@@ -26,9 +28,9 @@ enum AiProviderType {
       case AiProviderType.mock:
         return 'mock-executive-v1';
       case AiProviderType.gemini:
-        return 'gemini-2.5-flash';
+        return AiModelConstants.geminiChatModel;
       case AiProviderType.claude:
-        return 'claude-3-5-sonnet-20241022';
+        return AiModelConstants.claudeDefaultModel;
       case AiProviderType.openai:
         return 'gpt-4o';
       case AiProviderType.ollama:
@@ -53,8 +55,8 @@ class AiProviderConfig {
     required this.modelName,
     this.apiKey,
     this.endpointUrl = '',
-    this.temperature = 0.7,
-    this.maxTokens = 2048,
+    this.temperature = AiModelConstants.geminiTemperature,
+    this.maxTokens = AiModelConstants.geminiMaxOutputTokens,
   });
 
   AiProviderConfig copyWith({

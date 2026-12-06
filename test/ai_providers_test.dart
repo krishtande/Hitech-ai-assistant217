@@ -5,6 +5,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/ai/composite_ai_provider_manager.dart';
 import 'package:hitech/core/ai/mock_ai_provider.dart';
+import 'package:hitech/core/ai/models/ai_model_constants.dart';
 import 'package:hitech/core/ai/models/ai_provider_config.dart';
 import 'package:hitech/core/ai/providers/claude_ai_provider.dart';
 import 'package:hitech/core/ai/providers/gemini_ai_provider.dart';
@@ -164,15 +165,17 @@ void main() {
       expect(chunks.join(), equals('Executive Summary: Q4 expansion approved.'));
     });
 
-    test('GeminiAiProvider auto-falls back when retired model returns HTTP 404', () async {
+    test('GeminiAiProvider auto-falls back along shared fallback chain when 404 is returned', () async {
       final requestedUrls = <String>[];
-      const sseBody = 'data: {"candidates":[{"content":{"parts":[{"text":"Active 2.5 stream ok."}]}}]}\n\n';
+      const sseBody = 'data: {"candidates":[{"content":{"parts":[{"text":"Active fallback stream ok."}]}}]}\n\n';
 
       final mockClient = MockClient((request) async {
         requestedUrls.add(request.url.toString());
-        if (request.url.path.contains('gemini-custom-old')) {
+        if (request.url.path.contains('gemini-3.8-flash') ||
+            request.url.path.contains('gemini-3.6-flash') ||
+            request.url.path.contains('gemini-3.5-flash-lite')) {
           return http.Response(
-            '{"error":{"message":"models/gemini-custom-old is not found for API version v1beta"}}',
+            '{"error":{"message":"model is not found for API version v1beta"}}',
             404,
           );
         }
@@ -181,7 +184,6 @@ void main() {
 
       final provider = GeminiAiProvider(
         apiKey: 'AIzaSyD-TestKey',
-        model: 'gemini-custom-old',
         client: mockClient,
       );
 
@@ -196,9 +198,15 @@ void main() {
       ];
 
       final chunks = await provider.streamReply(history).toList();
-      expect(chunks.join(), equals('Active 2.5 stream ok.'));
-      expect(requestedUrls.first, contains('gemini-custom-old'));
-      expect(requestedUrls.last, contains('gemini-2.5-flash'));
+      expect(chunks.join(), equals('Active fallback stream ok.'));
+      expect(requestedUrls.length, equals(4));
+      expect(requestedUrls[0], contains(AiModelConstants.geminiChatModel));
+      expect(requestedUrls[1], contains('gemini-3.6-flash'));
+      expect(requestedUrls[2], contains('gemini-3.5-flash-lite'));
+      expect(requestedUrls[3], contains('gemini-2.5-flash-lite'));
+      expect(AiProviderType.gemini.defaultModel, equals(AiModelConstants.geminiChatModel));
+      expect(AiProviderType.claude.defaultModel, equals(AiModelConstants.claudeDefaultModel));
+      expect(GeminiAiProvider.fallbackModels, equals(AiModelConstants.geminiChatModelFallbacks));
     });
 
     test('ClaudeAiProvider streams SSE message chunks properly', () async {

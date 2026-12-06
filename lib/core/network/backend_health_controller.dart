@@ -17,23 +17,36 @@ enum BackendHealthStatus {
 class BackendHealthState {
   static const String wakingMessage =
       'Server jag raha hai, 30-60 sec lag sakte hain';
+  static const String degradedKeyMessage =
+      'Live AI key missing, answers will be limited';
 
   final BackendHealthStatus status;
   final String activeBackendUrl;
   final String? message;
   final DateTime? lastCheckedAt;
+  final String chatMode; // 'live' | 'degraded'
+  final bool? keyPresent;
+  final String? activeChatModel;
+  final List<String> availableModels;
 
   const BackendHealthState({
     this.status = BackendHealthStatus.idle,
     this.activeBackendUrl = '',
     this.message,
     this.lastCheckedAt,
+    this.chatMode = 'live',
+    this.keyPresent,
+    this.activeChatModel,
+    this.availableModels = const [],
   });
 
   bool get isChecking => status == BackendHealthStatus.checking;
   bool get isWaking => status == BackendHealthStatus.waking;
   bool get isOnline => status == BackendHealthStatus.online;
   bool get isOfflineDemo => status == BackendHealthStatus.offlineDemo;
+  bool get isDegraded =>
+      status == BackendHealthStatus.online &&
+      (chatMode.toLowerCase() == 'degraded' || keyPresent == false);
   bool get canRetry =>
       status == BackendHealthStatus.waking ||
       status == BackendHealthStatus.offlineDemo;
@@ -44,12 +57,20 @@ class BackendHealthState {
     String? message,
     bool clearMessage = false,
     DateTime? lastCheckedAt,
+    String? chatMode,
+    bool? keyPresent,
+    String? activeChatModel,
+    List<String>? availableModels,
   }) {
     return BackendHealthState(
       status: status ?? this.status,
       activeBackendUrl: activeBackendUrl ?? this.activeBackendUrl,
       message: clearMessage ? null : (message ?? this.message),
       lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
+      chatMode: chatMode ?? this.chatMode,
+      keyPresent: keyPresent ?? this.keyPresent,
+      activeChatModel: activeChatModel ?? this.activeChatModel,
+      availableModels: availableModels ?? this.availableModels,
     );
   }
 }
@@ -127,10 +148,15 @@ class BackendHealthController extends StateNotifier<BackendHealthState> {
       if (!mounted || generation != _requestGeneration) return false;
       _slowWakeTimer?.cancel();
 
-      if (response.statusCode == 200 && _isHealthyPayload(response.body)) {
+      final parsed = _parseHealthPayload(response.body);
+      if (response.statusCode == 200 && parsed.isHealthy) {
         state = BackendHealthState(
           status: BackendHealthStatus.online,
           activeBackendUrl: resolved,
+          chatMode: parsed.chatMode,
+          keyPresent: parsed.keyPresent,
+          activeChatModel: parsed.chatModel,
+          availableModels: parsed.availableModels,
           lastCheckedAt: DateTime.now(),
         );
         return true;
@@ -162,18 +188,64 @@ class BackendHealthController extends StateNotifier<BackendHealthState> {
 
   Future<bool> retry() => checkHealth();
 
-  bool _isHealthyPayload(String body) {
+  ({
+    bool isHealthy,
+    String chatMode,
+    bool? keyPresent,
+    String? chatModel,
+    List<String> availableModels,
+  }) _parseHealthPayload(String body) {
     final trimmed = body.trim();
-    if (trimmed.isEmpty) return true;
+    if (trimmed.isEmpty) {
+      return (
+        isHealthy: true,
+        chatMode: 'live',
+        keyPresent: null,
+        chatModel: null,
+        availableModels: const [],
+      );
+    }
     try {
       final decoded = jsonDecode(trimmed);
       if (decoded is Map<String, dynamic>) {
         final status = decoded['status']?.toString().toLowerCase();
-        return status == null || status == 'ok' || status == 'healthy';
+        final isHealthy =
+            status == null || status == 'ok' || status == 'healthy';
+        final rawMode = decoded['chat_mode']?.toString().toLowerCase();
+        final keyPresent = decoded['key_present'] is bool
+            ? decoded['key_present'] as bool
+            : null;
+        final chatMode = rawMode == 'degraded' || keyPresent == false
+            ? 'degraded'
+            : (rawMode ?? 'live');
+        final chatModel = decoded['chat_model']?.toString();
+        final available = (decoded['available_models'] as List<dynamic>? ??
+                const [])
+            .map((e) => e.toString())
+            .toList();
+        return (
+          isHealthy: isHealthy,
+          chatMode: chatMode,
+          keyPresent: keyPresent,
+          chatModel: chatModel,
+          availableModels: available,
+        );
       }
-      return true;
+      return (
+        isHealthy: true,
+        chatMode: 'live',
+        keyPresent: null,
+        chatModel: null,
+        availableModels: const [],
+      );
     } catch (_) {
-      return false;
+      return (
+        isHealthy: false,
+        chatMode: 'degraded',
+        keyPresent: null,
+        chatModel: null,
+        availableModels: const [],
+      );
     }
   }
 

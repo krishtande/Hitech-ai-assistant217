@@ -23,9 +23,12 @@ class OfflineStatusBanner extends ConsumerWidget {
 
     final showConnBanner = conn.isOffline || conn.justReconnected;
     final showWakingBanner = health.isWaking;
+    final showDegradedBanner = health.isDegraded;
     final showOfflineDemoBadge = health.isOfflineDemo;
-    final showAnything =
-        showConnBanner || showWakingBanner || showOfflineDemoBadge;
+    final showAnything = showConnBanner ||
+        showWakingBanner ||
+        showDegradedBanner ||
+        showOfflineDemoBadge;
 
     final bgColor = conn.isOffline
         ? appTheme.warning.withValues(alpha: appTheme.isDark ? 0.16 : 0.12)
@@ -144,6 +147,39 @@ class OfflineStatusBanner extends ConsumerWidget {
                               color: appTheme.warning,
                               fontSize: 12.0,
                               fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (showDegradedBanner)
+                  Container(
+                    key: const Key('degraded_ai_key_banner'),
+                    margin: const EdgeInsets.only(bottom: 10.0),
+                    padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 9.0),
+                    decoration: BoxDecoration(
+                      color: appTheme.warning.withValues(alpha: appTheme.isDark ? 0.16 : 0.12),
+                      borderRadius: BorderRadius.circular(14.0),
+                      border: Border.all(
+                        color: appTheme.warning.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.vpn_key_off_rounded,
+                          size: 18.0,
+                          color: appTheme.warning,
+                        ),
+                        const SizedBox(width: 10.0),
+                        Expanded(
+                          child: Text(
+                            BackendHealthState.degradedKeyMessage,
+                            style: GoogleFonts.inter(
+                              color: appTheme.text,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),

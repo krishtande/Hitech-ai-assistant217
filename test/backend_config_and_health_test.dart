@@ -435,6 +435,81 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('OfflineStatusBanner shows degraded live AI key warning when /health reports degraded',
+        (tester) async {
+      final connCtrl = ConnectivityController(startMonitoring: false);
+      var callCount = 0;
+      final healthCtrl = BackendHealthController(
+        resolveBackendUrl: () => 'https://prod.hitech.example',
+        client: MockClient((req) async {
+          callCount++;
+          if (callCount == 1) {
+            return http.Response(
+              jsonEncode({
+                'status': 'ok',
+                'provider': 'gemini',
+                'chat_model': 'gemini-3.8-flash',
+                'available_models': <String>[],
+                'key_present': false,
+                'chat_mode': 'degraded',
+                'version': '1.0.0',
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'status': 'ok',
+              'provider': 'gemini',
+              'chat_model': 'gemini-3.8-flash',
+              'available_models': ['gemini-3.8-flash'],
+              'key_present': true,
+              'chat_mode': 'live',
+              'version': '1.0.0',
+            }),
+            200,
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            connectivityProvider.overrideWith((_) => connCtrl),
+            backendHealthProvider.overrideWith((_) => healthCtrl),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  OfflineStatusBanner(),
+                  Text('Workspace'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await healthCtrl.checkHealth();
+      await tester.pumpAndSettle();
+
+      expect(healthCtrl.state.isDegraded, isTrue);
+      expect(find.byKey(const Key('degraded_ai_key_banner')), findsOneWidget);
+      expect(
+        find.text('Live AI key missing, answers will be limited'),
+        findsOneWidget,
+      );
+
+      // Recovers to live mode and hides banner when key becomes available
+      await healthCtrl.retry();
+      await tester.pumpAndSettle();
+      expect(healthCtrl.state.isDegraded, isFalse);
+      expect(find.byKey(const Key('degraded_ai_key_banner')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
     test('ProxyAiProvider immediately falls back to mock/local engine when URL is empty or offlineDemo', () async {
       AppBackendConfig.debugEnvBackendUrlOverride = '';
       AppBackendConfig.debugIsDebugModeOverride = false;

@@ -82,19 +82,25 @@ class Settings(BaseSettings):
 
     # Google Gemini Configuration
     GEMINI_API_KEY: Optional[str] = None
-    CHAT_MODEL: str = "gemini-2.5-flash"
-    TITLE_MODEL: str = "gemini-2.5-flash"
-    TEMPERATURE: float = 0.7
-    MAX_OUTPUT_TOKENS: int = 2048
+    CHAT_MODEL: str = "gemini-3.8-flash"
+    TITLE_MODEL: str = "gemini-3.5-flash-lite"
+    CHAT_MODEL_FALLBACKS: Annotated[list[str], NoDecode] = [
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash-lite",
+    ]
+    SEARCH_MODEL: str = "gemini-2.5-flash-lite"
+    TEMPERATURE: float = 0.4
+    MAX_OUTPUT_TOKENS: int = 4096
     REQUEST_TIMEOUT_SECONDS: int = 30
 
     # Local Ollama Configuration
     OLLAMA_ENDPOINT: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2"
 
-    # Anthropic Claude Configuration
+    # Anthropic Claude Configuration (verified against platform.claude.com/docs/en/models/overview)
     ANTHROPIC_API_KEY: Optional[str] = None
-    CLAUDE_MODEL: str = "claude-3-5-sonnet-20241022"
+    CLAUDE_MODEL: str = "claude-sonnet-5-5"
 
     # Whisper Audio Transcription Configuration
     WHISPER_MODEL: str = "small"
@@ -156,6 +162,28 @@ class Settings(BaseSettings):
     @property
     def effective_auth_rate_limit(self) -> int:
         return max(1, self.AUTH_RATE_LIMIT_PER_MINUTE)
+
+    @field_validator("CHAT_MODEL_FALLBACKS", mode="before")
+    @classmethod
+    def _parse_chat_model_fallbacks(cls, value: Any) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                import json
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, list):
+                        return [str(m).strip() for m in parsed if str(m).strip()]
+                except Exception:
+                    pass
+            return [m.strip() for m in raw.split(",") if m.strip()]
+        if isinstance(value, (list, tuple, set)):
+            return [str(m).strip() for m in value if str(m).strip()]
+        return []
 
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod

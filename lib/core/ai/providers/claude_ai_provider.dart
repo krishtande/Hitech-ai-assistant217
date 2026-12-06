@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/ai_provider.dart';
+import 'package:hitech/core/ai/models/ai_model_constants.dart';
 import 'package:hitech/models/chat_message.dart';
 
-/// Real Anthropic Claude streaming provider using Claude 3.5 Sonnet.
+/// Real Anthropic Claude streaming provider using verified Claude Sonnet ID.
 class ClaudeAiProvider implements AiProvider {
   final String apiKey;
   final String model;
@@ -13,7 +14,7 @@ class ClaudeAiProvider implements AiProvider {
 
   ClaudeAiProvider({
     required this.apiKey,
-    this.model = 'claude-3-5-sonnet-20241022',
+    this.model = AiModelConstants.claudeDefaultModel,
     http.Client? client,
   }) : _client = client ?? http.Client();
 

@@ -10,7 +10,7 @@ How to Activate:
 1. Set the environment variable in .env:
      LLM_PROVIDER=claude
      ANTHROPIC_API_KEY=sk-ant-api03-...
-     CLAUDE_MODEL=claude-3-5-sonnet-20241022
+     CLAUDE_MODEL=claude-sonnet-5-5
 2. Restart the FastAPI backend server.
 3. Zero changes are needed in the Flutter client UI!
 

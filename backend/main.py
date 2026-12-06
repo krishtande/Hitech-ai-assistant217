@@ -1,4 +1,5 @@
 import base64
+from contextlib import asynccontextmanager
 import datetime
 import io
 import json
@@ -60,6 +61,10 @@ from backend.services.limiter import (
     rate_limit_exceeded_handler,
 )
 from backend.services.economic_calendar import fetch_economic_calendar
+from backend.services.gemini_models import (
+    get_gemini_discovery_state,
+    verify_gemini_models,
+)
 from backend.services.market import fetch_live_market_quotes
 from backend.services.security import install_log_redaction, redact_secrets
 from backend.services.signals import SignalsFetchError, fetch_signals
@@ -91,10 +96,18 @@ class _PayloadTooLargeError(Exception):
     """Internal signal raised when streamed body exceeds configured byte limit."""
 
 
+@asynccontextmanager
+async def app_lifespan(_app: FastAPI):
+    """Runs one-time startup checks including live Gemini model verification."""
+    await verify_gemini_models(get_settings())
+    yield
+
+
 app = FastAPI(
     title="HiTech Sovereign Proxy",
     description="Privacy-preserving backend proxy for HiTech Sovereign AI Assistant",
     version="1.0.0",
+    lifespan=app_lifespan,
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
@@ -268,20 +281,48 @@ async def privacy_audit_log_middleware(request: Request, call_next):
 
 @app.get("/health", response_model=HealthResponse)
 async def health_check():
-    """Health check endpoint returning {"status": "ok"} and active model metadata without secrets."""
+    """Health check endpoint returning operational model verification and live/degraded mode."""
     current_settings = get_settings()
+    provider = (current_settings.LLM_PROVIDER or "gemini").lower().strip()
+
+    if provider == "gemini":
+        key_present = bool(current_settings.get_sanitized_gemini_key())
+        discovery = get_gemini_discovery_state()
+        if key_present and not discovery.checked:
+            discovery = await verify_gemini_models(current_settings)
+        elif not key_present and discovery.key_present:
+            discovery = await verify_gemini_models(current_settings, force=True)
+
+        if not key_present:
+            available_models: list[str] = []
+            chat_model = current_settings.CHAT_MODEL
+            chat_mode = "degraded"
+        elif discovery.discovery_succeeded:
+            available_models = list(discovery.available_models)
+            chat_model = discovery.active_chat_model or current_settings.CHAT_MODEL
+            chat_mode = "live" if discovery.verified_chat_models else "degraded"
+        else:
+            available_models = []
+            chat_model = current_settings.CHAT_MODEL
+            chat_mode = "degraded" if discovery.discovery_error else "live"
+    elif provider == "claude":
+        key_present = bool(current_settings.get_sanitized_anthropic_key())
+        chat_model = current_settings.CLAUDE_MODEL
+        available_models = [chat_model] if key_present else []
+        chat_mode = "live" if key_present else "degraded"
+    else:
+        key_present = True
+        chat_model = current_settings.OLLAMA_MODEL
+        available_models = [chat_model]
+        chat_mode = "live"
+
     return HealthResponse(
         status="ok",
         provider=current_settings.LLM_PROVIDER,
-        chat_model=(
-            current_settings.CHAT_MODEL
-            if current_settings.LLM_PROVIDER == "gemini"
-            else (
-                current_settings.CLAUDE_MODEL
-                if current_settings.LLM_PROVIDER == "claude"
-                else current_settings.OLLAMA_MODEL
-            )
-        ),
+        chat_model=chat_model,
+        available_models=available_models,
+        key_present=key_present,
+        chat_mode=chat_mode,
         version="1.0.0",
     )
 
@@ -344,6 +385,7 @@ async def save_gemini_key(
         )
 
     reloaded = reload_settings()
+    await verify_gemini_models(reloaded, force=True)
     return {
         "status": "ok",
         "message": "Gemini API Key saved and activated successfully!",
