@@ -70,6 +70,8 @@ async def _fetch_live_quotes_no_fake(client: httpx.AsyncClient) -> List[Dict[str
     yahoo_specs = [
         ("Gold (XAU/USD)", "GC=F", "$", 2),
         ("Crude Oil (WTI)", "CL=F", "$", 2),
+        ("NIFTY 50", "^NSEI", "", 2),
+        ("BSE Sensex", "^BSESN", "", 2),
         ("S&P 500", "^GSPC", "", 2),
         ("Nasdaq 100 ETF", "QQQ", "$", 2),
         ("US 10Y Treasury Yield", "^TNX", "", 2),

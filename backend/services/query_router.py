@@ -36,19 +36,23 @@ _DOC_MARKERS = (
 )
 
 _FRESH_REGEX = re.compile(
-    r"\b("
+    r"(?:"
+    r"\b(?:"
     r"news|headlines?|breaking|taaza\s+khabar|khabar|"
     r"today'?s?\s+(?:news|weather|score|match|update|updates|events?|law|laws|headline|headlines)|"
-    r"latest(?:\s+(?:news|update|updates|version|release|score|laws?|rules?|policy|policies))?|"
-    r"current(?:ly)?\s+(?:pm|president|ceo|cm|governor|minister|chief|score|status|law|laws|rule|rules|version|weather|news|affairs|situation)|"
+    r"latest(?:\s+(?:news|update|updates|version|stable\s+version|release|score|laws?|rules?|policy|policies))?|"
+    r"current(?:ly)?\s+(?:pm|prime\s+minister|president|ceo|cm|governor|minister|chief|score|status|law|laws|rule|rules|version|weather|news|affairs|situation)|"
     r"recent(?:ly)?\s+(?:news|update|law|laws|amendment|judgment|ruling|release|election)|"
     r"abhi\s+kya\s+chal\s+raha(?:\s+hai)?|aaj\s+kya\s+(?:chal\s+raha|hua|news|khabar|score)(?:\s+hai)?|"
-    r"kya\s+ho\s+raha\s+hai|aaj\s+ki\s+(?:taaza\s+)?khabar|"
+    r"kya\s+ho\s+raha\s+hai|aaj\s+ki\s+(?:taaza\s+)?khabar|sabse\s+badi\s+(?:latest\s+)?news|"
     r"live\s+(?:score|scores|match|updates?|news)|match\s+(?:score|kaun\s+jeeta|result)|who\s+won|"
     r"(?:new|amended|updated)\s+(?:law|laws|bill|act|tax\s+rule|regulation|policy|kanoon)|"
     r"naye\s+(?:kanoon|niyam|rules?)|election\s+results?|ipl\s+score|world\s+cup\s+score|"
     r"weather\s+(?:today|now|in\b)|mausam\s+(?:kaisa|aaj)"
-    r")\b",
+    r")\b|"
+    r"ता[जज़]ा\s*(?:खबर|समाचार)|मुख्य\s+समाचार|आज\s+की\s+(?:ता[जज़]ा\s+)?खबर|"
+    r"अभी\s+क्या\s+चल\s+रहा|अभी\s+सबसे\s+ता[जज़]ा|लाइव\s+स्कोर|आज\s+का\s+मौसम"
+    r")",
     re.IGNORECASE,
 )
 
@@ -57,7 +61,8 @@ _CONCEPTUAL_DEFINITION_REGEX = re.compile(
     r"\b("
     r"ka\s+matlab(?:\s+kya\s+(?:hota\s+)?hai)?|kya\s+matlab\s+hota\s+hai|"
     r"what\s+(?:does|is)\s+(?:the\s+)?(?:meaning|definition)\s+of|"
-    r"define\b|syntax\s+of|grammar|difference\s+between|farak\s+kya\s+hai"
+    r"define\b|syntax\s+of|grammar|difference\s+between|farak\s+kya\s+hai|"
+    r"kya\s+(?:difference|farak)\s+(?:hota\s+)?hai"
     r")\b",
     re.IGNORECASE,
 )
