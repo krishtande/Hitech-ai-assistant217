@@ -5,6 +5,40 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
 
+class ImageApiException implements Exception {
+  final int statusCode;
+  final String? code;
+  final String message;
+
+  const ImageApiException({
+    required this.statusCode,
+    this.code,
+    required this.message,
+  });
+
+  @override
+  String toString() =>
+      (code != null && code!.isNotEmpty) ? '$code: $message' : message;
+}
+
+class ImageProgressEvent {
+  final String stage; // 'enhancing' | 'generating' | 'finalising'
+  final String provider;
+  final String model;
+  final String message;
+  final String? enhancedPrompt;
+  final String? negativePrompt;
+
+  const ImageProgressEvent({
+    required this.stage,
+    this.provider = '',
+    this.model = '',
+    this.message = '',
+    this.enhancedPrompt,
+    this.negativePrompt,
+  });
+}
+
 class ImageStudioGenerateResult {
   final List<Uint8List> images;
   final String mimeType;
@@ -15,6 +49,7 @@ class ImageStudioGenerateResult {
   final String finalPrompt;
   final String negativePrompt;
   final bool isMock;
+  final bool cached;
   final int latencyMs;
   final int? quotaRemaining;
 
@@ -28,6 +63,7 @@ class ImageStudioGenerateResult {
     required this.finalPrompt,
     required this.negativePrompt,
     required this.isMock,
+    this.cached = false,
     required this.latencyMs,
     this.quotaRemaining,
   });
@@ -164,11 +200,131 @@ class ImageStudioApiClient {
         .timeout(const Duration(seconds: 60));
 
     if (resp.statusCode != 200) {
-      final msg = _extractErrorMessage(resp.body, resp.statusCode);
-      throw Exception(msg);
+      throw _buildApiException(resp.body, resp.statusCode);
     }
 
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    return _parseGenerateResponse(jsonDecode(resp.body) as Map<String, dynamic>, prompt);
+  }
+
+  /// Generate image(s) while streaming live backend progress events (`enhancing`, `generating`, `finalising`).
+  Future<ImageStudioGenerateResult> generateWithProgress({
+    required String prompt,
+    String style = 'photoreal',
+    String aspect = '1:1',
+    int? seed,
+    String? negativePrompt,
+    bool magicPrompt = true,
+    int variants = 1,
+    void Function(ImageProgressEvent event)? onProgress,
+  }) async {
+    final uri = _endpoint('/v1/image/generate/stream');
+    final payload = {
+      'prompt': prompt,
+      'style': style,
+      'aspect': aspect,
+      if (seed != null) 'seed': seed,
+      if (negativePrompt != null) 'negative_prompt': negativePrompt,
+      'magic_prompt': magicPrompt,
+      'variants': variants.clamp(1, 4),
+    };
+
+    final req = http.Request('POST', uri)
+      ..headers['Content-Type'] = 'application/json'
+      ..headers['Accept'] = 'text/event-stream, application/json'
+      ..body = jsonEncode(payload);
+
+    final streamed = await _client.send(req).timeout(const Duration(seconds: 120));
+
+    if (streamed.statusCode == 404 || streamed.statusCode == 405) {
+      await streamed.stream.drain<void>();
+      return generate(
+        prompt: prompt,
+        style: style,
+        aspect: aspect,
+        seed: seed,
+        negativePrompt: negativePrompt,
+        magicPrompt: magicPrompt,
+        variants: variants,
+      );
+    }
+
+    final contentType = streamed.headers['content-type'] ?? '';
+    if (streamed.statusCode != 200 || !contentType.contains('text/event-stream')) {
+      final resp = await http.Response.fromStream(streamed);
+      if (resp.statusCode != 200) {
+        throw _buildApiException(resp.body, resp.statusCode);
+      }
+      return _parseGenerateResponse(jsonDecode(resp.body) as Map<String, dynamic>, prompt);
+    }
+
+    String currentEvent = '';
+    final dataBuffer = StringBuffer();
+    ImageStudioGenerateResult? finalResult;
+
+    void handleBlock(String eventName, String rawData) {
+      if (rawData.trim().isEmpty) return;
+      final parsed = jsonDecode(rawData) as Map<String, dynamic>;
+      if (eventName == 'progress') {
+        onProgress?.call(
+          ImageProgressEvent(
+            stage: parsed['stage']?.toString() ?? 'generating',
+            provider: parsed['provider']?.toString() ?? '',
+            model: parsed['model']?.toString() ?? '',
+            message: parsed['message']?.toString() ?? '',
+          ),
+        );
+      } else if (eventName == 'enhanced') {
+        onProgress?.call(
+          ImageProgressEvent(
+            stage: 'enhancing',
+            provider: 'gemini',
+            enhancedPrompt: parsed['final_prompt']?.toString(),
+            negativePrompt: parsed['negative_prompt']?.toString(),
+          ),
+        );
+      } else if (eventName == 'result') {
+        finalResult = _parseGenerateResponse(parsed, prompt);
+      } else if (eventName == 'error') {
+        throw ImageApiException(
+          statusCode: (parsed['status_code'] as num?)?.toInt() ?? 503,
+          code: parsed['code']?.toString(),
+          message: parsed['message']?.toString() ?? 'Image generation failed.',
+        );
+      }
+    }
+
+    await for (final line in streamed.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+      if (line.isEmpty) {
+        if (dataBuffer.isNotEmpty) {
+          handleBlock(currentEvent, dataBuffer.toString());
+          currentEvent = '';
+          dataBuffer.clear();
+        }
+        continue;
+      }
+      if (line.startsWith('event:')) {
+        currentEvent = line.substring(6).trim();
+      } else if (line.startsWith('data:')) {
+        if (dataBuffer.isNotEmpty) dataBuffer.write('\n');
+        dataBuffer.write(line.substring(5).trimLeft());
+      }
+    }
+
+    if (dataBuffer.isNotEmpty) {
+      handleBlock(currentEvent, dataBuffer.toString());
+    }
+
+    if (finalResult == null) {
+      throw const ImageApiException(
+        statusCode: 503,
+        code: 'IMAGE_STREAM_INCOMPLETE',
+        message: 'Image stream closed without delivering a result.',
+      );
+    }
+    return finalResult!;
+  }
+
+  ImageStudioGenerateResult _parseGenerateResponse(Map<String, dynamic> data, String fallbackPrompt) {
     final rawImages = (data['images'] as List<dynamic>?) ?? [];
     final imageByteList = rawImages
         .map((imgB64) => base64Decode(imgB64.toString()))
@@ -180,12 +336,13 @@ class ImageStudioApiClient {
       seed: (data['seed'] as num?)?.toInt() ?? 0,
       provider: data['provider'] as String? ?? 'unknown',
       model: data['model'] as String? ?? 'unknown',
-      originalPrompt: data['original_prompt'] as String? ?? prompt,
-      finalPrompt: data['final_prompt'] as String? ?? prompt,
+      originalPrompt: data['original_prompt'] as String? ?? fallbackPrompt,
+      finalPrompt: data['final_prompt'] as String? ?? fallbackPrompt,
       negativePrompt: data['negative_prompt'] as String? ?? '',
       isMock: data['is_mock'] as bool? ?? false,
+      cached: data['cached'] as bool? ?? false,
       latencyMs: (data['latency_ms'] as num?)?.toInt() ?? 0,
-      quotaRemaining: data['quota_remaining'] as int?,
+      quotaRemaining: (data['quota_remaining'] as num?)?.toInt(),
     );
   }
 
@@ -231,8 +388,7 @@ class ImageStudioApiClient {
     final resp = await http.Response.fromStream(streamedResp);
 
     if (resp.statusCode != 200) {
-      final msg = _extractErrorMessage(resp.body, resp.statusCode);
-      throw Exception(msg);
+      throw _buildApiException(resp.body, resp.statusCode);
     }
 
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
@@ -276,8 +432,7 @@ class ImageStudioApiClient {
     final resp = await http.Response.fromStream(streamedResp);
 
     if (resp.statusCode != 200) {
-      final msg = _extractErrorMessage(resp.body, resp.statusCode);
-      throw Exception(msg);
+      throw _buildApiException(resp.body, resp.statusCode);
     }
 
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
@@ -303,7 +458,7 @@ class ImageStudioApiClient {
     ).timeout(const Duration(seconds: 15));
 
     if (resp.statusCode != 200) {
-      throw Exception('Failed to expand prompt: ${resp.body}');
+      throw _buildApiException(resp.body, resp.statusCode);
     }
 
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
@@ -388,12 +543,22 @@ class ImageStudioApiClient {
     return MediaType('image', 'jpeg');
   }
 
-  static String _extractErrorMessage(String body, int statusCode) {
+  static ImageApiException _buildApiException(String body, int statusCode) {
     try {
       final json = jsonDecode(body) as Map<String, dynamic>;
-      if (json.containsKey('detail')) return json['detail'].toString();
-      if (json.containsKey('message')) return json['message'].toString();
+      final code = json['code']?.toString().trim();
+      final msg = (json['detail'] ?? json['message'])?.toString().trim();
+      if (msg != null && msg.isNotEmpty) {
+        return ImageApiException(
+          statusCode: statusCode,
+          code: (code != null && code.isNotEmpty) ? code : null,
+          message: msg,
+        );
+      }
     } catch (_) {}
-    return 'Image Studio API error ($statusCode): $body';
+    return ImageApiException(
+      statusCode: statusCode,
+      message: 'Image Studio API error ($statusCode): $body',
+    );
   }
 }

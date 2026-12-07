@@ -21,6 +21,7 @@ import 'package:hitech/features/chat/presentation/widgets/message_list.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hitech/features/chat/presentation/widgets/quick_ask_dialog.dart';
 import 'package:hitech/features/chat/presentation/widgets/voice_consultation_dialog.dart';
+import 'package:hitech/features/chat/services/chat_image_intent.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
 import 'package:hitech/features/chat/state/conversation_list_controller.dart';
 import 'package:hitech/features/chat/state/conversation_list_state.dart';
@@ -1952,6 +1953,15 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                         ),
                                       );
                                   chatCtrl.sendMessage(augmented);
+                                } else if (ChatImageIntentDetector.isImageGenerationRequest(clean)) {
+                                  chatCtrl.generateInlineImage(
+                                    userText: clean,
+                                    prompt: clean,
+                                    style: ChatImageIntentDetector.detectStyle(clean),
+                                    aspect: ChatImageIntentDetector.detectAspect(clean),
+                                  );
+                                  setState(() => _stagedFiles.clear());
+                                  return;
                                 } else {
                                   final fileText = _stagedFiles.isNotEmpty
                                       ? ' [Attached: ${_stagedFiles.join(", ")}]'

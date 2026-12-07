@@ -230,14 +230,14 @@ class MarketBriefResponse(BaseModel):
 # Image Studio Models
 # ==============================================================================
 
-AllowedAspectRatio = Literal["1:1", "4:5", "9:16", "16:9", "4:3", "3:4"]
+AllowedAspectRatio = Literal["1:1", "16:9", "9:16", "4:5"]
 
 
 class ImageGenerateRequest(BaseModel):
     """Payload for text-to-image generation."""
     prompt: str = Field(..., min_length=1, max_length=2048, description="User's creative image prompt")
-    style: str = Field(default="photorealistic", min_length=1, max_length=64, description="Preset visual style")
-    aspect: AllowedAspectRatio = Field(default="1:1", description="Aspect ratio preset: 1:1, 4:5, 9:16, 16:9, 4:3, 3:4")
+    style: str = Field(default="photoreal", min_length=1, max_length=64, description="Preset visual style")
+    aspect: AllowedAspectRatio = Field(default="1:1", description="Aspect ratio preset: 1:1, 16:9, 9:16, 4:5")
     seed: Optional[int] = Field(default=None, ge=0, le=2147483647, description="Optional seed for reproducible generation")
     negative_prompt: Optional[str] = Field(default=None, max_length=1024, description="Optional negative prompt tags")
     magic_prompt: bool = Field(default=True, description="Whether to run LLM Magic Prompt enhancement & translation")
@@ -261,6 +261,7 @@ class ImageGenerateResponse(BaseModel):
     final_prompt: str = Field(..., description="Enhanced final prompt sent to model")
     negative_prompt: str = Field(default="", description="Negative prompt used")
     is_mock: bool = Field(default=False, description="True if output is mock simulation")
+    cached: bool = Field(default=False, description="True if served from prompt+style+aspect+seed cache")
     latency_ms: int = Field(default=0, description="Processing duration in ms")
     quota_remaining: Optional[int] = Field(default=None, description="Daily images remaining on quota")
 
@@ -289,7 +290,7 @@ class ImageDescribeResponse(BaseModel):
 class MagicPromptRequest(BaseModel):
     """Payload to enhance and translate a user prompt."""
     prompt: str = Field(..., min_length=1, max_length=2048)
-    style: str = Field(default="photorealistic", min_length=1, max_length=64)
+    style: str = Field(default="photoreal", min_length=1, max_length=64)
     aspect: AllowedAspectRatio = Field(default="1:1")
 
     @field_validator("prompt", "style")

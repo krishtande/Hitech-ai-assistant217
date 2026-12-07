@@ -1,36 +1,100 @@
 import 'dart:math';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:hitech/features/image_studio/services/image_studio_api_client.dart';
 
 /// Preset visual style for AI image generation.
 enum AiImageStyle {
-  photorealistic('Photorealistic 8K', 'hyperrealistic, 8k resolution, cinematic lighting, ultra detailed, sharp focus, professional photography'),
-  cinematic('Cinematic Movie', 'cinematic still, 35mm film photography, dramatic atmospheric lighting, shallow depth of field, anamorphic'),
-  cyberpunk('Cyberpunk & Neon', 'cyberpunk aesthetic, vibrant neon reflections, volumetric smoke, futuristic high-tech metropolis, octane render'),
-  digitalArt('Digital Concept Art', 'trending on artstation, intricate detail, digital masterpiece, epic fantasy concept art'),
-  anime('Anime / Ghibli', 'anime art style, makoto shinkai aesthetic, vibrant colors, expressive character, lush scenic backdrop'),
-  oilPainting('Classical Oil Painting', 'classical masterpiece oil painting on textured canvas, dramatic chiaroscuro, expressive brushwork, fine art'),
-  render3D('3D Octane Render', '3d blender render, octane render, ray tracing reflections, subsurface scattering, stylized isometric perfection'),
-  luxuryMinimal('Luxury Obsidian & Gold', 'luxury aesthetic, champagne gold and obsidian black marble, elegant studio lighting, minimalist executive excellence');
+  photorealistic(
+    'Photoreal',
+    'photoreal',
+    'hyperrealistic, 8k resolution, studio or natural lighting, ultra detailed, sharp focus, professional photography',
+  ),
+  cinematic(
+    'Cinematic',
+    'cinematic',
+    'cinematic movie still, 35mm film photography, dramatic atmospheric lighting, shallow depth of field, anamorphic',
+  ),
+  anime(
+    'Anime',
+    'anime',
+    'anime illustration style, makoto shinkai aesthetic, vibrant colors, expressive framing, lush scenic backdrop',
+  ),
+  render3D(
+    '3D Render',
+    '3d_render',
+    '3d blender render, octane render, ray tracing reflections, subsurface scattering, sculpted hero composition',
+  ),
+  digitalArt(
+    'Illustration',
+    'illustration',
+    'editorial digital illustration style, intricate detail, atmospheric lighting, crisp linework',
+  ),
+  productShot(
+    'Product Shot',
+    'product_shot',
+    'commercial studio product photography, dark marble backdrop, diffused softbox lighting, 90mm macro lens',
+  ),
+  cyberpunk(
+    'Cyberpunk & Neon',
+    'cinematic',
+    'cyberpunk aesthetic, vibrant neon reflections, volumetric smoke, futuristic high-tech metropolis',
+  ),
+  oilPainting(
+    'Classical Oil Painting',
+    'illustration',
+    'classical masterpiece oil painting on textured canvas, dramatic chiaroscuro, expressive brushwork',
+  ),
+  luxuryMinimal(
+    'Luxury Obsidian & Gold',
+    'product_shot',
+    'luxury aesthetic, champagne gold and obsidian black marble, studio lighting, minimalist commercial composition',
+  );
 
   final String label;
+  final String apiKey;
   final String promptModifier;
-  const AiImageStyle(this.label, this.promptModifier);
+  const AiImageStyle(this.label, this.apiKey, this.promptModifier);
+
+  /// Primary 6 presets displayed as selectable chips in Image Studio.
+  static const List<AiImageStyle> studioPresets = [
+    photorealistic,
+    cinematic,
+    anime,
+    render3D,
+    digitalArt,
+    productShot,
+  ];
+
+  static AiImageStyle fromApiKey(String raw) {
+    final norm = raw.trim().toLowerCase();
+    for (final s in values) {
+      if (s.apiKey == norm || s.name.toLowerCase() == norm) return s;
+    }
+    return photorealistic;
+  }
 }
 
 /// Supported aspect ratio presets.
 enum AiAspectRatio {
-  square('1:1 Square', 1024, 1024, '1:1'),
-  portrait('4:5 Portrait', 896, 1152, '4:5'),
-  story('9:16 Story / Reel', 768, 1344, '9:16'),
-  landscape('16:9 Widescreen', 1280, 720, '16:9');
+  square('1:1 Square', '1:1', 1024, 1024, '1:1'),
+  landscape('16:9 Widescreen', '16:9', 1280, 720, '16:9'),
+  story('9:16 Story / Reel', '9:16', 768, 1344, '9:16'),
+  portrait('4:5 Portrait', '4:5', 896, 1152, '4:5');
 
   final String label;
+  final String shortLabel;
   final int width;
   final int height;
   final String apiAspect;
-  const AiAspectRatio(this.label, this.width, this.height, this.apiAspect);
+  const AiAspectRatio(this.label, this.shortLabel, this.width, this.height, this.apiAspect);
+
+  static AiAspectRatio fromApi(String raw) {
+    final norm = raw.trim().toLowerCase();
+    for (final r in values) {
+      if (r.apiAspect == norm || r.name.toLowerCase() == norm) return r;
+    }
+    return square;
+  }
 }
 
 /// Generation response structure returned to UI.
@@ -78,6 +142,8 @@ class ImageGeneratorService {
   ];
 
   static ImageStudioApiClient _apiClient = ImageStudioApiClient();
+
+  static ImageStudioApiClient get apiClient => _apiClient;
 
   static void setBackendUrl(String url) {
     _apiClient = ImageStudioApiClient(baseUrl: url);
@@ -164,7 +230,8 @@ class ImageGeneratorService {
     return res.bytes;
   }
 
-  /// Generates image with rich provider metadata (provider name, model, latency, isMock).
+  /// Generates image with rich provider metadata (provider name, model, latency).
+  /// Propagates real backend errors instead of masking failures with mock bytes.
   static Future<GeneratedResult> generateFullResult({
     required String prompt,
     AiImageStyle style = AiImageStyle.photorealistic,
@@ -174,151 +241,78 @@ class ImageGeneratorService {
     bool magicPrompt = true,
     int variants = 1,
   }) async {
-    final activeSeed = seed ?? (_rng.nextInt(900000) + 100000);
+    final res = await _apiClient.generate(
+      prompt: prompt,
+      style: style.apiKey,
+      aspect: aspectRatio.apiAspect,
+      seed: seed,
+      negativePrompt: negativePrompt,
+      magicPrompt: magicPrompt,
+      variants: variants,
+    );
 
-    // 1. First attempt: Sovereign Backend Proxy (port 8000)
-    try {
-      final res = await _apiClient.generate(
-        prompt: prompt,
-        style: style.name.toLowerCase(),
-        aspect: aspectRatio.apiAspect,
-        seed: activeSeed,
-        negativePrompt: negativePrompt,
-        magicPrompt: magicPrompt,
-        variants: variants,
+    if (res.images.isEmpty || res.isMock) {
+      throw const ImageApiException(
+        statusCode: 503,
+        code: 'IMAGE_GENERATION_FAILED',
+        message: 'No real image output returned by backend providers.',
       );
-
-      if (res.images.isNotEmpty) {
-        return GeneratedResult(
-          bytes: res.images.first,
-          provider: res.provider,
-          model: res.model,
-          seed: res.seed,
-          finalPrompt: res.finalPrompt,
-          negativePrompt: res.negativePrompt,
-          isMock: res.isMock,
-          latencyMs: res.latencyMs,
-          quotaRemaining: res.quotaRemaining,
-        );
-      }
-    } catch (e) {
-      debugPrint('[ImageGeneratorService] Backend generation call failed: $e. Attempting web proxy fallback.');
     }
 
-    // 2. High-speed Fallback: Local Web Server Proxy (/api/generate-image) - works on Web with ZERO CORS issues
-    try {
-      final promptWithStyle = '$prompt, ${style.promptModifier}';
-      final encodedPrompt = Uri.encodeComponent(promptWithStyle);
-      
-      String targetUrl;
-      if (kIsWeb) {
-        final origin = Uri.base.hasAuthority ? Uri.base.origin : 'http://localhost:8080';
-        targetUrl = '$origin/api/generate-image?prompt=$encodedPrompt&model=flux&width=${aspectRatio.width}&height=${aspectRatio.height}&seed=$activeSeed';
-      } else {
-        targetUrl = 'https://image.pollinations.ai/prompt/$encodedPrompt?model=flux&width=${aspectRatio.width}&height=${aspectRatio.height}&seed=$activeSeed&nologo=true';
-      }
-
-      final resp = await http.get(Uri.parse(targetUrl)).timeout(const Duration(seconds: 40));
-      if (resp.statusCode == 200 && resp.bodyBytes.length > 1200) {
-        return GeneratedResult(
-          bytes: resp.bodyBytes,
-          provider: 'pollinations_flux',
-          model: 'flux-1-schnell',
-          seed: activeSeed,
-          finalPrompt: promptWithStyle,
-          negativePrompt: '',
-          isMock: false,
-          latencyMs: 2500,
-        );
-      }
-    } catch (e) {
-      debugPrint('[ImageGeneratorService] Web proxy fallback failed: $e. Trying direct URL.');
-    }
-
-    // 3. Direct public Pollinations fallback
-    try {
-      final promptWithStyle = '$prompt, ${style.promptModifier}';
-      final directUrl = 'https://image.pollinations.ai/prompt/${Uri.encodeComponent(promptWithStyle)}'
-          '?model=flux&width=${aspectRatio.width}&height=${aspectRatio.height}&seed=$activeSeed&nologo=true';
-      final resp = await http.get(Uri.parse(directUrl)).timeout(const Duration(seconds: 25));
-      if (resp.statusCode == 200 && resp.bodyBytes.length > 1200) {
-        return GeneratedResult(
-          bytes: resp.bodyBytes,
-          provider: 'pollinations_direct',
-          model: 'flux',
-          seed: activeSeed,
-          finalPrompt: promptWithStyle,
-          negativePrompt: '',
-          isMock: false,
-          latencyMs: 3000,
-        );
-      }
-    } catch (_) {}
-
-    // Final fallback: Return cleanly watermarked Mock Image only if offline
-    final mockBytes = _createMockFallbackBytes(prompt, aspectRatio);
     return GeneratedResult(
-      bytes: mockBytes,
-      provider: 'mock_client',
-      model: 'simulation-card',
-      seed: activeSeed,
-      finalPrompt: prompt,
-      negativePrompt: '',
-      isMock: true,
-      latencyMs: 100,
+      bytes: res.images.first,
+      provider: res.provider,
+      model: res.model,
+      seed: res.seed,
+      finalPrompt: res.finalPrompt,
+      negativePrompt: res.negativePrompt,
+      isMock: res.isMock,
+      latencyMs: res.latencyMs,
+      quotaRemaining: res.quotaRemaining,
     );
   }
 
-  /// Generates multi-variant images (1 to 4)
+  /// Generates multi-variant images (1 to 4) strictly via backend API.
   static Future<List<GeneratedResult>> generateVariants({
     required String prompt,
     AiImageStyle style = AiImageStyle.photorealistic,
     AiAspectRatio aspectRatio = AiAspectRatio.square,
     int? seed,
+    String? negativePrompt,
+    bool magicPrompt = true,
     int variants = 4,
   }) async {
-    final activeSeed = seed ?? (_rng.nextInt(900000) + 100000);
-    try {
-      final res = await _apiClient.generate(
-        prompt: prompt,
-        style: style.name.toLowerCase(),
-        aspect: aspectRatio.apiAspect,
-        seed: activeSeed,
-        variants: variants,
-      );
+    final res = await _apiClient.generate(
+      prompt: prompt,
+      style: style.apiKey,
+      aspect: aspectRatio.apiAspect,
+      seed: seed,
+      negativePrompt: negativePrompt,
+      magicPrompt: magicPrompt,
+      variants: variants,
+    );
 
-      if (res.images.isNotEmpty) {
-        return res.images.asMap().entries.map((entry) {
-          return GeneratedResult(
-            bytes: entry.value,
-            provider: res.provider,
-            model: res.model,
-            seed: res.seed + entry.key,
-            finalPrompt: res.finalPrompt,
-            negativePrompt: res.negativePrompt,
-            isMock: res.isMock,
-            latencyMs: res.latencyMs,
-            quotaRemaining: res.quotaRemaining,
-          );
-        }).toList();
-      }
-    } catch (e) {
-      debugPrint('[ImageGeneratorService] Multi-variant backend call failed: $e. Falling back to multi-seed generation.');
+    if (res.images.isEmpty || res.isMock) {
+      throw const ImageApiException(
+        statusCode: 503,
+        code: 'IMAGE_GENERATION_FAILED',
+        message: 'No real image output returned by backend providers.',
+      );
     }
 
-    // Generate variants via fallback
-    final List<GeneratedResult> results = [];
-    final count = variants.clamp(1, 4);
-    for (int i = 0; i < count; i++) {
-      final item = await generateFullResult(
-        prompt: prompt,
-        style: style,
-        aspectRatio: aspectRatio,
-        seed: activeSeed + i * 37,
+    return res.images.asMap().entries.map((entry) {
+      return GeneratedResult(
+        bytes: entry.value,
+        provider: res.provider,
+        model: res.model,
+        seed: res.seed + entry.key,
+        finalPrompt: res.finalPrompt,
+        negativePrompt: res.negativePrompt,
+        isMock: res.isMock,
+        latencyMs: res.latencyMs,
+        quotaRemaining: res.quotaRemaining,
       );
-      results.add(item);
-    }
-    return results;
+    }).toList();
   }
 
   /// Generative image editing with text instructions
@@ -341,23 +335,5 @@ class ImageGeneratorService {
     required Uint8List imageBytes,
   }) async {
     return await _apiClient.describe(imageBytes: imageBytes);
-  }
-
-  /// Creates a fallback byte buffer with mock card
-  static Uint8List _createMockFallbackBytes(String prompt, AiAspectRatio aspect) {
-    // 1x1 transparent PNG fallback buffer if graphics offline
-    return Uint8List.fromList([
-      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00,
-      0x08, 0x06, 0x00, 0x00, 0x00, 0x5C, 0x72, 0xA8, 0x66, 0x00, 0x00, 0x00,
-      0x04, 0x67, 0x41, 0x4D, 0x41, 0x00, 0x00, 0xAF, 0xC8, 0x37, 0x05, 0x8A,
-      0xE9, 0x00, 0x00, 0x00, 0x19, 0x74, 0x45, 0x58, 0x74, 0x53, 0x6F, 0x66,
-      0x74, 0x77, 0x61, 0x72, 0x65, 0x00, 0x48, 0x69, 0x54, 0x65, 0x63, 0x68,
-      0x20, 0x4D, 0x6F, 0x63, 0x6B, 0x50, 0x6C, 0x61, 0x63, 0x65, 0x68, 0x6F,
-      0x6C, 0x64, 0x65, 0x72, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54,
-      0x78, 0x9C, 0x63, 0x60, 0x60, 0x00, 0x00, 0x00, 0x04, 0x00, 0x01, 0x4C,
-      0x07, 0xF8, 0xF9, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-      0x42, 0x60, 0x82,
-    ]);
   }
 }

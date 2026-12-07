@@ -11,11 +11,13 @@ import 'package:hitech/core/utils/image_download_helper.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
 import 'package:hitech/features/image_studio/presentation/widgets/before_after_slider.dart';
 import 'package:hitech/features/image_studio/presentation/widgets/debug_panel_overlay.dart';
+import 'package:hitech/features/image_studio/presentation/widgets/history_gallery_section.dart';
 import 'package:hitech/features/image_studio/presentation/widgets/inpainting_mask_editor.dart';
+import 'package:hitech/features/image_studio/presentation/widgets/prompt_composer_card.dart';
+import 'package:hitech/features/image_studio/presentation/widgets/studio_progress_and_error.dart';
 import 'package:hitech/features/image_studio/services/image_generator_service.dart';
 import 'package:hitech/features/image_studio/state/image_studio_controller.dart';
 import 'package:hitech/shared/widgets/glass_card.dart';
-import 'package:hitech/shared/widgets/gold_button.dart';
 
 class ImageGeneratorView extends ConsumerStatefulWidget {
   const ImageGeneratorView({super.key});
@@ -26,21 +28,37 @@ class ImageGeneratorView extends ConsumerStatefulWidget {
 
 class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
   final TextEditingController _promptController = TextEditingController();
+  final TextEditingController _enhancedController = TextEditingController();
+  final TextEditingController _seedController = TextEditingController();
+  final TextEditingController _historySearchController = TextEditingController();
+
   bool _isFinalPromptExpanded = false;
   bool _isEditHistoryExpanded = false;
 
   @override
   void initState() {
     super.initState();
-    final currentPrompt = ref.read(imageStudioControllerProvider).prompt;
-    if (currentPrompt.isNotEmpty) {
-      _promptController.text = currentPrompt;
+    final initial = ref.read(imageStudioControllerProvider);
+    if (initial.prompt.isNotEmpty) {
+      _promptController.text = initial.prompt;
+    }
+    if (initial.enhancedPromptPreview.isNotEmpty) {
+      _enhancedController.text = initial.enhancedPromptPreview;
+    }
+    if (initial.customSeed != null) {
+      _seedController.text = initial.customSeed.toString();
+    }
+    if (initial.historySearchQuery.isNotEmpty) {
+      _historySearchController.text = initial.historySearchQuery;
     }
   }
 
   @override
   void dispose() {
     _promptController.dispose();
+    _enhancedController.dispose();
+    _seedController.dispose();
+    _historySearchController.dispose();
     super.dispose();
   }
 
@@ -72,7 +90,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Image uploaded! Type instructions below (e.g. "make background sunny beach" or "chehre pe smile lao").',
+                'Image loaded! Describe what you want to change below.',
                 style: TextStyle(color: appTheme.text),
               ),
               behavior: SnackBarBehavior.floating,
@@ -89,19 +107,135 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
     }
   }
 
+  void _syncPromptInputsToNotifier() {
+    final notifier = ref.read(imageStudioControllerProvider.notifier);
+    notifier.setPrompt(_promptController.text.trim());
+    final enhancedText = _enhancedController.text.trim();
+    if (enhancedText.isNotEmpty) {
+      notifier.setEnhancedPromptPreview(enhancedText);
+    }
+    final seedText = _seedController.text.trim();
+    notifier.setCustomSeed(seedText.isEmpty ? null : int.tryParse(seedText));
+  }
+
   void _submit() {
-    final text = _promptController.text.trim();
-    if (text.isEmpty) {
+    final promptText = _promptController.text.trim();
+    final enhancedText = _enhancedController.text.trim();
+    if (promptText.isEmpty && enhancedText.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter a description or instruction!'),
+          content: Text('Please enter an image description or instruction.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
-    ref.read(imageStudioControllerProvider.notifier).setPrompt(text);
+    _syncPromptInputsToNotifier();
     ref.read(imageStudioControllerProvider.notifier).submitAction();
+  }
+
+  void _generateNew() {
+    final promptText = _promptController.text.trim();
+    final enhancedText = _enhancedController.text.trim();
+    if (promptText.isEmpty && enhancedText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter an image description.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    _syncPromptInputsToNotifier();
+    ref.read(imageStudioControllerProvider.notifier).generateImage();
+  }
+
+  void _applyEdit() {
+    final text = _promptController.text.trim();
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please describe what to edit on this image.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    _syncPromptInputsToNotifier();
+    ref.read(imageStudioControllerProvider.notifier).editCurrentImage();
+  }
+
+  void _enhancePreview() {
+    final text = _promptController.text.trim();
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a prompt first to preview its enhanced English version.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    _syncPromptInputsToNotifier();
+    ref.read(imageStudioControllerProvider.notifier).enhancePromptPreview();
+  }
+
+  Future<void> _copyPrompt(ImageStudioState state) async {
+    final toCopy = state.finalPrompt.trim().isNotEmpty
+        ? state.finalPrompt.trim()
+        : (state.enhancedPromptPreview.trim().isNotEmpty
+            ? state.enhancedPromptPreview.trim()
+            : state.prompt.trim());
+    if (toCopy.isEmpty) return;
+
+    await Clipboard.setData(ClipboardData(text: toCopy));
+    if (!mounted) return;
+    final appTheme = context.appTheme;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Prompt copied to clipboard!',
+          style: TextStyle(color: appTheme.text),
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: appTheme.surfaceHigh,
+      ),
+    );
+  }
+
+  Future<void> _downloadImage(Uint8List bytes, {String format = 'png'}) async {
+    try {
+      final fileName = 'HiTech_Studio_${DateTime.now().millisecondsSinceEpoch}.$format';
+      final savedPath = await downloadImageBytes(bytes, fileName: fileName, format: format);
+      if (!mounted) return;
+      if (savedPath != null) {
+        final appTheme = context.appTheme;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.download_done_rounded, color: appTheme.primary, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Image saved! ($savedPath)',
+                    style: GoogleFonts.inter(fontWeight: FontWeight.w500, color: appTheme.text),
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: appTheme.surfaceHigh,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Download failed: $e'), behavior: SnackBarBehavior.floating),
+      );
+    }
   }
 
   void _showPrivacyNotice() {
@@ -128,75 +262,23 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
             ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '• All requests are processed via your local sovereign backend proxy (port 8000).\n'
-              '• Zero API keys are stored in the Flutter application bundle.\n'
-              '• Prompts in English, Hindi, and Hinglish are faithfully enhanced without altering specific subjects or names.\n'
-              '• Sovereign Vault documents and encrypted keys are strictly isolated and never transmitted to image providers.',
-              style: TextStyle(color: appTheme.mutedText, fontSize: 13, height: 1.5),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: appTheme.surfaceHigh,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: appTheme.border),
-              ),
-              child: Text(
-                'Free Tier Notice: Providers have daily limits (50/day). If limits are reached, the system will seamlessly failover down your configured fallback chain or simulate via Mock mode.',
-                style: TextStyle(color: appTheme.primary, fontSize: 11.5),
-              ),
-            ),
-          ],
+        content: Text(
+          '• Image requests route through your local sovereign backend proxy.\n'
+          '• Zero API keys are stored in the Flutter app bundle.\n'
+          '• Hindi and Hinglish prompts are translated and expanded cleanly without transmitting Vault contents.',
+          style: TextStyle(color: appTheme.mutedText, fontSize: 13, height: 1.5),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Understood', style: TextStyle(color: appTheme.primary, fontWeight: FontWeight.bold)),
+            child: Text(
+              'Understood',
+              style: TextStyle(color: appTheme.primary, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
     );
-  }
-
-  Future<void> _downloadImage(Uint8List bytes, {String format = 'png'}) async {
-    try {
-      final fileName = 'HiTech_Studio_${DateTime.now().millisecondsSinceEpoch}.$format';
-      final savedPath = await downloadImageBytes(bytes, fileName: fileName, format: format);
-      if (!mounted) return;
-      if (savedPath != null) {
-        final appTheme = context.appTheme;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.download_done_rounded, color: appTheme.primary, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Image saved successfully! ($savedPath)',
-                    style: GoogleFonts.inter(fontWeight: FontWeight.w500, color: appTheme.text),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: appTheme.surfaceHigh,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download failed: $e'), behavior: SnackBarBehavior.floating),
-      );
-    }
   }
 
   void _showZoomDialog(BuildContext context, Uint8List imageBytes) {
@@ -225,7 +307,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                 decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
                 child: IconButton(
                   icon: const Icon(Icons.download_rounded, color: Colors.white, size: 26),
-                  tooltip: 'Download High-Res',
+                  tooltip: 'Download',
                   onPressed: () => _downloadImage(imageBytes),
                 ),
               ),
@@ -247,15 +329,14 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
     );
   }
 
-  void _sendToChat(String prompt, Uint8List bytes) {
+  void _sendToChat(String prompt) {
     ref.read(chatControllerProvider.notifier).sendMessage(
-      'Here is the generated image from Image Studio for "$prompt":\n\n'
-      '*(High-resolution visual generated via sovereign backend proxy)*',
-    );
+          'Generated in Image Studio for "$prompt".',
+        );
     final appTheme = context.appTheme;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Sent to Sovereign Chat!', style: TextStyle(color: appTheme.text)),
+        content: Text('Sent prompt summary to Chat!', style: TextStyle(color: appTheme.text)),
         behavior: SnackBarBehavior.floating,
         backgroundColor: appTheme.surfaceHigh,
       ),
@@ -264,6 +345,24 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<ImageStudioState>(imageStudioControllerProvider, (prev, next) {
+      if (prev?.prompt != next.prompt && _promptController.text != next.prompt) {
+        _promptController.text = next.prompt;
+      }
+      if (prev?.enhancedPromptPreview != next.enhancedPromptPreview &&
+          _enhancedController.text != next.enhancedPromptPreview) {
+        _enhancedController.text = next.enhancedPromptPreview;
+      }
+      final seedStr = next.customSeed?.toString() ?? '';
+      if (prev?.customSeed != next.customSeed && _seedController.text != seedStr) {
+        _seedController.text = seedStr;
+      }
+      if (prev?.historySearchQuery != next.historySearchQuery &&
+          _historySearchController.text != next.historySearchQuery) {
+        _historySearchController.text = next.historySearchQuery;
+      }
+    });
+
     final appTheme = context.appTheme;
     final isDark = appTheme.isDark;
     final primaryColor = appTheme.primary;
@@ -275,6 +374,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
 
     final hasTarget = state.lastGeneratedBytes != null || state.sourceReferenceImageBytes != null;
     final activeBytes = state.lastGeneratedBytes ?? state.sourceReferenceImageBytes;
+    final isBusy = state.isGenerating || state.isEditing;
 
     return Stack(
       children: [
@@ -289,11 +389,8 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                   // ─── Studio Top Status Bar ───
                   Row(
                     children: [
-                      // Active Mode Chip
                       _buildModeChip(state.detectedIntent, appTheme),
                       const SizedBox(width: 8),
-
-                      // Quota indicator
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
@@ -307,23 +404,22 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                             const SizedBox(width: 4),
                             Text(
                               'Quota: ${state.quotaRemaining ?? 50}/50 today',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: appTheme.text),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: appTheme.text,
+                              ),
                             ),
                           ],
                         ),
                       ),
-
                       const Spacer(),
-
-                      // Privacy Info button
                       IconButton(
                         icon: const Icon(Icons.privacy_tip_outlined, size: 18),
                         color: appTheme.mutedText,
                         tooltip: 'Privacy & Policy',
                         onPressed: _showPrivacyNotice,
                       ),
-
-                      // Debug Telemetry Toggle
                       IconButton(
                         icon: Icon(
                           Icons.bug_report_rounded,
@@ -331,7 +427,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                           color: state.showDebugPanel ? primaryColor : appTheme.mutedText,
                         ),
                         tooltip: 'Toggle AI Telemetry Overlay',
-                        onPressed: () => notifier.toggleDebugPanel(),
+                        onPressed: notifier.toggleDebugPanel,
                       ),
                     ],
                   ),
@@ -344,8 +440,11 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Viewport Header with Action Buttons
-                        Row(
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
                           children: [
                             Text(
                               state.showBeforeAfter
@@ -355,7 +454,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                                       : state.variantsList.length > 1
                                           ? 'Generated Variants (Select one)'
                                           : hasTarget
-                                              ? 'Active Studio Canvas'
+                                              ? 'Active Studio Result'
                                               : 'AI Visual Generation & Editing Studio',
                               style: GoogleFonts.inter(
                                 fontSize: 14,
@@ -363,58 +462,46 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                                 color: appTheme.text,
                               ),
                             ),
-                            const Spacer(),
-
-                            if (hasTarget && !state.showInpaintingEditor && !state.showBeforeAfter) ...[
-                              // New Canvas / Clear
-                              TextButton.icon(
-                                icon: Icon(Icons.restart_alt_rounded, size: 15, color: primaryColor),
-                                label: Text('New Canvas', style: TextStyle(color: primaryColor, fontSize: 12)),
-                                onPressed: () {
-                                  notifier.resetCanvas();
-                                  _promptController.clear();
-                                },
+                            if (hasTarget && !state.showInpaintingEditor && !state.showBeforeAfter)
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 4,
+                                runSpacing: 4,
+                                children: [
+                                  TextButton.icon(
+                                    icon: Icon(Icons.restart_alt_rounded, size: 15, color: primaryColor),
+                                    label: Text('New Canvas', style: TextStyle(color: primaryColor, fontSize: 12)),
+                                    onPressed: () {
+                                      notifier.resetCanvas();
+                                      _promptController.clear();
+                                      _enhancedController.clear();
+                                    },
+                                  ),
+                                  TextButton.icon(
+                                    icon: Icon(Icons.brush_rounded, size: 15, color: appTheme.mutedText),
+                                    label: Text('Inpaint', style: TextStyle(color: appTheme.mutedText, fontSize: 12)),
+                                    onPressed: notifier.toggleInpainting,
+                                  ),
+                                  if (state.originalBeforeBytes != null && state.lastGeneratedBytes != null)
+                                    TextButton.icon(
+                                      icon: Icon(Icons.compare_rounded, size: 15, color: appTheme.mutedText),
+                                      label: Text('Compare', style: TextStyle(color: appTheme.mutedText, fontSize: 12)),
+                                      onPressed: notifier.toggleBeforeAfter,
+                                    ),
+                                  IconButton(
+                                    icon: Icon(Icons.fullscreen_rounded, size: 20, color: appTheme.mutedText),
+                                    tooltip: 'Fullscreen',
+                                    onPressed: () => _showZoomDialog(context, activeBytes!),
+                                  ),
+                                ],
                               ),
-
-                              // Describe with AI Vision
-                              TextButton.icon(
-                                icon: Icon(Icons.remove_red_eye_rounded, size: 15, color: appTheme.mutedText),
-                                label: Text('Describe', style: TextStyle(color: appTheme.mutedText, fontSize: 12)),
-                                onPressed: () async {
-                                  await notifier.describeActiveImage();
-                                  _promptController.text = ref.read(imageStudioControllerProvider).prompt;
-                                },
-                              ),
-
-                              // Inpainting Brush
-                              TextButton.icon(
-                                icon: Icon(Icons.brush_rounded, size: 15, color: appTheme.mutedText),
-                                label: Text('Inpaint', style: TextStyle(color: appTheme.mutedText, fontSize: 12)),
-                                onPressed: () => notifier.toggleInpainting(),
-                              ),
-
-                              // Compare Before/After
-                              if (state.originalBeforeBytes != null && state.lastGeneratedBytes != null)
-                                TextButton.icon(
-                                  icon: Icon(Icons.compare_rounded, size: 15, color: appTheme.mutedText),
-                                  label: Text('Compare', style: TextStyle(color: appTheme.mutedText, fontSize: 12)),
-                                  onPressed: () => notifier.toggleBeforeAfter(),
-                                ),
-
-                              // Fullscreen Zoom
-                              IconButton(
-                                icon: Icon(Icons.fullscreen_rounded, size: 20, color: appTheme.mutedText),
-                                tooltip: 'Fullscreen',
-                                onPressed: () => _showZoomDialog(context, activeBytes!),
-                              ),
-                            ],
                           ],
                         ),
                         const SizedBox(height: 10),
 
                         // Viewport Body
                         ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 360, maxHeight: 520),
+                          constraints: const BoxConstraints(minHeight: 340, maxHeight: 500),
                           child: Container(
                             decoration: BoxDecoration(
                               color: isDark ? const Color(0xFF0F0F15) : appTheme.surfaceHigh,
@@ -428,60 +515,94 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                           ),
                         ),
 
-                        // Visible Mock Watermark Banner (Displayed if provider is mock)
-                        if (state.isMock && hasTarget) ...[
+                        // Model Attribution Bar (Requirement 7)
+                        if (state.lastGeneratedBytes != null &&
+                            !isBusy &&
+                            !state.showInpaintingEditor) ...[
                           const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF262010) : const Color(0xFFFFFBEB),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFFFFC107).withValues(alpha: 0.6)
-                                    : const Color(0xFFFDE68A),
-                                width: 1.0,
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: primaryColor.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: primaryColor.withValues(alpha: 0.4)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.memory_rounded, size: 14, color: primaryColor),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Model: ${state.activeModel} · ${GenerationProgressCard.formatProvider(state.activeProvider)}',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: primaryColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
-                                  color: isDark ? const Color(0xFFFFD54F) : const Color(0xFFD97706),
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
+                              if (state.activeSeed > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: appTheme.surfaceHigh,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: appTheme.border),
+                                  ),
                                   child: Text(
-                                    'Simulation Mode active. Set GEMINI_API_KEY in backend/.env for multimodal editing, or click "Generate New Image" for live AI generation.',
-                                    style: TextStyle(
-                                      color: isDark ? const Color(0xFFFFECB3) : const Color(0xFF92400E),
-                                      fontSize: 11,
+                                    'Seed: ${state.activeSeed}',
+                                    style: GoogleFonts.jetBrainsMono(
+                                      fontSize: 10.5,
+                                      color: appTheme.mutedText,
+                                    ),
+                                  ),
+                                ),
+                              if (state.latencyMs > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: appTheme.surfaceHigh,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: appTheme.border),
+                                  ),
+                                  child: Text(
+                                    '${(state.latencyMs / 1000).toStringAsFixed(1)}s',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 10.5,
+                                      color: appTheme.mutedText,
+                                    ),
+                                  ),
+                                ),
+                              if (state.cachedResult)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: appTheme.success.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: appTheme.success.withValues(alpha: 0.4)),
+                                  ),
+                                  child: Text(
+                                    'Cached Seed',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 10.5,
                                       fontWeight: FontWeight.w600,
+                                      color: appTheme.success,
                                     ),
                                   ),
                                 ),
-                                TextButton(
-                                  onPressed: () {
-                                    notifier.resetCanvas();
-                                    _promptController.clear();
-                                  },
-                                  child: Text(
-                                    'Reset Canvas',
-                                    style: TextStyle(
-                                      color: isDark ? const Color(0xFFFFD54F) : const Color(0xFFD97706),
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            ],
                           ),
                         ],
 
-                        // Quick Export / Action Toolbar
-                        if (hasTarget && !state.showInpaintingEditor && !state.showBeforeAfter) ...[
+                        // Result Actions Bar (Requirement 4: Download, Copy prompt, Regenerate, Make variation, Edit)
+                        if (hasTarget && !isBusy && !state.showInpaintingEditor && !state.showBeforeAfter) ...[
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 8,
@@ -490,7 +611,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                             children: [
                               ElevatedButton.icon(
                                 icon: const Icon(Icons.download_rounded, size: 16),
-                                label: const Text('Download PNG'),
+                                label: const Text('Download'),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: primaryColor,
                                   foregroundColor: onPrimary,
@@ -500,51 +621,81 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                                 onPressed: () => _downloadImage(activeBytes!, format: 'png'),
                               ),
                               OutlinedButton.icon(
-                                icon: const Icon(Icons.file_download_outlined, size: 16),
-                                label: const Text('JPG Format'),
+                                icon: const Icon(Icons.copy_rounded, size: 16),
+                                label: const Text('Copy prompt'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: appTheme.text,
+                                  side: BorderSide(color: appTheme.border),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: () => _copyPrompt(state),
+                              ),
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.refresh_rounded, size: 16),
+                                label: const Text('Regenerate'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: primaryColor,
+                                  side: BorderSide(color: primaryColor.withValues(alpha: 0.7)),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: () {
+                                  _syncPromptInputsToNotifier();
+                                  notifier.regenerate();
+                                },
+                              ),
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.auto_awesome_motion_rounded, size: 16),
+                                label: const Text('Make variation'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: appTheme.text,
+                                  side: BorderSide(color: appTheme.border),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: () {
+                                  _syncPromptInputsToNotifier();
+                                  notifier.makeVariation();
+                                },
+                              ),
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.edit_rounded, size: 16),
+                                label: const Text('Edit'),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: primaryColor,
                                   side: BorderSide(color: primaryColor),
                                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                 ),
-                                onPressed: () => _downloadImage(activeBytes!, format: 'jpg'),
+                                onPressed: () {
+                                  notifier.startEditingCurrentImage();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Edit mode active! Type your edit instruction below.',
+                                        style: TextStyle(color: appTheme.text),
+                                      ),
+                                      behavior: SnackBarBehavior.floating,
+                                      backgroundColor: appTheme.surfaceHigh,
+                                    ),
+                                  );
+                                },
                               ),
-                              ElevatedButton.icon(
-                                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                                label: const Text('Send to Chat'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: appTheme.surfaceHigh,
-                                  foregroundColor: appTheme.text,
-                                  side: BorderSide(color: appTheme.border),
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                onPressed: () => _sendToChat(state.prompt, activeBytes!),
+                              IconButton(
+                                tooltip: 'Creative Filters & Crop',
+                                icon: Icon(Icons.tune_rounded, size: 19, color: appTheme.mutedText),
+                                onPressed: () => notifier.transferToEditor(activeBytes!),
                               ),
-                              ElevatedButton.icon(
-                                icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
-                                label: const Text('Clear & Enhance'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: appTheme.surfaceHigh,
-                                  foregroundColor: primaryColor,
-                                  side: BorderSide(color: primaryColor.withValues(alpha: 0.6), width: 0.9),
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
+                              IconButton(
+                                tooltip: 'Clear & Enhance',
+                                icon: Icon(Icons.auto_fix_normal_rounded, size: 19, color: appTheme.mutedText),
                                 onPressed: () => notifier.transferToEnhancer(activeBytes!),
                               ),
-                              ElevatedButton.icon(
-                                icon: const Icon(Icons.tune_rounded, size: 16),
-                                label: const Text('Creative Canvas'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: appTheme.surfaceHigh,
-                                  foregroundColor: appTheme.text,
-                                  side: BorderSide(color: appTheme.border),
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                onPressed: () => notifier.transferToEditor(activeBytes!),
+                              IconButton(
+                                tooltip: 'Send to Chat',
+                                icon: Icon(Icons.chat_bubble_outline_rounded, size: 19, color: appTheme.mutedText),
+                                onPressed: () => _sendToChat(state.prompt),
                               ),
                             ],
                           ),
@@ -569,12 +720,18 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                                 Icon(Icons.auto_awesome_rounded, size: 15, color: primaryColor),
                                 const SizedBox(width: 8),
                                 Text(
-                                  'Magic Prompt Expansion & Translation Details',
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: primaryColor),
+                                  'Used Prompt Details',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: primaryColor,
+                                  ),
                                 ),
                                 const Spacer(),
                                 Icon(
-                                  _isFinalPromptExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                                  _isFinalPromptExpanded
+                                      ? Icons.expand_less_rounded
+                                      : Icons.expand_more_rounded,
                                   size: 18,
                                   color: appTheme.mutedText,
                                 ),
@@ -600,7 +757,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                     ),
                   ],
 
-                  // ─── Edit History Conversation Accordion ───
+                  // ─── Edit History Accordion ───
                   if (state.editSteps.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     GlassCard(
@@ -613,10 +770,14 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                             onTap: () => setState(() => _isEditHistoryExpanded = !_isEditHistoryExpanded),
                             child: Row(
                               children: [
-                                Icon(Icons.history_rounded, size: 16, color: isDark ? Colors.cyanAccent : primaryColor),
+                                Icon(
+                                  Icons.history_rounded,
+                                  size: 16,
+                                  color: isDark ? Colors.cyanAccent : primaryColor,
+                                ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  'Edit History Steps (${state.editSteps.length} modifications)',
+                                  'Edit History Steps (${state.editSteps.length})',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -625,7 +786,9 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                                 ),
                                 const Spacer(),
                                 Icon(
-                                  _isEditHistoryExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                                  _isEditHistoryExpanded
+                                      ? Icons.expand_less_rounded
+                                      : Icons.expand_more_rounded,
                                   size: 18,
                                   color: appTheme.mutedText,
                                 ),
@@ -648,7 +811,14 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                                           color: appTheme.surfaceHigh,
                                           borderRadius: BorderRadius.circular(6),
                                         ),
-                                        child: Text('#$idx', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: appTheme.text)),
+                                        child: Text(
+                                          '#$idx',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: appTheme.text,
+                                          ),
+                                        ),
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
@@ -658,7 +828,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                                         ),
                                       ),
                                       Text(
-                                        '${step.latencyMs}ms',
+                                        '${step.model} · ${step.latencyMs}ms',
                                         style: TextStyle(fontSize: 10, color: appTheme.mutedText),
                                       ),
                                     ],
@@ -674,308 +844,30 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
 
                   const SizedBox(height: 16),
 
-                  // ─── Unified Prompt & Edit Input Bar ───
-                  GlassCard(
-                    borderRadius: BorderRadius.circular(18),
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // If source image attached, show mini chip preview
-                        if (state.sourceReferenceImageBytes != null)
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF181C26) : appTheme.surfaceHigh,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: (isDark ? Colors.cyanAccent : primaryColor).withValues(alpha: 0.4),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Image.memory(
-                                    state.sourceReferenceImageBytes!,
-                                    width: 44,
-                                    height: 44,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Target Image Loaded',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
-                                          color: isDark ? Colors.cyanAccent : primaryColor,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Type instructions below in English or Hinglish to edit this image.',
-                                        style: TextStyle(fontSize: 11, color: appTheme.mutedText),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: Icon(Icons.close_rounded, size: 18, color: appTheme.mutedText),
-                                  onPressed: () => notifier.clearSourceImage(),
-                                  tooltip: 'Remove attached image',
-                                ),
-                              ],
-                            ),
-                          ),
-
-                        // Text Input
-                        TextField(
-                          controller: _promptController,
-                          maxLines: 3,
-                          minLines: 2,
-                          style: GoogleFonts.inter(
-                            fontSize: 14,
-                            color: appTheme.text,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: state.sourceReferenceImageBytes != null
-                                ? 'Describe edits (e.g. "make background sunny beach", "chehre pe smile lao", "change car color to red")...'
-                                : 'Describe image in English or Hindi/Hinglish (e.g. "Royal Enfield motorcycle on mountain highway" or "give me a mumbai city photo")...',
-                            hintStyle: GoogleFonts.inter(
-                              fontSize: 13,
-                              color: appTheme.mutedText,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: appTheme.border),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: appTheme.border),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: primaryColor, width: 1.5),
-                            ),
-                            filled: true,
-                            fillColor: isDark ? const Color(0xFF13131A) : appTheme.surfaceHigh,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-
-                        // Controls Row: Attach Image, Magic Prompt Switch, Style, Aspect, Variants
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            // Attach Image Button
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: appTheme.text,
-                                side: BorderSide(color: appTheme.border),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              ),
-                              onPressed: _pickImageForEdit,
-                              icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
-                              label: const Text('Upload Image to Edit', style: TextStyle(fontSize: 11)),
-                            ),
-
-                            // Magic Prompt Switch
-                            FilterChip(
-                              label: Text(
-                                '✨ Magic Prompt',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: state.magicPrompt ? primaryColor : appTheme.text,
-                                  fontWeight: state.magicPrompt ? FontWeight.w600 : FontWeight.w500,
-                                ),
-                              ),
-                              selected: state.magicPrompt,
-                              backgroundColor: appTheme.surfaceHigh,
-                              selectedColor: primaryColor.withValues(alpha: 0.14),
-                              checkmarkColor: primaryColor,
-                              side: BorderSide(color: state.magicPrompt ? primaryColor : appTheme.border),
-                              onSelected: (v) => notifier.setMagicPrompt(v),
-                            ),
-
-                            // Style Dropdown
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              decoration: BoxDecoration(
-                                color: appTheme.surfaceHigh,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: appTheme.border),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<AiImageStyle>(
-                                  value: state.selectedStyle,
-                                  dropdownColor: appTheme.surface,
-                                  iconEnabledColor: appTheme.mutedText,
-                                  style: TextStyle(fontSize: 11, color: appTheme.text, fontWeight: FontWeight.w500),
-                                  items: AiImageStyle.values.map((s) {
-                                    return DropdownMenuItem(value: s, child: Text(s.label));
-                                  }).toList(),
-                                  onChanged: (s) {
-                                    if (s != null) notifier.setStyle(s);
-                                  },
-                                ),
-                              ),
-                            ),
-
-                            // Aspect Ratio Dropdown
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              decoration: BoxDecoration(
-                                color: appTheme.surfaceHigh,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: appTheme.border),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<AiAspectRatio>(
-                                  value: state.selectedAspectRatio,
-                                  dropdownColor: appTheme.surface,
-                                  iconEnabledColor: appTheme.mutedText,
-                                  style: TextStyle(fontSize: 11, color: appTheme.text, fontWeight: FontWeight.w500),
-                                  items: AiAspectRatio.values.map((r) {
-                                    return DropdownMenuItem(value: r, child: Text(r.label));
-                                  }).toList(),
-                                  onChanged: (r) {
-                                    if (r != null) notifier.setAspectRatio(r);
-                                  },
-                                ),
-                              ),
-                            ),
-
-                            // Variants Dropdown (1 or 4)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              decoration: BoxDecoration(
-                                color: appTheme.surfaceHigh,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: appTheme.border),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<int>(
-                                  value: state.variants,
-                                  dropdownColor: appTheme.surface,
-                                  iconEnabledColor: appTheme.mutedText,
-                                  style: TextStyle(fontSize: 11, color: appTheme.text, fontWeight: FontWeight.w500),
-                                  items: const [
-                                    DropdownMenuItem(value: 1, child: Text('1 Variant')),
-                                    DropdownMenuItem(value: 4, child: Text('4 Variants Grid')),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v != null) notifier.setVariants(v);
-                                  },
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Action Submit Button
-                        if (hasTarget && !state.isGenerating && !state.isEditing) ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: GoldButton(
-                                  text: 'Generate New Image',
-                                  icon: Icons.auto_awesome_rounded,
-                                  onPressed: () {
-                                    final text = _promptController.text.trim();
-                                    if (text.isEmpty) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Please enter a description!'), behavior: SnackBarBehavior.floating),
-                                      );
-                                      return;
-                                    }
-                                    ref.read(imageStudioControllerProvider.notifier).setPrompt(text);
-                                    ref.read(imageStudioControllerProvider.notifier).generateImage();
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                flex: 2,
-                                child: OutlinedButton.icon(
-                                  icon: Icon(Icons.auto_fix_high_rounded, size: 16, color: primaryColor),
-                                  label: Text('Apply AI Edit', style: TextStyle(color: primaryColor, fontSize: 12, fontWeight: FontWeight.w600)),
-                                  style: OutlinedButton.styleFrom(
-                                    side: BorderSide(color: primaryColor),
-                                    padding: const EdgeInsets.symmetric(vertical: 14),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                  onPressed: () {
-                                    final text = _promptController.text.trim();
-                                    if (text.isEmpty) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Please enter what to edit!'), behavior: SnackBarBehavior.floating),
-                                      );
-                                      return;
-                                    }
-                                    ref.read(imageStudioControllerProvider.notifier).setPrompt(text);
-                                    ref.read(imageStudioControllerProvider.notifier).editCurrentImage();
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ] else ...[
-                          GoldButton(
-                            text: state.isGenerating
-                                ? 'Synthesizing Generative Image...'
-                                : state.isEditing
-                                    ? 'Applying Multimodal AI Edit...'
-                                    : 'Generate Image',
-                            icon: state.isGenerating || state.isEditing
-                                ? Icons.hourglass_top_rounded
-                                : Icons.auto_awesome_rounded,
-                            isLoading: state.isGenerating || state.isEditing,
-                            onPressed: (state.isGenerating || state.isEditing) ? null : _submit,
-                          ),
-                        ],
-
-                        if (state.generationError != null) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: appTheme.error.withValues(alpha: isDark ? 0.22 : 0.08),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: appTheme.error, width: 0.9),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.error_outline_rounded, color: appTheme.error, size: 18),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    state.generationError!,
-                                    style: TextStyle(color: appTheme.error, fontSize: 12),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                  // ─── Prompt Composer Card (Enhance Preview, Style Chips, Aspect, Seed, Errors) ───
+                  PromptComposerCard(
+                    promptController: _promptController,
+                    enhancedController: _enhancedController,
+                    seedController: _seedController,
+                    state: state,
+                    notifier: notifier,
+                    hasTarget: hasTarget,
+                    onPickImage: _pickImageForEdit,
+                    onSubmit: _submit,
+                    onGenerateNew: _generateNew,
+                    onApplyEdit: _applyEdit,
+                    onEnhancePreview: _enhancePreview,
                   ),
 
-                  // Prompt Ideas Carousel
+                  // ─── Popular Prompt Ideas ───
                   const SizedBox(height: 14),
                   Text(
-                    '✨ Popular Ideas (Click to try):',
-                    style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: primaryColor),
+                    'Quick Ideas (Tap to fill):',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: primaryColor,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   SizedBox(
@@ -998,19 +890,33 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
                           onPressed: () {
                             _promptController.text = sample;
                             notifier.setPrompt(sample);
+                            notifier.clearEnhancedPreview();
                           },
                         );
                       },
                     ),
                   ),
-                  const SizedBox(height: 20),
+
+                  const SizedBox(height: 16),
+
+                  // ─── Searchable Local History Gallery (Requirements 5 & 7) ───
+                  HistoryGallerySection(
+                    allItems: state.history,
+                    filteredItems: state.filteredHistory,
+                    searchController: _historySearchController,
+                    onSearchChanged: notifier.setHistorySearchQuery,
+                    onSelectItem: notifier.selectHistoryItem,
+                    onDeleteItem: notifier.deleteHistoryItem,
+                    onClearAll: notifier.clearHistory,
+                  ),
+
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
           ),
         ),
 
-        // Debug Overlay
         if (state.showDebugPanel)
           DebugPanelOverlay(
             provider: state.activeProvider,
@@ -1021,7 +927,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
             finalPrompt: state.finalPrompt.isNotEmpty ? state.finalPrompt : state.prompt,
             negativePrompt: state.negativePrompt,
             isMock: state.isMock,
-            onClose: () => notifier.toggleDebugPanel(),
+            onClose: notifier.toggleDebugPanel,
           ),
       ],
     );
@@ -1029,7 +935,6 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
 
   Widget _buildModeChip(String intent, AppThemeExtension appTheme) {
     final isDark = appTheme.isDark;
-    Color bg;
     Color border;
     IconData icon;
     String label;
@@ -1037,19 +942,16 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
     switch (intent) {
       case 'EDIT_UPLOADED':
         border = isDark ? Colors.cyanAccent : const Color(0xFF0284C7);
-        bg = border.withValues(alpha: 0.12);
         icon = Icons.drive_file_rename_outline_rounded;
-        label = 'EDIT UPLOADED IMAGE';
+        label = 'EDIT MODE';
         break;
       case 'CONTINUE_EDIT':
         border = isDark ? const Color(0xFF00E676) : const Color(0xFF059669);
-        bg = border.withValues(alpha: 0.12);
         icon = Icons.auto_fix_normal_rounded;
-        label = 'REFINE CURRENT IMAGE';
+        label = 'REFINE IMAGE';
         break;
       default:
         border = appTheme.primary;
-        bg = border.withValues(alpha: 0.12);
         icon = Icons.auto_awesome_rounded;
         label = 'GENERATE NEW';
         break;
@@ -1058,7 +960,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: bg,
+        color: border.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: border.withValues(alpha: 0.45), width: 0.9),
       ),
@@ -1069,7 +971,12 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
           const SizedBox(width: 5),
           Text(
             label,
-            style: TextStyle(color: border, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.8),
+            style: TextStyle(
+              color: border,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.8,
+            ),
           ),
         ],
       ),
@@ -1088,41 +995,24 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
         : Colors.black;
 
     if (state.isGenerating || state.isEditing) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 44,
-              height: 44,
-              child: CircularProgressIndicator(color: primaryColor, strokeWidth: 3),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              state.isEditing ? 'Multimodal AI is modifying your visual...' : 'Synthesizing High-Resolution AI Image...',
-              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: appTheme.text),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Running via sovereign backend proxy • Zero API keys in client',
-              style: TextStyle(fontSize: 11, color: appTheme.mutedText),
-            ),
-          ],
-        ),
+      return GenerationProgressCard(
+        stage: state.generationStage,
+        providerName: state.progressProvider,
+        modelName: state.progressModel,
+        isEditing: state.isEditing,
       );
     }
 
-    // 1. Before/After Split Mode
     if (state.showBeforeAfter && state.originalBeforeBytes != null && state.lastGeneratedBytes != null) {
       return BeforeAfterSlider(
         beforeBytes: state.originalBeforeBytes!,
         afterBytes: state.lastGeneratedBytes!,
-        onClose: () => notifier.toggleBeforeAfter(),
+        onClose: notifier.toggleBeforeAfter,
       );
     }
 
-    // 2. Inpainting Mode
-    if (state.showInpaintingEditor && (state.lastGeneratedBytes != null || state.sourceReferenceImageBytes != null)) {
+    if (state.showInpaintingEditor &&
+        (state.lastGeneratedBytes != null || state.sourceReferenceImageBytes != null)) {
       final img = state.lastGeneratedBytes ?? state.sourceReferenceImageBytes!;
       return InpaintingMaskEditor(
         imageBytes: img,
@@ -1133,11 +1023,10 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
             const SnackBar(content: Text('Mask saved! Now type instruction and hit Apply AI Edit.')),
           );
         },
-        onCancel: () => notifier.toggleInpainting(),
+        onCancel: notifier.toggleInpainting,
       );
     }
 
-    // 3. Multi-variant Grid (2x2)
     if (state.variantsList.length > 1) {
       return GridView.builder(
         padding: const EdgeInsets.all(8),
@@ -1185,13 +1074,26 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
       );
     }
 
-    // 4. Single Image Display
     final displayBytes = state.lastGeneratedBytes ?? state.sourceReferenceImageBytes;
     if (displayBytes != null) {
       return Image.memory(displayBytes, fit: BoxFit.contain);
     }
 
-    // 5. Empty State
+    if (state.structuredError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: FriendlyErrorCard(
+              error: state.structuredError!,
+              onRetry: notifier.retryLastAction,
+            ),
+          ),
+        ),
+      );
+    }
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -1218,7 +1120,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Enter any prompt to generate a new image, or upload an existing photo to edit it automatically.',
+              'Describe a scene in English, Hindi, or Hinglish, preview with Enhance, or upload an image to edit.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: appTheme.mutedText, height: 1.4),
             ),

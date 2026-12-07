@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -35,11 +36,45 @@ class MessageMarkdown extends StatelessWidget {
       listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.start,
       onTapLink: onTapLink,
       sizedImageBuilder: (config) {
+        final rawUri = config.uri.toString();
+        Widget imageWidget;
+        if (rawUri.startsWith('data:image/') && rawUri.contains(';base64,')) {
+          try {
+            final b64Part = rawUri.split(';base64,').last.trim();
+            final bytes = base64Decode(b64Part);
+            imageWidget = Image.memory(
+              bytes,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) => _buildBrokenImage(theme),
+            );
+          } catch (_) {
+            imageWidget = _buildBrokenImage(theme);
+          }
+        } else {
+          imageWidget = Image.network(
+            AppBackendConfig.resolveMediaUrl(rawUri),
+            fit: BoxFit.contain,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return Container(
+                height: 240,
+                color: theme.surfaceHigh,
+                alignment: Alignment.center,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                ),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) => _buildBrokenImage(theme),
+          );
+        }
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 8.0),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Container(
+              constraints: const BoxConstraints(maxWidth: 420),
               decoration: BoxDecoration(
                 border: Border.all(
                   color: accentColor.withValues(alpha: 0.35),
@@ -47,39 +82,7 @@ class MessageMarkdown extends StatelessWidget {
                 ),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Image.network(
-                AppBackendConfig.resolveMediaUrl(config.uri.toString()),
-                fit: BoxFit.contain,
-                loadingBuilder: (context, child, loadingProgress) {
-                  if (loadingProgress == null) return child;
-                  return Container(
-                    height: 240,
-                    color: theme.surfaceHigh,
-                    alignment: Alignment.center,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-                    ),
-                  );
-                },
-                errorBuilder: (context, error, stackTrace) => Container(
-                  height: 120,
-                  color: theme.surfaceHigh,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.broken_image_rounded, color: theme.mutedText),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Image preview unavailable',
-                        style: TextStyle(color: theme.mutedText, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              child: imageWidget,
             ),
           ),
         );
@@ -194,6 +197,26 @@ class MessageMarkdown extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildBrokenImage(AppThemeExtension theme) {
+    return Container(
+      height: 120,
+      color: theme.surfaceHigh,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.broken_image_rounded, color: theme.mutedText),
+          const SizedBox(width: 8),
+          Text(
+            'Image preview unavailable',
+            style: TextStyle(color: theme.mutedText, fontSize: 13),
+          ),
+        ],
       ),
     );
   }

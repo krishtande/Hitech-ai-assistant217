@@ -1,23 +1,98 @@
+import asyncio
 import base64
 import json
 import logging
 import random
-from typing import Optional, Dict, Any
-import httpx
+from typing import Any, Dict, List, Optional, Tuple
+
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types
 
 from backend.config import get_settings
-from backend.providers.image.base import BaseImageProvider, ImageResult
+from backend.providers.image.base import (
+    BaseImageProvider,
+    ImageGenerationError,
+    ImageProviderUnavailableError,
+    ImageResult,
+)
+from backend.services.gemini_models import (
+    get_gemini_discovery_state,
+    is_gemini_image_available,
+)
+from backend.services.security import redact_secrets
 
 logger = logging.getLogger("hitech.image.gemini")
+
+_ALLOWED_ASPECTS = {"1:1", "16:9", "9:16", "4:5"}
+
+
+def _detect_image_mime(image_bytes: bytes) -> str:
+    if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(image_bytes) > 12 and image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg"
+
+
+def _is_safety_block_text(text: str) -> bool:
+    low = (text or "").lower()
+    return any(
+        token in low
+        for token in ("safety", "prohibited", "blocklist", "blocked", "image_safety", "nsfw", "sexual", "harmful")
+    )
+
+
+def _extract_image_bytes_from_response(response: Any) -> Tuple[bytes, str]:
+    prompt_feedback = getattr(response, "prompt_feedback", None)
+    block_reason = str(getattr(prompt_feedback, "block_reason", "") or "").strip()
+    if block_reason and block_reason.upper() not in ("BLOCK_REASON_UNSPECIFIED", "NONE"):
+        raise ImageGenerationError(
+            "CONTENT_BLOCKED",
+            f"Prompt was blocked by Gemini safety filter ({block_reason}). Please adjust your prompt.",
+            status_code=400,
+        )
+
+    candidates = getattr(response, "candidates", None) or []
+    for cand in candidates:
+        finish_reason = str(getattr(cand, "finish_reason", "") or "").upper()
+        if any(tag in finish_reason for tag in ("SAFETY", "PROHIBITED", "BLOCKLIST", "SPII")):
+            raise ImageGenerationError(
+                "CONTENT_BLOCKED",
+                f"Output blocked by Gemini safety filter ({finish_reason}). Please try another prompt.",
+                status_code=400,
+            )
+        content = getattr(cand, "content", None)
+        parts = getattr(content, "parts", None) or []
+        for part in parts:
+            inline_data = getattr(part, "inline_data", None)
+            if inline_data is None:
+                continue
+            raw = getattr(inline_data, "data", None)
+            mime = getattr(inline_data, "mime_type", None) or "image/png"
+            if isinstance(raw, (bytes, bytearray)) and len(raw) > 0:
+                return bytes(raw), mime
+            if isinstance(raw, str) and raw.strip():
+                decoded = base64.b64decode(raw)
+                if decoded:
+                    return decoded, mime
+    raise RuntimeError("Gemini generateContent response contained no image output parts.")
+
+
+def _map_aspect_ratio(aspect: str) -> str:
+    cleaned = (aspect or "1:1").strip()
+    if cleaned in _ALLOWED_ASPECTS:
+        return cleaned
+    return "1:1"
 
 
 class GeminiImageProvider(BaseImageProvider):
     """
-    Google Gemini & Imagen AI Image Provider.
-    Supports:
-    1. Text-to-Image generation via Imagen 3 (imagen-3.0-generate-002).
-    2. Image editing via multimodal instruction editing.
-    3. Image description via Gemini 1.5 Flash Vision.
+    Google Gemini native image generation and editing provider using `generateContent`.
+    Configured via `GEMINI_IMAGE_MODEL` (default: `gemini-3.1-flash-lite-image`,
+    higher quality option: `gemini-3.1-flash-image`).
+    Verifies availability via startup `models.list()` so keys without image access
+    fail over immediately with zero network delay.
     """
 
     name: str = "gemini"
@@ -25,84 +100,149 @@ class GeminiImageProvider(BaseImageProvider):
     supports_edit: bool = True
     supports_describe: bool = True
 
-    def __init__(self, api_key: Optional[str] = None):
-        settings = get_settings()
-        self.api_key = api_key or settings.get_sanitized_gemini_key()
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+        client: Optional[Any] = None,
+    ):
+        self._explicit_api_key = api_key
+        self._explicit_model = model
+        self._explicit_client = client
+
+    def _effective_api_key(self) -> Optional[str]:
+        return self._explicit_api_key or get_settings().get_sanitized_gemini_key()
+
+    def _effective_model(self) -> str:
+        return (self._explicit_model or get_settings().GEMINI_IMAGE_MODEL or "gemini-3.1-flash-lite-image").strip()
+
+    def _build_client(self, api_key: str) -> Any:
+        if self._explicit_client is not None:
+            return self._explicit_client
+        return genai.Client(api_key=api_key)
 
     def is_configured(self) -> bool:
-        return bool(self.api_key)
+        api_key = self._effective_api_key()
+        if not api_key:
+            return False
+        if self._explicit_client is not None:
+            return True
+        return is_gemini_image_available(self._effective_model())
+
+    def _ensure_available_or_raise(self) -> Tuple[str, str]:
+        api_key = self._effective_api_key()
+        model = self._effective_model()
+        if not api_key:
+            raise ImageProviderUnavailableError(
+                "GEMINI_KEY_MISSING",
+                "Gemini API Key is not configured.",
+            )
+        if self._explicit_client is None and not is_gemini_image_available(model):
+            raise ImageProviderUnavailableError(
+                "GEMINI_IMAGE_MODEL_UNAVAILABLE",
+                f"Gemini image model '{model}' is not available on this API key according to startup models.list().",
+            )
+        return api_key, model
+
+    async def _call_image_generate_content(
+        self,
+        client: Any,
+        model: str,
+        contents: List[Any],
+        aspect_ratio: Optional[str] = None,
+    ) -> Tuple[bytes, str]:
+        image_cfg = (
+            types.ImageConfig(aspect_ratio=aspect_ratio)
+            if aspect_ratio and hasattr(types, "ImageConfig")
+            else None
+        )
+        config = types.GenerateContentConfig(
+            response_modalities=["IMAGE", "TEXT"],
+            image_config=image_cfg,
+        )
+
+        def _invoke() -> Any:
+            return client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=config,
+            )
+
+        try:
+            response = await asyncio.to_thread(_invoke)
+            return _extract_image_bytes_from_response(response)
+        except ImageGenerationError:
+            raise
+        except genai_errors.APIError as exc:
+            status_code = getattr(exc, "code", None)
+            safe_msg = redact_secrets(str(exc))
+            if status_code in (401, 403, 404) or "not found" in safe_msg.lower() or "permission" in safe_msg.lower():
+                raise ImageProviderUnavailableError(
+                    "GEMINI_IMAGE_ACCESS_DENIED",
+                    f"Gemini image model '{model}' rejected access ({status_code}): {safe_msg}",
+                ) from exc
+            if _is_safety_block_text(safe_msg):
+                raise ImageGenerationError(
+                    "CONTENT_BLOCKED",
+                    f"Prompt blocked by Gemini safety policy: {safe_msg}",
+                    status_code=400,
+                ) from exc
+            if status_code == 429:
+                raise RuntimeError("Gemini image rate limit reached (HTTP 429).") from exc
+            raise RuntimeError(f"Gemini image request failed ({status_code}): {safe_msg}") from exc
+        except ImageProviderUnavailableError:
+            raise
+        except Exception as exc:
+            safe_msg = redact_secrets(str(exc))
+            if _is_safety_block_text(safe_msg):
+                raise ImageGenerationError(
+                    "CONTENT_BLOCKED",
+                    f"Prompt blocked by Gemini safety policy: {safe_msg}",
+                    status_code=400,
+                ) from exc
+            if "404" in safe_msg or "not found" in safe_msg.lower() or "permission" in safe_msg.lower():
+                raise ImageProviderUnavailableError(
+                    "GEMINI_IMAGE_ACCESS_DENIED",
+                    f"Gemini image model '{model}' unavailable: {safe_msg}",
+                ) from exc
+            raise RuntimeError(f"Gemini image generation failed: {safe_msg}") from exc
 
     async def generate(
         self,
         prompt: str,
-        style: str = "photorealistic",
+        style: str = "photoreal",
         aspect: str = "1:1",
         seed: Optional[int] = None,
         negative_prompt: Optional[str] = None,
         width: int = 1024,
         height: int = 1024,
     ) -> ImageResult:
-        if not self.is_configured():
-            raise ValueError(
-                "Gemini API Key is not configured. Please set GEMINI_API_KEY in backend/.env."
-            )
-
+        api_key, model = self._ensure_available_or_raise()
         active_seed = seed if seed is not None else random.randint(100000, 9999999)
+        aspect_ratio = _map_aspect_ratio(aspect)
 
-        # Map aspect ratios to Imagen supported values: "1:1", "3:4", "4:3", "9:16", "16:9"
-        aspect_ratio = "1:1"
-        if aspect in ["16:9", "wide"]:
-            aspect_ratio = "16:9"
-        elif aspect in ["9:16", "reel", "story"]:
-            aspect_ratio = "9:16"
-        elif aspect in ["4:5", "portrait", "3:4"]:
-            aspect_ratio = "3:4"
-
-        url = "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict"
-
-        payload = {
-            "instances": [{"prompt": prompt}],
-            "parameters": {
-                "sampleCount": 1,
-                "aspectRatio": aspect_ratio,
-                "outputMimeType": "image/jpeg",
-            },
-        }
-
+        final_prompt = prompt.strip()
         if negative_prompt:
-            payload["parameters"]["negativePrompt"] = negative_prompt
+            final_prompt = f"{final_prompt}\nAvoid: {negative_prompt.strip()}"
 
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            resp = await client.post(
-                url,
-                headers={"x-goog-api-key": self.api_key or ""},
-                json=payload,
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                predictions = data.get("predictions", [])
-                if predictions and "bytesBase64Encoded" in predictions[0]:
-                    raw_b64 = predictions[0]["bytesBase64Encoded"]
-                    image_bytes = base64.b64decode(raw_b64)
-                    return ImageResult(
-                        image_bytes=image_bytes,
-                        mime_type="image/jpeg",
-                        seed=active_seed,
-                        provider="gemini",
-                        model="imagen-3.0-generate-002",
-                        final_prompt=prompt,
-                        negative_prompt=negative_prompt or "",
-                        is_mock=False,
-                    )
-                raise RuntimeError(f"Unexpected response structure from Imagen 3: {data}")
-            elif resp.status_code == 429:
-                raise RuntimeError("Google AI Studio quota / rate limit reached (HTTP 429).")
-            elif resp.status_code == 404 or "not found" in resp.text.lower():
-                raise RuntimeError(
-                    f"Imagen model endpoint unavailable on current API key tier. Error: {resp.text}"
-                )
-            else:
-                raise RuntimeError(f"Google Imagen generation failed HTTP {resp.status_code}: {resp.text}")
+        client = self._build_client(api_key)
+        image_bytes, mime_type = await self._call_image_generate_content(
+            client=client,
+            model=model,
+            contents=[final_prompt],
+            aspect_ratio=aspect_ratio,
+        )
+
+        return ImageResult(
+            image_bytes=image_bytes,
+            mime_type=mime_type,
+            seed=active_seed,
+            provider="gemini",
+            model=model,
+            final_prompt=prompt.strip(),
+            negative_prompt=negative_prompt or "",
+            is_mock=False,
+        )
 
     async def edit(
         self,
@@ -112,111 +252,73 @@ class GeminiImageProvider(BaseImageProvider):
         seed: Optional[int] = None,
     ) -> ImageResult:
         """
-        Executes generative image edit using Google Gemini multimodal capabilities.
+        Executes image editing using the SAME GEMINI_IMAGE_MODEL via `generateContent`
+        by passing the source image(s) alongside the natural-language edit instruction.
         """
-        if not self.is_configured():
-            raise ValueError(
-                "Gemini API Key is not configured. Please set GEMINI_API_KEY in backend/.env."
-            )
-
+        api_key, model = self._ensure_available_or_raise()
         active_seed = seed if seed is not None else random.randint(100000, 9999999)
-        b64_image = base64.b64encode(image_bytes).decode("utf-8")
 
-        # Use Gemini 2.5 Flash to synthesize edit instructions or multimodal image output
-        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        src_mime = _detect_image_mime(image_bytes)
+        parts: List[Any] = [
+            f"Edit the provided image strictly following this instruction while keeping unmodified areas intact: {instruction.strip()}",
+            types.Part.from_bytes(data=image_bytes, mime_type=src_mime),
+        ]
+        if mask_bytes:
+            parts.append("Mask highlighting regions to edit:")
+            parts.append(types.Part.from_bytes(data=mask_bytes, mime_type=_detect_image_mime(mask_bytes)))
 
-        system_instruction = (
-            "You are a professional image editing agent. The user has provided an image and an edit instruction. "
-            "Formulate an ultra-detailed, precise descriptive prompt for generating the edited version of this exact scene "
-            "incorporating ONLY the user's requested modifications while preserving all other elements, lighting, composition, and subjects. "
-            "Output strictly the refined image prompt."
+        client = self._build_client(api_key)
+        edited_bytes, mime_type = await self._call_image_generate_content(
+            client=client,
+            model=model,
+            contents=parts,
+            aspect_ratio=None,
         )
 
-        body = {
-            "contents": [
-                {
-                    "parts": [
-                        {"text": f"{system_instruction}\n\nUser Instruction: {instruction}"},
-                        {
-                            "inline_data": {
-                                "mime_type": "image/jpeg",
-                                "data": b64_image,
-                            }
-                        },
-                    ]
-                }
-            ],
-            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 300},
-        }
-
-        async with httpx.AsyncClient(timeout=35.0) as client:
-            resp = await client.post(
-                url,
-                headers={"x-goog-api-key": self.api_key or ""},
-                json=body,
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                try:
-                    refined_prompt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                except Exception:
-                    refined_prompt = instruction
-
-                logger.info(f"Refined edit prompt generated (chars={len(refined_prompt)})")
-                # Generate revised image based on the refined prompt
-                result = await self.generate(prompt=refined_prompt, seed=active_seed)
-                result.final_prompt = refined_prompt
-                return result
-            else:
-                raise RuntimeError(f"Gemini image edit analysis failed HTTP {resp.status_code}: {resp.text}")
+        return ImageResult(
+            image_bytes=edited_bytes,
+            mime_type=mime_type,
+            seed=active_seed,
+            provider="gemini",
+            model=model,
+            final_prompt=instruction.strip(),
+            is_mock=False,
+        )
 
     async def describe(self, image_bytes: bytes) -> Dict[str, Any]:
-        """
-        Analyzes an image and returns prompt, tags, subjects, and colors.
-        """
-        if not self.is_configured():
-            raise ValueError("Gemini API Key is not configured.")
+        """Analyzes an image and returns structured prompt, tags, subjects, and colors."""
+        api_key = self._effective_api_key()
+        if not api_key:
+            raise ImageProviderUnavailableError("GEMINI_KEY_MISSING", "Gemini API Key is not configured.")
 
-        b64_image = base64.b64encode(image_bytes).decode("utf-8")
-        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        settings = get_settings()
+        discovery = get_gemini_discovery_state()
+        vision_model = (
+            discovery.active_chat_model
+            or settings.TITLE_MODEL
+            or settings.CHAT_MODEL
+        )
 
         prompt_text = (
             "Analyze this image and describe it for an AI image generator. "
             "Return valid JSON only with keys: 'prompt' (detailed 2-sentence description), "
-            "'tags' (list of 5 visual tags), 'subjects' (list of main entities), 'colors' (list of 3 dominant colors). "
-            "Do not include markdown code fences or extra text."
+            "'tags' (list of 5 visual tags), 'subjects' (list of main entities), 'colors' (list of 3 dominant colors)."
         )
+        client = self._build_client(api_key)
+        img_part = types.Part.from_bytes(data=image_bytes, mime_type=_detect_image_mime(image_bytes))
 
-        body = {
-            "contents": [
-                {
-                    "parts": [
-                        {"text": prompt_text},
-                        {
-                            "inline_data": {
-                                "mime_type": "image/jpeg",
-                                "data": b64_image,
-                            }
-                        },
-                    ]
-                }
-            ],
-            "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
-        }
-
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            resp = await client.post(
-                url,
-                headers={"x-goog-api-key": self.api_key or ""},
-                json=body,
+        def _invoke() -> str:
+            resp = client.models.generate_content(
+                model=vision_model,
+                contents=[prompt_text, img_part],
+                config=types.GenerateContentConfig(
+                    temperature=0.2,
+                    response_mime_type="application/json",
+                ),
             )
-            if resp.status_code == 200:
-                data = resp.json()
-                raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                # Clean possible markdown fences
-                if raw_text.startswith("```"):
-                    raw_text = raw_text.split("\n", 1)[1]
-                    raw_text = raw_text.rsplit("\n", 1)[0]
-                return json.loads(raw_text)
-            else:
-                raise RuntimeError(f"Image description failed HTTP {resp.status_code}: {resp.text}")
+            return (getattr(resp, "text", None) or "").strip()
+
+        raw_text = await asyncio.to_thread(_invoke)
+        if raw_text.startswith("```"):
+            raw_text = raw_text.split("\n", 1)[1].rsplit("\n", 1)[0]
+        return json.loads(raw_text)

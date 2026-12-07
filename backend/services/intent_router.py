@@ -1,12 +1,11 @@
 import logging
 import re
-from typing import Optional, Dict, Any, Tuple
+from typing import Any, Dict
 
-from backend.services.magic_prompt import clean_conversational_prompt, rule_based_translation
+from backend.services.magic_prompt import call_title_model_magic_prompt, clean_conversational_prompt
 
 logger = logging.getLogger("hitech.image.intent_router")
 
-# Edit action keyword patterns
 EDIT_PATTERNS = [
     (r"(?:remove|delete|erase|hatao|hata\s+do|mitao)", "object_removal"),
     (r"(?:add|insert|include|daalo|jodo|lagao|banao)", "object_addition"),
@@ -30,16 +29,15 @@ def classify_intent(
     is_subsequent_edit: bool = False,
 ) -> Dict[str, Any]:
     """
-    Classifies the user's intent:
+    Classifies user image intent cleanly without rule-based translation tables:
     - GENERATE_NEW
     - EDIT_UPLOADED
     - CONTINUE_EDIT
     """
     lower = prompt.lower().strip()
+    cleaned = clean_conversational_prompt(prompt)
 
-    # If user explicitly asks for a new image even if an image was open
     if any(re.search(pat, lower) for pat in NEW_IMAGE_TRIGGERS):
-        cleaned = clean_conversational_prompt(prompt)
         return {
             "intent": "GENERATE_NEW",
             "operation": "new_generation",
@@ -48,9 +46,7 @@ def classify_intent(
             "requires_image": False,
         }
 
-    # If no image is provided, default to GENERATE_NEW
     if not has_image:
-        cleaned = clean_conversational_prompt(prompt)
         return {
             "intent": "GENERATE_NEW",
             "operation": "new_generation",
@@ -59,24 +55,26 @@ def classify_intent(
             "requires_image": False,
         }
 
-    # If image IS provided, classify as edit
     operation = "general_edit"
     for pattern, op_name in EDIT_PATTERNS:
         if re.search(pattern, lower):
             operation = op_name
             break
 
-    # Determine whether it is first edit on uploaded image or subsequent iterative edit
     intent_type = "CONTINUE_EDIT" if is_subsequent_edit else "EDIT_UPLOADED"
-
-    # Translate instruction if Hinglish
-    cleaned_instruction = clean_conversational_prompt(prompt)
-    translated_instruction = rule_based_translation(cleaned_instruction)
-
     return {
         "intent": intent_type,
         "operation": operation,
-        "instruction": translated_instruction or prompt.strip(),
+        "instruction": cleaned or prompt.strip(),
         "confidence": 0.9,
         "requires_image": True,
     }
+
+
+async def translate_edit_instruction(instruction: str) -> str:
+    """Translates Hindi/Hinglish edit instruction cleanly using TITLE_MODEL when available."""
+    cleaned = clean_conversational_prompt(instruction)
+    llm_res = await call_title_model_magic_prompt(cleaned, "photoreal", "1:1")
+    if llm_res and llm_res.get("translated_subject"):
+        return llm_res["translated_subject"].strip()
+    return cleaned or instruction.strip()

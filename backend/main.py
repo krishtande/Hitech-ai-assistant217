@@ -1,13 +1,15 @@
+import asyncio
 import base64
 from contextlib import asynccontextmanager
 import datetime
+import hashlib
 import io
 import json
 import logging
 import mimetypes
 from pathlib import Path
 import time
-from typing import AsyncIterator, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, Optional
 import urllib.parse
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, status
@@ -59,6 +61,7 @@ from backend.providers.image import (
     execute_describe_with_fallback,
     list_available_providers,
 )
+from backend.providers.image.base import ImageGenerationError
 from backend.services.auth import create_device_token, verify_device_token
 from backend.services.limiter import (
     ai_rate_limit,
@@ -87,8 +90,12 @@ from backend.services.request_meta import (
 from backend.services.security import install_log_redaction, redact_secrets
 from backend.services.signals import SignalsFetchError, fetch_signals
 from backend.services.transcribe import transcribe_audio_bytes
-from backend.services.magic_prompt import expand_magic_prompt
-from backend.services.intent_router import classify_intent
+from backend.services.magic_prompt import (
+    dimensions_for_aspect,
+    expand_magic_prompt,
+    normalize_style,
+)
+from backend.services.intent_router import classify_intent, translate_edit_instruction
 
 # Configure privacy-compliant structured logging (redacts API keys and sensitive query strings)
 logging.basicConfig(
@@ -139,6 +146,20 @@ async def llm_provider_exception_handler(request: Request, exc: LlmProviderError
     )
 
 
+@app.exception_handler(ImageGenerationError)
+async def image_generation_exception_handler(request: Request, exc: ImageGenerationError) -> JSONResponse:
+    safe_msg = redact_secrets(exc.message)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "status": "error",
+            "code": exc.code,
+            "message": safe_msg,
+            "detail": safe_msg,
+        },
+    )
+
+
 @app.exception_handler(ValueError)
 async def value_error_exception_handler(request: Request, exc: ValueError) -> JSONResponse:
     return JSONResponse(
@@ -157,9 +178,41 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 # ------------------------------------------------------------------------------
-# Daily Quota Tracking (Memory-backed with daily auto-reset)
+# Daily Per-Device Image Quota & Hash Cache (Memory-backed)
 # ------------------------------------------------------------------------------
 _QUOTA_USAGE: dict[str, dict[str, int | str]] = {}
+_IMAGE_RESPONSE_CACHE: dict[str, tuple[float, dict]] = {}
+_IMAGE_CACHE_TTL_SECONDS: float = 3600.0  # 1 hour for deterministic prompt+style+aspect+seed
+_IMAGE_CACHE_MAX_ENTRIES: int = 128
+
+
+def clear_image_caches_and_quotas() -> None:
+    """Reset per-device daily image quota and image generation cache (used in tests)."""
+    _QUOTA_USAGE.clear()
+    _IMAGE_RESPONSE_CACHE.clear()
+
+
+def _resolve_quota_device_id(request: Request) -> str:
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        try:
+            dev_id = verify_device_token(auth_header)
+            if dev_id:
+                return f"dev:{dev_id}"
+        except HTTPException:
+            pass
+    header_dev = (request.headers.get("X-Device-Id") or "").strip()
+    if header_dev:
+        return f"dev:{header_dev[:128]}"
+    return f"ip:{get_client_ip(request)}"
+
+
+def _get_remaining_image_quota(client_id: str) -> int:
+    today = datetime.date.today().isoformat()
+    entry = _QUOTA_USAGE.get(client_id)
+    if not entry or entry.get("date") != today:
+        return max(0, get_settings().IMAGE_DAILY_QUOTA)
+    return max(0, get_settings().IMAGE_DAILY_QUOTA - int(entry.get("count", 0)))
 
 
 def _check_and_increment_image_quota(client_id: str) -> int:
@@ -177,6 +230,19 @@ def _check_and_increment_image_quota(client_id: str) -> int:
         )
     _QUOTA_USAGE[client_id]["count"] = usage + 1
     return max(0, daily_quota - (usage + 1))
+
+
+def _ensure_quota_available(client_id: str) -> None:
+    today = datetime.date.today().isoformat()
+    entry = _QUOTA_USAGE.get(client_id)
+    usage = int(entry.get("count", 0)) if entry and entry.get("date") == today else 0
+    daily_quota = get_settings().IMAGE_DAILY_QUOTA
+    if usage >= daily_quota:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Daily image generation quota reached ({daily_quota}/{daily_quota}). Resets at midnight.",
+            headers={"Retry-After": "3600"},
+        )
 
 
 ALLOWED_IMAGE_MIMES = {"image/jpeg", "image/png", "image/webp"}
@@ -713,73 +779,243 @@ async def intent_route_endpoint(request: Request, req: IntentRouteRequest):
     )
 
 
-@app.post("/v1/image/generate", response_model=ImageGenerateResponse)
-@limiter.limit(image_rate_limit)
-async def v1_generate_image(request: Request, req: ImageGenerateRequest):
-    """
-    Primary Image Studio generation endpoint.
-    Enforces strict per-IP image rate limit and daily IP quota.
-    """
-    client_ip = get_client_ip(request)
-    quota_left = _check_and_increment_image_quota(client_ip)
+async def _generate_image_payload(
+    device_key: str,
+    req: ImageGenerateRequest,
+    on_event: Optional[Callable[[str, Dict[str, Any]], Awaitable[None]]] = None,
+) -> Dict[str, Any]:
+    """Shared generation workflow used by both JSON `/v1/image/generate` and SSE `/v1/image/generate/stream`."""
+    _ensure_quota_available(device_key)
 
+    norm_style = normalize_style(req.style)
     start_time = time.time()
-    logger.info(f"Generating image (style={req.style}, variants={req.variants}, prompt_chars={len(req.prompt)})")
+
+    cache_key: Optional[str] = None
+    if req.seed is not None and req.variants == 1 and not req.negative_prompt:
+        raw_hash_input = f"{req.prompt.strip()}|{norm_style}|{req.aspect}|{req.seed}"
+        cache_key = hashlib.sha256(raw_hash_input.encode("utf-8")).hexdigest()
+        cached_entry = _IMAGE_RESPONSE_CACHE.get(cache_key)
+        if cached_entry and (start_time - cached_entry[0]) < _IMAGE_CACHE_TTL_SECONDS:
+            payload = dict(cached_entry[1])
+            payload["cached"] = True
+            payload["latency_ms"] = int((time.time() - start_time) * 1000)
+            payload["quota_remaining"] = _get_remaining_image_quota(device_key)
+            if on_event is not None:
+                await on_event(
+                    "progress",
+                    {
+                        "stage": "finalising",
+                        "provider": payload.get("provider", "cache"),
+                        "model": payload.get("model", ""),
+                        "message": "Finalising",
+                    },
+                )
+            return payload
+
+    logger.info(f"Generating image (style={norm_style}, aspect={req.aspect}, variants={req.variants}, prompt_chars={len(req.prompt)})")
+
+    if on_event is not None and req.magic_prompt:
+        await on_event(
+            "progress",
+            {
+                "stage": "enhancing",
+                "provider": "gemini",
+                "model": get_settings().TITLE_MODEL,
+                "message": "Enhancing prompt",
+            },
+        )
 
     expanded_meta = await expand_magic_prompt(
         prompt=req.prompt,
-        style=req.style,
+        style=norm_style,
         aspect=req.aspect,
         enable_magic=req.magic_prompt,
     )
     final_prompt = expanded_meta["final_prompt"]
     neg_prompt = req.negative_prompt or expanded_meta["negative_prompt"]
+    if on_event is not None and req.magic_prompt:
+        await on_event(
+            "enhanced",
+            {
+                "original_prompt": req.prompt,
+                "final_prompt": final_prompt,
+                "negative_prompt": neg_prompt,
+            },
+        )
 
-    aspect_map = {
-        "1:1": (1024, 1024),
-        "4:5": (896, 1152),
-        "9:16": (768, 1344),
-        "16:9": (1344, 768),
-    }
-    width, height = aspect_map.get(req.aspect, (1024, 1024))
-
+    width, height = dimensions_for_aspect(req.aspect)
     images_b64 = []
     active_seed = req.seed if req.seed is not None else int(time.time() * 1000) % 10000000
     used_provider = "unknown"
     used_model = "unknown"
+    used_mime = "image/jpeg"
     is_mock = False
+
+    async def _forward_progress(stage: str, provider_name: str, model_name: Optional[str]) -> None:
+        if on_event is not None:
+            await on_event(
+                "progress",
+                {
+                    "stage": stage,
+                    "provider": provider_name,
+                    "model": model_name or provider_name,
+                    "message": "Generating",
+                },
+            )
 
     for i in range(req.variants):
         variant_seed = active_seed + i
         res = await execute_generate_with_fallback(
             prompt=final_prompt,
-            style=req.style,
+            style=norm_style,
             aspect=req.aspect,
             seed=variant_seed,
             negative_prompt=neg_prompt,
             width=width,
             height=height,
+            on_progress=_forward_progress if on_event is not None else None,
         )
         images_b64.append(base64.b64encode(res.image_bytes).decode("utf-8"))
-        used_provider = res.provider
-        used_model = res.model
-        is_mock = res.is_mock
+        used_provider = res.provider if isinstance(res.provider, str) and res.provider else "unknown"
+        used_model = res.model if isinstance(res.model, str) and res.model else "unknown"
+        used_mime = res.mime_type if isinstance(res.mime_type, str) and res.mime_type else "image/jpeg"
+        is_mock = bool(res.is_mock) if isinstance(res.is_mock, bool) else False
 
+    if on_event is not None:
+        await on_event(
+            "progress",
+            {
+                "stage": "finalising",
+                "provider": used_provider,
+                "model": used_model,
+                "message": "Finalising",
+            },
+        )
+
+    quota_left = _check_and_increment_image_quota(device_key)
     latency_ms = int((time.time() - start_time) * 1000)
 
-    return ImageGenerateResponse(
-        status="ok",
-        images=images_b64,
-        mime_type="image/jpeg",
-        seed=active_seed,
-        provider=used_provider,
-        model=used_model,
-        original_prompt=req.prompt,
-        final_prompt=final_prompt,
-        negative_prompt=neg_prompt,
-        is_mock=is_mock,
-        latency_ms=latency_ms,
-        quota_remaining=quota_left,
+    response_dict = {
+        "status": "ok",
+        "images": images_b64,
+        "mime_type": used_mime,
+        "seed": active_seed,
+        "provider": used_provider,
+        "model": used_model,
+        "original_prompt": req.prompt,
+        "final_prompt": final_prompt,
+        "negative_prompt": neg_prompt,
+        "is_mock": is_mock,
+        "cached": False,
+        "latency_ms": latency_ms,
+        "quota_remaining": quota_left,
+    }
+    if cache_key is not None and not is_mock:
+        if len(_IMAGE_RESPONSE_CACHE) >= _IMAGE_CACHE_MAX_ENTRIES:
+            oldest_key = next(iter(_IMAGE_RESPONSE_CACHE))
+            _IMAGE_RESPONSE_CACHE.pop(oldest_key, None)
+        _IMAGE_RESPONSE_CACHE[cache_key] = (time.time(), dict(response_dict))
+
+    return response_dict
+
+
+@app.post("/v1/image/generate", response_model=ImageGenerateResponse)
+@limiter.limit(image_rate_limit)
+async def v1_generate_image(request: Request, req: ImageGenerateRequest):
+    """
+    Primary Image Studio & Chat inline generation endpoint.
+    Enforces per-device IMAGE_DAILY_QUOTA, caches deterministic seeds by hash(prompt+style+aspect+seed),
+    and fails cleanly with explicit error codes instead of returning fake placeholders.
+    """
+    device_key = _resolve_quota_device_id(request)
+    response_dict = await _generate_image_payload(device_key=device_key, req=req)
+    return ImageGenerateResponse(**response_dict)
+
+
+@app.post("/v1/image/generate/stream")
+@limiter.limit(image_rate_limit)
+async def v1_generate_image_stream(request: Request, req: ImageGenerateRequest):
+    """
+    SSE endpoint streaming real generation lifecycle stages (`enhancing`, `generating`,
+    `finalising`) along with the active fallback provider & model name.
+    """
+    device_key = _resolve_quota_device_id(request)
+    _ensure_quota_available(device_key)
+
+    async def event_stream() -> AsyncIterator[str]:
+        queue: asyncio.Queue[Optional[tuple[str, Dict[str, Any]]]] = asyncio.Queue()
+
+        async def _emit(event_name: str, data: Dict[str, Any]) -> None:
+            await queue.put((event_name, data))
+
+        async def _runner() -> None:
+            try:
+                payload = await _generate_image_payload(
+                    device_key=device_key,
+                    req=req,
+                    on_event=_emit,
+                )
+                await queue.put(("result", payload))
+            except ImageGenerationError as exc:
+                await queue.put(
+                    (
+                        "error",
+                        {
+                            "status": "error",
+                            "code": exc.code,
+                            "message": redact_secrets(exc.message),
+                            "status_code": exc.status_code,
+                        },
+                    )
+                )
+            except HTTPException as exc:
+                code = "IMAGE_QUOTA_EXCEEDED" if exc.status_code == 429 else "IMAGE_GENERATION_FAILED"
+                await queue.put(
+                    (
+                        "error",
+                        {
+                            "status": "error",
+                            "code": code,
+                            "message": redact_secrets(str(exc.detail)),
+                            "status_code": exc.status_code,
+                        },
+                    )
+                )
+            except Exception as exc:
+                await queue.put(
+                    (
+                        "error",
+                        {
+                            "status": "error",
+                            "code": "IMAGE_GENERATION_FAILED",
+                            "message": redact_secrets(str(exc)),
+                            "status_code": 503,
+                        },
+                    )
+                )
+            finally:
+                await queue.put(None)
+
+        task = asyncio.create_task(_runner())
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                event_name, data = item
+                yield f"event: {event_name}\ndata: {json.dumps(data)}\n\n"
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 
@@ -809,8 +1045,10 @@ async def v1_edit_image(
     if mask:
         mask_bytes = await _read_validated_upload(mask, max_bytes=max_media, label="mask", require_image=True)
 
-    intent_data = classify_intent(prompt=cleaned_instruction, has_image=True)
-    refined_instruction = intent_data["instruction"]
+    device_key = _resolve_quota_device_id(request)
+    _check_and_increment_image_quota(device_key)
+
+    refined_instruction = await translate_edit_instruction(cleaned_instruction)
 
     logger.info(f"Editing image (instruction_chars={len(cleaned_instruction)}, refined_chars={len(refined_instruction)})")
 

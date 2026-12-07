@@ -9,6 +9,7 @@ import httpx
 from PIL import Image
 
 from backend.providers.image.base import BaseImageProvider, ImageResult
+from backend.services.magic_prompt import DEFAULT_NEGATIVE_PROMPT, normalize_style
 
 logger = logging.getLogger("hitech.image.aihorde")
 
@@ -61,10 +62,10 @@ class AiHordeImageProvider(BaseImageProvider):
 
     async def _pick_fastest_models(self, client: httpx.AsyncClient, style: str) -> List[str]:
         """Orders our clean model whitelist by lowest live AI Horde ETA so requests finish fast."""
-        norm_style = style.lower().replace(" ", "").replace("_", "").replace("-", "")
+        norm_style = normalize_style(style)
         if norm_style == "anime":
             whitelist = list(_CURATED_ANIME_MODELS)
-        elif norm_style in ("digitalart", "cyberpunk", "oilpainting"):
+        elif norm_style in ("illustration", "cinematic"):
             whitelist = list(_CURATED_ART_MODELS)
         else:
             whitelist = list(_CURATED_PHOTO_MODELS)
@@ -104,8 +105,6 @@ class AiHordeImageProvider(BaseImageProvider):
             "4:5": (512, 640),
             "9:16": (384, 640),
             "16:9": (640, 384),
-            "4:3": (640, 512),
-            "3:4": (512, 640),
         }
         return aspect_dims.get(aspect, (512, 512))
 
@@ -122,12 +121,7 @@ class AiHordeImageProvider(BaseImageProvider):
         active_seed = seed if seed is not None else random.randint(100000, 9999999)
         horde_w, horde_h = self._safe_dimensions(aspect)
 
-        neg_text = (negative_prompt or "").strip()
-        if not neg_text:
-            neg_text = (
-                "blurry, distorted, deformed, bad anatomy, extra arms, extra legs, extra hands, "
-                "extra fingers, fused fingers, mutated, watermark, text, logo, low quality"
-            )
+        neg_text = (negative_prompt or "").strip() or DEFAULT_NEGATIVE_PROMPT
         full_prompt = f"{prompt.strip()} ### {neg_text}"
 
         headers = {

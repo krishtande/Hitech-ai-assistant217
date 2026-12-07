@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -12,6 +13,7 @@ import 'package:hitech/features/chat/services/recent_chats_cache_service.dart';
 import 'package:hitech/features/chat/state/chat_state.dart';
 import 'package:hitech/features/chat/state/conversation_list_controller.dart';
 import 'package:hitech/features/documents/state/document_library_controller.dart';
+import 'package:hitech/features/image_studio/services/image_studio_api_client.dart';
 import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/features/memory/services/memory_service.dart';
 import 'package:hitech/features/screen_help/models/screen_capture_payload.dart';
@@ -22,6 +24,7 @@ class ChatController extends StateNotifier<ChatState> {
   final ConversationRepository _repo;
   final Ref _ref;
   final AiProvider? _aiOverride;
+  final ImageStudioApiClient? _imageClientOverride;
   final _uuid = const Uuid();
 
   StreamSubscription<String>? _streamSub;
@@ -32,9 +35,19 @@ class ChatController extends StateNotifier<ChatState> {
     this._repo,
     this._ref, [
     this._aiOverride,
+    this._imageClientOverride,
   ]) : super(const ChatState());
 
   AiProvider get _ai => _aiOverride ?? _ref.read(aiProviderProvider);
+
+  ImageStudioApiClient get _imageClient {
+    if (_imageClientOverride != null) return _imageClientOverride;
+    String? backendUrl;
+    try {
+      backendUrl = _ref.read(settingsControllerProvider).backendUrl;
+    } catch (_) {}
+    return ImageStudioApiClient(baseUrl: backendUrl);
+  }
 
   // ---------------------------------------------------------------------------
   // Public API
@@ -203,6 +216,102 @@ class ChatController extends StateNotifier<ChatState> {
   Future<void> sendScreenAnalysis(ScreenCapturePayload payload) async {
     final prompt = payload.toAugmentedPrompt();
     await sendMessage(prompt);
+  }
+
+  /// Generates an AI image via `/v1/image/generate` and renders it inline inside the assistant message.
+  Future<void> generateInlineImage({
+    required String userText,
+    required String prompt,
+    String style = 'photoreal',
+    String aspect = '1:1',
+  }) async {
+    if (userText.trim().isEmpty || state.isBusy) return;
+    _generationEpoch++;
+    _wasStoppedByUser = false;
+
+    final userMsg = ChatMessage(
+      id: _uuid.v4(),
+      role: MessageRole.user,
+      text: userText.trim(),
+      createdAt: DateTime.now(),
+      status: MessageStatus.done,
+    );
+
+    String convId = state.activeConversationId ?? '';
+    final isNewConversation = convId.isEmpty;
+    if (isNewConversation) {
+      convId = await _repo.createConversation();
+    }
+
+    final initialMsgs = [...state.messages, userMsg];
+    state = state.copyWith(
+      activeConversationId: convId,
+      messages: initialMsgs,
+      isThinking: true,
+      clearError: true,
+      clearFollowUps: true,
+    );
+
+    if (isNewConversation) {
+      _ref.read(conversationListControllerProvider.notifier).selectConversation(convId);
+    }
+    try {
+      await _repo.saveMessage(convId, userMsg);
+    } catch (_) {}
+
+    if (initialMsgs.where((m) => m.role == MessageRole.user).length == 1) {
+      _generateTitle(convId, initialMsgs);
+    }
+
+    try {
+      final result = await _imageClient.generate(
+        prompt: prompt,
+        style: style,
+        aspect: aspect,
+        magicPrompt: true,
+        variants: 1,
+      );
+      if (result.images.isEmpty || result.isMock) {
+        throw Exception('No real image output returned by backend.');
+      }
+
+      final b64 = base64Encode(result.images.first);
+      final inlineMarkdown = '![${result.originalPrompt}](data:${result.mimeType};base64,$b64)';
+      final assistantMsg = ChatMessage(
+        id: _uuid.v4(),
+        role: MessageRole.assistant,
+        text: inlineMarkdown,
+        createdAt: DateTime.now(),
+        status: MessageStatus.done,
+        modelName: '${result.provider} · ${result.model}',
+      );
+
+      final doneMsgs = [...state.messages, assistantMsg];
+      state = state.copyWith(
+        messages: doneMsgs,
+        isThinking: false,
+        isStreaming: false,
+        clearError: true,
+      );
+      try {
+        await _repo.saveMessage(convId, assistantMsg);
+      } catch (_) {}
+    } catch (e) {
+      final cleanErr = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
+      final errMsg = ChatMessage(
+        id: _uuid.v4(),
+        role: MessageRole.assistant,
+        text: 'Image generation failed: $cleanErr',
+        createdAt: DateTime.now(),
+        status: MessageStatus.error,
+      );
+      state = state.copyWith(
+        messages: [...state.messages, errMsg],
+        isThinking: false,
+        isStreaming: false,
+        error: cleanErr,
+      );
+    }
   }
 
   /// Abort the current streaming generation cleanly (during thinking or streaming).

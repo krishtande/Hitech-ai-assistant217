@@ -22,6 +22,7 @@ class GeminiModelDiscoveryState:
     raw_models: List[str] = field(default_factory=list)
     available_models: List[str] = field(default_factory=list)
     verified_chat_models: List[str] = field(default_factory=list)
+    verified_image_models: List[str] = field(default_factory=list)
     missing_models: List[str] = field(default_factory=list)
     discovery_succeeded: bool = False
     discovery_error: Optional[str] = None
@@ -30,6 +31,12 @@ class GeminiModelDiscoveryState:
     def active_chat_model(self) -> Optional[str]:
         if self.verified_chat_models:
             return self.verified_chat_models[0]
+        return None
+
+    @property
+    def active_image_model(self) -> Optional[str]:
+        if self.verified_image_models:
+            return self.verified_image_models[0]
         return None
 
 
@@ -153,10 +160,27 @@ async def verify_gemini_models(
         missing_all = [m for m in all_configured if m not in live_set]
         verified_chat = [m for m in chat_chain if m in live_set]
 
+        image_candidates = [
+            m
+            for m in (
+                (active_settings.GEMINI_IMAGE_MODEL or "").strip(),
+                "gemini-3.1-flash-lite-image",
+                "gemini-3.1-flash-image",
+            )
+            if m
+        ]
+        seen_img = set()
+        verified_image: List[str] = []
+        for m in image_candidates:
+            if m not in seen_img and m in live_set:
+                seen_img.add(m)
+                verified_image.append(m)
+
         logger.info(
-            "Gemini models.list() verified configured models: available=%s missing=%s",
+            "Gemini models.list() verified configured models: available=%s missing=%s image=%s",
             existing_all,
             missing_all,
+            verified_image,
         )
 
         _DISCOVERY_STATE = GeminiModelDiscoveryState(
@@ -166,6 +190,7 @@ async def verify_gemini_models(
             raw_models=live_ids,
             available_models=existing_all,
             verified_chat_models=verified_chat,
+            verified_image_models=verified_image,
             missing_models=missing_all,
             discovery_succeeded=True,
             discovery_error=None,
@@ -202,3 +227,25 @@ def resolve_runtime_chat_models(settings: Optional[Settings] = None) -> List[str
         return list(state.verified_chat_models)
 
     return configured
+
+
+def is_gemini_image_available(
+    model_name: Optional[str] = None,
+    settings: Optional[Settings] = None,
+) -> bool:
+    """
+    Returns False without network delay when startup `models.list()` succeeded
+    and confirmed the configured Gemini image model (or key) has no image access.
+    """
+    active_settings = settings or get_settings()
+    if not active_settings.get_sanitized_gemini_key():
+        return False
+
+    state = _DISCOVERY_STATE
+    if not state.checked or not state.discovery_succeeded:
+        return True
+
+    target = (model_name or active_settings.GEMINI_IMAGE_MODEL or "").strip()
+    if not target:
+        return False
+    return target in state.raw_models

@@ -129,11 +129,16 @@ class Settings(BaseSettings):
     ALLOWED_ORIGIN_REGEX: Optional[str] = None
 
     # Image Studio Generation & Editing Configuration
-    IMAGE_PROVIDER: str = "aihorde"
-    IMAGE_PROVIDER_FALLBACK_ORDER: str = "gemini,cloudflare,aihorde,pollinations,mock"
+    # Fallback order puts zero-key AI Horde last and never default.
+    IMAGE_PROVIDER: str = "gemini"
+    IMAGE_PROVIDER_FALLBACK_ORDER: str = "gemini,cloudflare,pollinations,aihorde"
+    # Default fast Gemini native image model; higher quality option: gemini-3.1-flash-image
+    GEMINI_IMAGE_MODEL: str = "gemini-3.1-flash-lite-image"
     CLOUDFLARE_ACCOUNT_ID: Optional[str] = None
     CLOUDFLARE_API_TOKEN: Optional[str] = None
+    CLOUDFLARE_NEURON_DAILY_LIMIT: int = 10000
     HUGGINGFACE_API_KEY: Optional[str] = None
+    IMAGE_PROVIDER_TIMEOUT_SECONDS: float = 40.0
     IMAGE_DAILY_QUOTA: int = 50
 
     # Executive Briefing RSS Signals Configuration

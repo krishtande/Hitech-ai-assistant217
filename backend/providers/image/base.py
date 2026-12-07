@@ -1,6 +1,31 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Optional, List, Dict, Any
+from typing import Optional, Dict, Any
+
+
+class ImageProviderUnavailableError(RuntimeError):
+    """
+    Raised when an image provider is unconfigured, disabled for the active key/tier,
+    or has hit a local quota/cooldown threshold and should fail over immediately without retry.
+    """
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        self.message = message
+        super().__init__(message)
+
+
+class ImageGenerationError(RuntimeError):
+    """
+    Raised when image generation or editing fails across all configured providers.
+    Prevents returning fake/mock placeholders as successful results.
+    """
+
+    def __init__(self, code: str, message: str, status_code: int = 503):
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        super().__init__(message)
 
 
 @dataclass
@@ -25,11 +50,14 @@ class BaseImageProvider(ABC):
     supports_edit: bool = False
     supports_describe: bool = False
 
+    def is_configured(self) -> bool:
+        return True
+
     @abstractmethod
     async def generate(
         self,
         prompt: str,
-        style: str = "photorealistic",
+        style: str = "photoreal",
         aspect: str = "1:1",
         seed: Optional[int] = None,
         negative_prompt: Optional[str] = None,

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,81 +7,52 @@ import 'package:hitech/core/network/connectivity_controller.dart';
 import 'package:hitech/core/theme/app_colors.dart';
 import 'package:hitech/features/image_studio/services/image_filter_service.dart';
 import 'package:hitech/features/image_studio/services/image_generator_service.dart';
+import 'package:hitech/features/image_studio/services/image_history_storage.dart';
+import 'package:hitech/features/image_studio/services/image_studio_api_client.dart';
+import 'package:hitech/features/image_studio/state/image_studio_models.dart';
 
-class GeneratedImageItem {
-  final String id;
-  final String prompt;
-  final AiImageStyle style;
-  final AiAspectRatio aspectRatio;
-  final Uint8List bytes;
-  final String provider;
-  final String model;
-  final bool isMock;
-  final DateTime createdAt;
+export 'package:hitech/features/image_studio/state/image_studio_models.dart';
 
-  const GeneratedImageItem({
-    required this.id,
-    required this.prompt,
-    required this.style,
-    required this.aspectRatio,
-    required this.bytes,
-    this.provider = 'gemini',
-    this.model = 'imagen-3.0',
-    this.isMock = false,
-    required this.createdAt,
-  });
-}
-
-class ImageEditStep {
-  final String id;
-  final String instruction;
-  final String finalInstruction;
-  final Uint8List inputBytes;
-  final Uint8List outputBytes;
-  final String provider;
-  final String model;
-  final bool isMock;
-  final int latencyMs;
-  final DateTime timestamp;
-
-  const ImageEditStep({
-    required this.id,
-    required this.instruction,
-    required this.finalInstruction,
-    required this.inputBytes,
-    required this.outputBytes,
-    required this.provider,
-    required this.model,
-    required this.isMock,
-    required this.latencyMs,
-    required this.timestamp,
-  });
-}
+const Object _kUnset = Object();
 
 class ImageStudioState {
-  final int activeTab; // 0=Studio / Generator & Editor, 1=Enhancer, 2=Filters & Canvas
+  final int activeTab; // 0=AI Generator, 1=Clear & Enhance, 2=Creative Editor
 
   // ─── Studio / Generator State ───
   final String prompt;
+  final String enhancedPromptPreview;
+  final String enhancedNegativePrompt;
+  final String? enhancedDetectedLanguage;
+  final bool isEnhancingPrompt;
+
   final AiImageStyle selectedStyle;
   final AiAspectRatio selectedAspectRatio;
+  final int? customSeed;
   final bool magicPrompt;
   final int variants;
+
   final bool isGenerating;
   final bool isEditing;
+  final ImageGenerationStage generationStage;
+  final String progressProvider;
+  final String progressModel;
+
   final String? generationError;
+  final ImageStudioError? structuredError;
+
   final Uint8List? lastGeneratedBytes;
   final Uint8List? originalBeforeBytes;
   final String? lastGeneratedUrl;
   final List<Uint8List> variantsList;
   final int selectedVariantIndex;
 
-  // ─── Telemetry & Debug ───
+  // ─── Telemetry & Attribution ───
   final String activeProvider;
   final String activeModel;
   final int activeSeed;
   final String finalPrompt;
   final String negativePrompt;
+  final bool cachedResult;
   final bool isMock;
   final int latencyMs;
   final int? quotaRemaining;
@@ -89,12 +62,14 @@ class ImageStudioState {
   final bool showBeforeAfter;
   final bool showInpaintingEditor;
   final Uint8List? activeInpaintingMask;
+  final bool isEditComposerActive;
 
-  // ─── Edit History & Iterative Mode ───
+  // ─── Edit History & Local Gallery ───
   final Uint8List? sourceReferenceImageBytes;
   final String detectedIntent; // 'GENERATE_NEW' | 'EDIT_UPLOADED' | 'CONTINUE_EDIT'
   final List<ImageEditStep> editSteps;
   final List<GeneratedImageItem> history;
+  final String historySearchQuery;
 
   // ─── Enhancer State ───
   final Uint8List? enhancerImageBytes;
@@ -128,23 +103,33 @@ class ImageStudioState {
   const ImageStudioState({
     this.activeTab = 0,
     this.prompt = '',
+    this.enhancedPromptPreview = '',
+    this.enhancedNegativePrompt = '',
+    this.enhancedDetectedLanguage,
+    this.isEnhancingPrompt = false,
     this.selectedStyle = AiImageStyle.photorealistic,
     this.selectedAspectRatio = AiAspectRatio.square,
+    this.customSeed,
     this.magicPrompt = true,
     this.variants = 1,
     this.isGenerating = false,
     this.isEditing = false,
+    this.generationStage = ImageGenerationStage.idle,
+    this.progressProvider = '',
+    this.progressModel = '',
     this.generationError,
+    this.structuredError,
     this.lastGeneratedBytes,
     this.originalBeforeBytes,
     this.lastGeneratedUrl,
     this.variantsList = const [],
     this.selectedVariantIndex = 0,
-    this.activeProvider = 'pollinations',
-    this.activeModel = 'flux',
+    this.activeProvider = 'gemini',
+    this.activeModel = 'gemini-3.1-flash-lite-image',
     this.activeSeed = 0,
     this.finalPrompt = '',
     this.negativePrompt = '',
+    this.cachedResult = false,
     this.isMock = false,
     this.latencyMs = 0,
     this.quotaRemaining,
@@ -152,10 +137,12 @@ class ImageStudioState {
     this.showBeforeAfter = false,
     this.showInpaintingEditor = false,
     this.activeInpaintingMask,
+    this.isEditComposerActive = false,
     this.sourceReferenceImageBytes,
     this.detectedIntent = 'GENERATE_NEW',
     this.editSteps = const [],
     this.history = const [],
+    this.historySearchQuery = '',
     this.enhancerImageBytes,
     this.enhancementMode = 0,
     this.enhancementIntensity = 0.85,
@@ -183,16 +170,32 @@ class ImageStudioState {
     this.activeAspectRatio = 'Original',
   });
 
+  bool get hasEnhancedPreview => enhancedPromptPreview.trim().isNotEmpty;
+
+  List<GeneratedImageItem> get filteredHistory {
+    if (historySearchQuery.trim().isEmpty) return history;
+    return history.where((item) => item.matchesSearch(historySearchQuery)).toList();
+  }
+
   ImageStudioState copyWith({
     int? activeTab,
     String? prompt,
+    String? enhancedPromptPreview,
+    String? enhancedNegativePrompt,
+    Object? enhancedDetectedLanguage = _kUnset,
+    bool? isEnhancingPrompt,
     AiImageStyle? selectedStyle,
     AiAspectRatio? selectedAspectRatio,
+    Object? customSeed = _kUnset,
     bool? magicPrompt,
     int? variants,
     bool? isGenerating,
     bool? isEditing,
-    String? generationError,
+    ImageGenerationStage? generationStage,
+    String? progressProvider,
+    String? progressModel,
+    Object? generationError = _kUnset,
+    Object? structuredError = _kUnset,
     Uint8List? lastGeneratedBytes,
     Uint8List? originalBeforeBytes,
     String? lastGeneratedUrl,
@@ -203,6 +206,7 @@ class ImageStudioState {
     int? activeSeed,
     String? finalPrompt,
     String? negativePrompt,
+    bool? cachedResult,
     bool? isMock,
     int? latencyMs,
     int? quotaRemaining,
@@ -210,10 +214,12 @@ class ImageStudioState {
     bool? showBeforeAfter,
     bool? showInpaintingEditor,
     Uint8List? activeInpaintingMask,
+    bool? isEditComposerActive,
     Uint8List? sourceReferenceImageBytes,
     String? detectedIntent,
     List<ImageEditStep>? editSteps,
     List<GeneratedImageItem>? history,
+    String? historySearchQuery,
     Uint8List? enhancerImageBytes,
     int? enhancementMode,
     double? enhancementIntensity,
@@ -242,17 +248,47 @@ class ImageStudioState {
     bool clearCanvas = false,
     bool clearSource = false,
     bool clearInpainting = false,
+    bool clearError = false,
+    bool clearEnhancedPreview = false,
   }) {
+    final resolvedError = clearError
+        ? null
+        : (structuredError == _kUnset
+            ? this.structuredError
+            : structuredError as ImageStudioError?);
+    final resolvedErrorText = clearError
+        ? null
+        : (generationError == _kUnset
+            ? (structuredError != _kUnset ? resolvedError?.message : this.generationError)
+            : generationError as String?);
+
     return ImageStudioState(
       activeTab: activeTab ?? this.activeTab,
       prompt: prompt ?? this.prompt,
+      enhancedPromptPreview: clearEnhancedPreview
+          ? ''
+          : (enhancedPromptPreview ?? this.enhancedPromptPreview),
+      enhancedNegativePrompt: clearEnhancedPreview
+          ? ''
+          : (enhancedNegativePrompt ?? this.enhancedNegativePrompt),
+      enhancedDetectedLanguage: clearEnhancedPreview
+          ? null
+          : (enhancedDetectedLanguage == _kUnset
+              ? this.enhancedDetectedLanguage
+              : enhancedDetectedLanguage as String?),
+      isEnhancingPrompt: isEnhancingPrompt ?? this.isEnhancingPrompt,
       selectedStyle: selectedStyle ?? this.selectedStyle,
       selectedAspectRatio: selectedAspectRatio ?? this.selectedAspectRatio,
+      customSeed: customSeed == _kUnset ? this.customSeed : customSeed as int?,
       magicPrompt: magicPrompt ?? this.magicPrompt,
       variants: variants ?? this.variants,
       isGenerating: isGenerating ?? this.isGenerating,
       isEditing: isEditing ?? this.isEditing,
-      generationError: generationError,
+      generationStage: generationStage ?? this.generationStage,
+      progressProvider: progressProvider ?? this.progressProvider,
+      progressModel: progressModel ?? this.progressModel,
+      generationError: resolvedErrorText,
+      structuredError: resolvedError,
       lastGeneratedBytes: clearCanvas ? null : (lastGeneratedBytes ?? this.lastGeneratedBytes),
       originalBeforeBytes: clearCanvas ? null : (originalBeforeBytes ?? this.originalBeforeBytes),
       lastGeneratedUrl: clearCanvas ? null : (lastGeneratedUrl ?? this.lastGeneratedUrl),
@@ -261,19 +297,28 @@ class ImageStudioState {
       activeProvider: activeProvider ?? this.activeProvider,
       activeModel: activeModel ?? this.activeModel,
       activeSeed: activeSeed ?? this.activeSeed,
-      finalPrompt: finalPrompt ?? this.finalPrompt,
-      negativePrompt: negativePrompt ?? this.negativePrompt,
+      finalPrompt: clearCanvas ? '' : (finalPrompt ?? this.finalPrompt),
+      negativePrompt: clearCanvas ? '' : (negativePrompt ?? this.negativePrompt),
+      cachedResult: clearCanvas ? false : (cachedResult ?? this.cachedResult),
       isMock: clearCanvas ? false : (isMock ?? this.isMock),
       latencyMs: latencyMs ?? this.latencyMs,
       quotaRemaining: quotaRemaining ?? this.quotaRemaining,
       showDebugPanel: showDebugPanel ?? this.showDebugPanel,
       showBeforeAfter: clearCanvas ? false : (showBeforeAfter ?? this.showBeforeAfter),
       showInpaintingEditor: clearCanvas ? false : (showInpaintingEditor ?? this.showInpaintingEditor),
-      activeInpaintingMask: (clearCanvas || clearInpainting) ? null : (activeInpaintingMask ?? this.activeInpaintingMask),
-      sourceReferenceImageBytes: (clearCanvas || clearSource) ? null : (sourceReferenceImageBytes ?? this.sourceReferenceImageBytes),
+      activeInpaintingMask: (clearCanvas || clearInpainting)
+          ? null
+          : (activeInpaintingMask ?? this.activeInpaintingMask),
+      isEditComposerActive: (clearCanvas || clearSource)
+          ? false
+          : (isEditComposerActive ?? this.isEditComposerActive),
+      sourceReferenceImageBytes: (clearCanvas || clearSource)
+          ? null
+          : (sourceReferenceImageBytes ?? this.sourceReferenceImageBytes),
       detectedIntent: clearCanvas ? 'GENERATE_NEW' : (detectedIntent ?? this.detectedIntent),
       editSteps: editSteps ?? this.editSteps,
       history: history ?? this.history,
+      historySearchQuery: historySearchQuery ?? this.historySearchQuery,
       enhancerImageBytes: enhancerImageBytes ?? this.enhancerImageBytes,
       enhancementMode: enhancementMode ?? this.enhancementMode,
       enhancementIntensity: enhancementIntensity ?? this.enhancementIntensity,
@@ -305,8 +350,32 @@ class ImageStudioState {
 
 class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
   final Ref? _ref;
+  final ImageStudioApiClient? _apiClientOverride;
+  final ImageStudioHistoryStorage _historyStorage;
+  static final Random _rng = Random();
 
-  ImageStudioNotifier([this._ref]) : super(const ImageStudioState());
+  ImageStudioNotifier([
+    this._ref,
+    this._apiClientOverride,
+    ImageStudioHistoryStorage? historyStorage,
+  ])  : _historyStorage = historyStorage ?? ImageStudioHistoryStorage(),
+        super(const ImageStudioState()) {
+    unawaited(_loadHistory());
+  }
+
+  ImageStudioApiClient get _client => _apiClientOverride ?? ImageGeneratorService.apiClient;
+
+  Future<void> _loadHistory() async {
+    final loaded = await _historyStorage.loadAll();
+    if (!mounted || loaded.isEmpty) return;
+    // Merge cleanly without overwriting items generated earlier in same session.
+    final seenIds = state.history.map((e) => e.id).toSet();
+    final merged = [
+      ...state.history,
+      ...loaded.where((e) => !seenIds.contains(e.id)),
+    ].take(ImageStudioHistoryStorage.maxItems).toList();
+    state = state.copyWith(history: merged);
+  }
 
   void setTab(int index) => state = state.copyWith(activeTab: index);
   void setActiveTab(int index) => setTab(index);
@@ -317,14 +386,29 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
     _autoUpdateIntent(p);
   }
 
+  void setEnhancedPromptPreview(String p) {
+    state = state.copyWith(
+      enhancedPromptPreview: p,
+      finalPrompt: p,
+    );
+  }
+
+  void clearEnhancedPreview() {
+    state = state.copyWith(clearEnhancedPreview: true);
+  }
+
   void setStyle(AiImageStyle s) => state = state.copyWith(selectedStyle: s);
   void setAspectRatio(AiAspectRatio r) => state = state.copyWith(selectedAspectRatio: r);
+  void setCustomSeed(int? seed) => state = state.copyWith(customSeed: seed);
+  void clearCustomSeed() => state = state.copyWith(customSeed: null);
+  void randomizeSeed() => state = state.copyWith(customSeed: _rng.nextInt(9000000) + 100000);
   void setMagicPrompt(bool val) => state = state.copyWith(magicPrompt: val);
   void setVariants(int v) => state = state.copyWith(variants: v.clamp(1, 4));
   void toggleDebugPanel() => state = state.copyWith(showDebugPanel: !state.showDebugPanel);
   void toggleBeforeAfter() => state = state.copyWith(showBeforeAfter: !state.showBeforeAfter);
   void toggleInpainting() => state = state.copyWith(showInpaintingEditor: !state.showInpaintingEditor);
   void setInpaintingMask(Uint8List? mask) => state = state.copyWith(activeInpaintingMask: mask);
+  void setHistorySearchQuery(String query) => state = state.copyWith(historySearchQuery: query);
 
   void selectVariant(int index) {
     if (index >= 0 && index < state.variantsList.length) {
@@ -341,14 +425,17 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
       clearCanvas: true,
       clearSource: true,
       clearInpainting: true,
+      clearError: true,
+      clearEnhancedPreview: true,
       prompt: '',
       detectedIntent: 'GENERATE_NEW',
+      generationStage: ImageGenerationStage.idle,
+      progressProvider: '',
+      progressModel: '',
       isMock: false,
-      generationError: null,
       showBeforeAfter: false,
       showInpaintingEditor: false,
-      finalPrompt: '',
-      negativePrompt: '',
+      isEditComposerActive: false,
     );
   }
 
@@ -357,6 +444,7 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
       sourceReferenceImageBytes: bytes,
       originalBeforeBytes: bytes,
       detectedIntent: bytes != null ? 'EDIT_UPLOADED' : 'GENERATE_NEW',
+      isEditComposerActive: bytes != null,
     );
   }
 
@@ -366,13 +454,65 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
       clearInpainting: true,
       detectedIntent: 'GENERATE_NEW',
       showBeforeAfter: false,
+      isEditComposerActive: false,
     );
+  }
+
+  void startEditingCurrentImage() {
+    final activeBytes = state.lastGeneratedBytes ?? state.sourceReferenceImageBytes;
+    if (activeBytes == null) return;
+    state = state.copyWith(
+      sourceReferenceImageBytes: activeBytes,
+      originalBeforeBytes: activeBytes,
+      detectedIntent: 'EDIT_UPLOADED',
+      isEditComposerActive: true,
+      clearError: true,
+    );
+  }
+
+  void selectHistoryItem(GeneratedImageItem item) {
+    state = state.copyWith(
+      prompt: item.prompt,
+      enhancedPromptPreview: item.finalPrompt,
+      finalPrompt: item.finalPrompt,
+      negativePrompt: item.negativePrompt,
+      enhancedNegativePrompt: item.negativePrompt,
+      selectedStyle: item.style,
+      selectedAspectRatio: item.aspectRatio,
+      customSeed: item.seed > 0 ? item.seed : null,
+      lastGeneratedBytes: item.bytes,
+      originalBeforeBytes: item.bytes,
+      variantsList: [item.bytes],
+      selectedVariantIndex: 0,
+      activeProvider: item.provider,
+      activeModel: item.model,
+      activeSeed: item.seed,
+      latencyMs: item.latencyMs,
+      cachedResult: item.cached,
+      isMock: item.isMock,
+      showBeforeAfter: false,
+      showInpaintingEditor: false,
+      clearSource: true,
+      clearError: true,
+      detectedIntent: 'GENERATE_NEW',
+      activeTab: 0,
+    );
+  }
+
+  Future<void> deleteHistoryItem(String id) async {
+    final remaining = state.history.where((e) => e.id != id).toList();
+    state = state.copyWith(history: remaining);
+    await _historyStorage.deleteItem(id, remaining);
+  }
+
+  Future<void> clearHistory() async {
+    state = state.copyWith(history: const []);
+    await _historyStorage.clearAll();
   }
 
   void _autoUpdateIntent(String prompt) {
     final lower = prompt.toLowerCase().trim();
 
-    // Check if user explicitly wants a fresh image
     if (lower.contains('new image') ||
         lower.contains('start over') ||
         lower.contains('fresh image') ||
@@ -385,7 +525,6 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
       return;
     }
 
-    // Check for explicit editing action keywords
     final editKeywords = [
       'edit', 'change', 'replace', 'remove', 'add to', 'turn into', 'convert',
       'make background', 'modify', 'filter', 'inpaint', 'retouch', 'enhance',
@@ -394,7 +533,9 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
     ];
     final hasEditKeyword = editKeywords.any((kw) => lower.contains(kw));
 
-    if (state.activeInpaintingMask != null || (state.sourceReferenceImageBytes != null && hasEditKeyword)) {
+    if (state.activeInpaintingMask != null ||
+        state.isEditComposerActive ||
+        (state.sourceReferenceImageBytes != null && hasEditKeyword)) {
       if (state.detectedIntent != 'EDIT_UPLOADED') {
         state = state.copyWith(detectedIntent: 'EDIT_UPLOADED');
       }
@@ -403,21 +544,78 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
         state = state.copyWith(detectedIntent: 'CONTINUE_EDIT');
       }
     } else {
-      // By default, generating a new visual from prompt
       if (state.detectedIntent != 'GENERATE_NEW') {
         state = state.copyWith(detectedIntent: 'GENERATE_NEW');
       }
     }
   }
 
+  // ─── Prompt Enhancement Preview (Requirement 1) ───
+  Future<void> enhancePromptPreview() async {
+    final prompt = state.prompt.trim();
+    if (prompt.isEmpty || state.isEnhancingPrompt || state.isGenerating || state.isEditing) {
+      return;
+    }
+
+    if (_isOffline) {
+      final err = ImageStudioError.fromException(
+        'Offline Mode: Connect to internet to enhance prompt.',
+      );
+      state = state.copyWith(
+        isEnhancingPrompt: false,
+        structuredError: err,
+        generationError: err.message,
+      );
+      return;
+    }
+
+    state = state.copyWith(
+      isEnhancingPrompt: true,
+      generationStage: ImageGenerationStage.enhancingPrompt,
+      progressProvider: 'gemini',
+      progressModel: 'Prompt Enhancer',
+      clearError: true,
+    );
+
+    try {
+      final res = await _client.getMagicPrompt(
+        prompt: prompt,
+        style: state.selectedStyle.apiKey,
+        aspect: state.selectedAspectRatio.apiAspect,
+      );
+      state = state.copyWith(
+        isEnhancingPrompt: false,
+        generationStage: ImageGenerationStage.idle,
+        progressProvider: '',
+        progressModel: '',
+        enhancedPromptPreview: res.enhancedPrompt,
+        enhancedNegativePrompt: res.negativePrompt,
+        enhancedDetectedLanguage: res.detectedLanguage,
+        finalPrompt: res.enhancedPrompt,
+        negativePrompt: res.negativePrompt,
+      );
+    } catch (e) {
+      final err = ImageStudioError.fromException(e);
+      state = state.copyWith(
+        isEnhancingPrompt: false,
+        generationStage: ImageGenerationStage.idle,
+        progressProvider: '',
+        progressModel: '',
+        structuredError: err,
+        generationError: err.message,
+      );
+    }
+  }
+
   // ─── Generation & Edit Dispatcher ───
   Future<void> submitAction() async {
     final prompt = state.prompt.trim();
-    if (prompt.isEmpty || state.isGenerating || state.isEditing) return;
+    final hasPreview = state.hasEnhancedPreview;
+    if ((prompt.isEmpty && !hasPreview) || state.isGenerating || state.isEditing) return;
 
-    // Check if target is an image edit
-    final isEditMode = (state.detectedIntent == 'CONTINUE_EDIT' || state.detectedIntent == 'EDIT_UPLOADED') &&
-        (state.sourceReferenceImageBytes != null || state.lastGeneratedBytes != null);
+    final isEditMode = state.isEditComposerActive ||
+        ((state.detectedIntent == 'CONTINUE_EDIT' || state.detectedIntent == 'EDIT_UPLOADED') &&
+            (state.sourceReferenceImageBytes != null || state.lastGeneratedBytes != null));
 
     if (isEditMode) {
       await editCurrentImage();
@@ -435,74 +633,173 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
     }
   }
 
-  Future<void> generateImage() async {
-    final prompt = state.prompt.trim();
-    if (prompt.isEmpty || state.isGenerating) return;
+  Future<void> generateImage({
+    int? overrideSeed,
+    ImageRetryAction retryAction = ImageRetryAction.generate,
+  }) async {
+    final userPrompt = state.prompt.trim();
+    final previewPrompt = state.enhancedPromptPreview.trim();
+    final usingEditedPreview = previewPrompt.isNotEmpty;
+    final effectiveInputPrompt = usingEditedPreview ? previewPrompt : userPrompt;
+
+    if (effectiveInputPrompt.isEmpty || state.isGenerating) return;
 
     if (_isOffline) {
+      final err = ImageStudioError.fromException(
+        'Offline Mode: AI Image Generation requires an internet connection.',
+        retryAction: retryAction,
+      );
       state = state.copyWith(
         isGenerating: false,
-        generationError:
-            'Offline Mode: AI Image Generation internet maangta hai. Internet connect hone par dubara try karein.',
+        generationStage: ImageGenerationStage.idle,
+        structuredError: err,
+        generationError: err.message,
       );
       return;
     }
 
+    final initialStage = (!usingEditedPreview && state.magicPrompt)
+        ? ImageGenerationStage.enhancingPrompt
+        : ImageGenerationStage.generating;
+
     state = state.copyWith(
       isGenerating: true,
-      generationError: null,
+      generationStage: initialStage,
+      progressProvider: initialStage == ImageGenerationStage.enhancingPrompt ? 'gemini' : state.activeProvider,
+      progressModel: '',
+      clearError: true,
       showBeforeAfter: false,
       showInpaintingEditor: false,
+      isEditComposerActive: false,
       isMock: false,
     );
 
     try {
-      final results = await ImageGeneratorService.generateVariants(
-        prompt: prompt,
-        style: state.selectedStyle,
-        aspectRatio: state.selectedAspectRatio,
+      String finalInputToGenerate = effectiveInputPrompt;
+      String? explicitNegative =
+          state.enhancedNegativePrompt.trim().isNotEmpty ? state.enhancedNegativePrompt.trim() : null;
+      bool runBackendMagic = state.magicPrompt && !usingEditedPreview;
+
+      final result = await _client.generateWithProgress(
+        prompt: finalInputToGenerate,
+        style: state.selectedStyle.apiKey,
+        aspect: state.selectedAspectRatio.apiAspect,
+        seed: overrideSeed ?? state.customSeed,
+        negativePrompt: explicitNegative,
+        magicPrompt: runBackendMagic,
         variants: state.variants,
+        onProgress: (ev) {
+          if (!mounted) return;
+          final nextStage = ImageGenerationStage.fromWire(ev.stage);
+          state = state.copyWith(
+            generationStage: nextStage == ImageGenerationStage.idle
+                ? state.generationStage
+                : nextStage,
+            progressProvider: ev.provider.isNotEmpty ? ev.provider : state.progressProvider,
+            progressModel: ev.model.isNotEmpty ? ev.model : state.progressModel,
+            finalPrompt: (ev.enhancedPrompt != null && ev.enhancedPrompt!.isNotEmpty)
+                ? ev.enhancedPrompt
+                : null,
+            negativePrompt: (ev.negativePrompt != null && ev.negativePrompt!.isNotEmpty)
+                ? ev.negativePrompt
+                : null,
+          );
+        },
       );
 
-      if (results.isEmpty) throw Exception('No image returned by provider');
+      if (result.images.isEmpty || result.isMock) {
+        throw const ImageApiException(
+          statusCode: 503,
+          code: 'IMAGE_GENERATION_FAILED',
+          message: 'No real image output returned by backend providers.',
+        );
+      }
 
-      final first = results.first;
-      final byteList = results.map((r) => r.bytes).toList();
+      if (mounted) {
+        state = state.copyWith(
+          generationStage: ImageGenerationStage.finalising,
+          progressProvider: result.provider,
+          progressModel: result.model,
+        );
+      }
+
+      final displayOriginalPrompt = userPrompt.isNotEmpty ? userPrompt : result.originalPrompt;
+      final displayFinalPrompt = usingEditedPreview ? previewPrompt : result.finalPrompt;
+      final itemId = '${DateTime.now().microsecondsSinceEpoch}';
 
       final newItem = GeneratedImageItem(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        prompt: prompt,
+        id: itemId,
+        prompt: displayOriginalPrompt,
+        finalPrompt: displayFinalPrompt,
+        negativePrompt: result.negativePrompt,
         style: state.selectedStyle,
         aspectRatio: state.selectedAspectRatio,
-        bytes: first.bytes,
-        provider: first.provider,
-        model: first.model,
-        isMock: first.isMock,
+        seed: result.seed,
+        bytes: result.images.first,
+        provider: result.provider,
+        model: result.model,
+        latencyMs: result.latencyMs,
+        cached: result.cached,
+        isMock: result.isMock,
         createdAt: DateTime.now(),
       );
 
+      final updatedHistory = [newItem, ...state.history]
+          .take(ImageStudioHistoryStorage.maxItems)
+          .toList();
+      await _historyStorage.saveItem(newItem, updatedHistory);
+
+      if (!mounted) return;
       state = state.copyWith(
         isGenerating: false,
-        lastGeneratedBytes: first.bytes,
-        originalBeforeBytes: first.bytes,
-        variantsList: byteList,
+        generationStage: ImageGenerationStage.idle,
+        progressProvider: '',
+        progressModel: '',
+        lastGeneratedBytes: result.images.first,
+        originalBeforeBytes: result.images.first,
+        variantsList: result.images,
         selectedVariantIndex: 0,
-        activeProvider: first.provider,
-        activeModel: first.model,
-        activeSeed: first.seed,
-        finalPrompt: first.finalPrompt,
-        negativePrompt: first.negativePrompt,
-        isMock: first.isMock,
-        latencyMs: first.latencyMs,
-        quotaRemaining: first.quotaRemaining,
-        history: [newItem, ...state.history],
+        activeProvider: result.provider,
+        activeModel: result.model,
+        activeSeed: result.seed,
+        finalPrompt: displayFinalPrompt,
+        negativePrompt: result.negativePrompt,
+        cachedResult: result.cached,
+        isMock: result.isMock,
+        latencyMs: result.latencyMs,
+        quotaRemaining: result.quotaRemaining,
+        history: updatedHistory,
       );
     } catch (e) {
+      if (!mounted) return;
+      final err = ImageStudioError.fromException(e, retryAction: retryAction);
       state = state.copyWith(
         isGenerating: false,
-        generationError: 'Could not generate image: ${e.toString()}',
+        generationStage: ImageGenerationStage.idle,
+        progressProvider: '',
+        progressModel: '',
+        structuredError: err,
+        generationError: err.message,
       );
     }
+  }
+
+  /// Re-runs generation cleanly for the current prompt & settings.
+  Future<void> regenerate() async {
+    await generateImage(retryAction: ImageRetryAction.generate);
+  }
+
+  /// Creates a variation using the same prompt/style/aspect with a fresh seed.
+  Future<void> makeVariation() async {
+    final prevSeed = state.activeSeed;
+    int nextSeed = _rng.nextInt(8999999) + 100000;
+    if (nextSeed == prevSeed) {
+      nextSeed = (prevSeed + 317) % 9000000 + 100000;
+    }
+    await generateImage(
+      overrideSeed: nextSeed,
+      retryAction: ImageRetryAction.makeVariation,
+    );
   }
 
   Future<void> editCurrentImage() async {
@@ -511,22 +808,50 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
     if (instruction.isEmpty || targetBytes == null || state.isEditing) return;
 
     if (_isOffline) {
+      final err = ImageStudioError.fromException(
+        'Offline Mode: AI Image Editing requires an internet connection.',
+        retryAction: ImageRetryAction.edit,
+      );
       state = state.copyWith(
         isEditing: false,
-        generationError:
-            'Offline Mode: Creative AI Image Editing ke liye internet zaroori hai. Online aane par retry karein.',
+        generationStage: ImageGenerationStage.idle,
+        structuredError: err,
+        generationError: err.message,
       );
       return;
     }
 
-    state = state.copyWith(isEditing: true, generationError: null);
+    state = state.copyWith(
+      isEditing: true,
+      generationStage: ImageGenerationStage.generating,
+      progressProvider: 'gemini',
+      progressModel: '',
+      clearError: true,
+    );
 
     try {
-      final res = await ImageGeneratorService.editImage(
+      final res = await _client.edit(
         imageBytes: targetBytes,
         instruction: instruction,
         maskBytes: state.activeInpaintingMask,
+        seed: state.customSeed,
       );
+
+      if (res.isMock) {
+        throw const ImageApiException(
+          statusCode: 503,
+          code: 'IMAGE_GENERATION_FAILED',
+          message: 'No real edited image returned by backend.',
+        );
+      }
+
+      if (mounted) {
+        state = state.copyWith(
+          generationStage: ImageGenerationStage.finalising,
+          progressProvider: res.provider,
+          progressModel: res.model,
+        );
+      }
 
       final step = ImageEditStep(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -541,25 +866,76 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
         timestamp: DateTime.now(),
       );
 
+      final editedItem = GeneratedImageItem(
+        id: '${DateTime.now().microsecondsSinceEpoch}',
+        prompt: 'Edit: $instruction',
+        finalPrompt: res.finalInstruction,
+        negativePrompt: state.negativePrompt,
+        style: state.selectedStyle,
+        aspectRatio: state.selectedAspectRatio,
+        seed: state.activeSeed,
+        bytes: res.image,
+        provider: res.provider,
+        model: res.model,
+        latencyMs: res.latencyMs,
+        cached: false,
+        isMock: res.isMock,
+        createdAt: DateTime.now(),
+      );
+      final updatedHistory = [editedItem, ...state.history]
+          .take(ImageStudioHistoryStorage.maxItems)
+          .toList();
+      await _historyStorage.saveItem(editedItem, updatedHistory);
+
+      if (!mounted) return;
       state = state.copyWith(
         isEditing: false,
+        generationStage: ImageGenerationStage.idle,
+        progressProvider: '',
+        progressModel: '',
         originalBeforeBytes: targetBytes,
         lastGeneratedBytes: res.image,
+        variantsList: [res.image],
+        selectedVariantIndex: 0,
         activeProvider: res.provider,
         activeModel: res.model,
         finalPrompt: res.finalInstruction,
+        cachedResult: false,
         isMock: res.isMock,
         latencyMs: res.latencyMs,
         editSteps: [...state.editSteps, step],
+        history: updatedHistory,
         showBeforeAfter: true,
         showInpaintingEditor: false,
         activeInpaintingMask: null,
+        isEditComposerActive: false,
       );
     } catch (e) {
+      if (!mounted) return;
+      final err = ImageStudioError.fromException(e, retryAction: ImageRetryAction.edit);
       state = state.copyWith(
         isEditing: false,
-        generationError: 'Image edit failed: ${e.toString()}',
+        generationStage: ImageGenerationStage.idle,
+        progressProvider: '',
+        progressModel: '',
+        structuredError: err,
+        generationError: err.message,
       );
+    }
+  }
+
+  Future<void> retryLastAction() async {
+    final action = state.structuredError?.retryAction ?? ImageRetryAction.generate;
+    switch (action) {
+      case ImageRetryAction.edit:
+        await editCurrentImage();
+        break;
+      case ImageRetryAction.makeVariation:
+        await makeVariation();
+        break;
+      case ImageRetryAction.generate:
+        await generateImage(retryAction: ImageRetryAction.generate);
+        break;
     }
   }
 
@@ -568,15 +944,18 @@ class ImageStudioNotifier extends StateNotifier<ImageStudioState> {
     if (targetBytes == null) return;
 
     if (_isOffline) {
+      final err = ImageStudioError.fromException(
+        'Offline Mode: Image analysis requires an internet connection.',
+      );
       state = state.copyWith(
-        generationError:
-            'Offline Mode: Image analysis ke liye internet zaroori hai. Online aane par retry karein.',
+        structuredError: err,
+        generationError: err.message,
       );
       return;
     }
 
     try {
-      final res = await ImageGeneratorService.describeImage(imageBytes: targetBytes);
+      final res = await _client.describe(imageBytes: targetBytes);
       state = state.copyWith(prompt: res.prompt);
     } catch (e) {
       debugPrint('[ImageStudioNotifier] Describe failed: $e');
