@@ -1,140 +1,98 @@
-# HiTech Technical Architecture Specification
+# System Architecture — HiTech v1.1.0
 
-**Edition**: Sovereign Release 1.0.0  
-**Stack**: Flutter 3.47 · Riverpod 2.5 · Drift SQLite 2.18 · WebAssembly / C++ FFI
+HiTech is built on a privacy-first **Offline-Capable Cross-Platform Clean Architecture**. All server-side AI keys, live market scrapers, grounded search routing, and multi-provider image pipelines live inside the FastAPI proxy (`backend/`), while personal notes, zero-knowledge Vault secrets, and document indexing boundaries stay controlled on-device inside the Flutter application (`lib/`).
 
 ---
 
-## 1. System Architecture Overview
-
-HiTech is engineered using a clean, unidirectional, layered architecture designed for cross-platform resilience and zero-knowledge privacy.
+## High-Level System Overview
 
 ```mermaid
-graph TD
-    subgraph UI_Layer ["Presentation & UI Layer"]
-        Shell["AppShell & Draggable TitleBar"]
-        Chat["ChatScreen & Message Virtualizer"]
-        Voice["Voice Consultation Dialog"]
-        Briefing["Executive Briefing Screen"]
-        Memory["Cognitive Memory Screen"]
-        Vault["Private Vault Screen"]
-        Settings["Settings & Diagnostics Screen"]
+flowchart TD
+    subgraph Client ["Flutter Client (Web / Windows / macOS / Linux / Android / iOS)"]
+        UI["HiTech Presentation Layer\n(Dashboard, AI Chat, Forex Calendar, Documents, Vault, Image Studio, Workflows, AI Status)"]
+        Health["BackendHealthController & OfflineStatusBanner\n(Cold-Start 'Server is waking up' Detection + Retry)"]
+        Provider["CompositeAiProviderManager\n(ProxyAiProvider <-> On-Device LocalKnowledgeEngine Fallback)"]
+        LocalStorage[("Encrypted Storage\nDrift SQLite + AES-256-GCM Vault + SecureStorage PIN")]
+        DocGuard{"Document Privacy Guard\n'Allow cloud AI for documents' = OFF"}
     end
 
-    subgraph State_Layer ["State Management (Riverpod 2.5)"]
-        ChatCtrl["ChatController (StateNotifier)"]
-        ConvListCtrl["ConversationListController"]
-        BriefingCtrl["BriefingController"]
-        MemoryCtrl["MemoryController"]
-        VaultCtrl["VaultController"]
-        SettingsCtrl["SettingsController"]
+    subgraph Proxy ["FastAPI Backend Proxy (backend/ — Render / Docker / Local)"]
+        Auth["Auth & Rate Limiter\n(HS256 Device JWT, SlowAPI AI/Image/Auth Limits, Log Redaction)"]
+        Router["Query Router (query_router.py)\n(TITLE_MODEL JSON + Regex Fallback: DOC | MARKET | FRESH | STATIC)"]
+        ChatLLM["Gemini Provider & Fallbacks\n(gemini-3.8-flash -> 3.6-flash -> 3.5-flash-lite -> 2.5-flash-lite)"]
+        SearchLLM["Google Search Grounding\n(SEARCH_MODEL / CHAT_MODEL + Daily Quota Counter -> SSE 'sources')"]
+        MarketSvc["Market & Calendar Services\n(16 Yahoo/Binance Quotes, Mood Engine, Hinglish Brief, FairEconomy + FRED)"]
+        ImageRouter["Image Studio Pipeline (providers/image/router.py)\n(Magic Prompt -> gemini -> cloudflare -> pollinations -> aihorde)"]
+        Whisper["faster-whisper Local STT\n(/v1/transcribe)"]
     end
 
-    subgraph Domain_Layer ["Domain & AI Abstraction"]
-        AiProvider["AiProvider (Interface)"]
-        MockAi["MockAiProvider (Streaming Engine)"]
-        MemService["LocalMemoryService (BLUF Weighting)"]
-        CryptoService["VaultCryptoService (AES-256-GCM)"]
-        AuthService["VaultAuthService (Biometrics / PBKDF2)"]
-        DesktopSvc["DesktopService (Tray / Hotkeys)"]
-    end
-
-    subgraph Data_Layer ["Persistence & Storage Layer"]
-        ConvRepo["ConversationRepository"]
-        MemoryRepo["MemoryRepository"]
-        BriefingRepo["BriefingRepository"]
-        DriftDB["AppDatabase (Drift SQLite / WASM)"]
-        SecureStorage["FlutterSecureStorage / SharedPreferences"]
-    end
-
-    Shell --> State_Layer
-    Chat --> ChatCtrl
-    Chat --> ConvListCtrl
-    Voice --> ChatCtrl
-    Briefing --> BriefingCtrl
-    Memory --> MemoryCtrl
-    Vault --> VaultCtrl
-    Settings --> SettingsCtrl
-
-    ChatCtrl --> AiProvider
-    AiProvider --> MockAi
-    MockAi --> MemService
-    MemService --> MemoryRepo
-
-    VaultCtrl --> CryptoService
-    VaultCtrl --> AuthService
-    VaultCtrl --> ConvRepo
-
-    ConvListCtrl --> ConvRepo
-    BriefingCtrl --> BriefingRepo
-    MemoryCtrl --> MemoryRepo
-    SettingsCtrl --> DesktopSvc
-
-    ConvRepo --> DriftDB
-    MemoryRepo --> DriftDB
-    CryptoService --> SecureStorage
+    UI --> Health
+    UI --> Provider
+    UI --> LocalStorage
+    Provider --> DocGuard
+    DocGuard -- "OFF (default) or Vault data" --> LocalStorage
+    DocGuard -- "Cloud Chat / Allowed Docs" --> Auth
+    Auth --> Router
+    Router -- "STATIC / DOC" --> ChatLLM
+    Router -- "FRESH" --> SearchLLM
+    Router -- "MARKET" --> MarketSvc
+    MarketSvc --> ChatLLM
+    UI --> ImageRouter
+    UI --> Whisper
 ```
 
 ---
 
-## 2. Layer Descriptions
+## 1. Query Classification, Search Grounding & Privacy Boundaries
 
-### 2.1 Presentation Layer
-- **`AppShell`**: Responsive container managing navigation rails, drawer collapse, and the desktop luxury draggable title bar.
-- **`ChatScreen`**: High-performance conversation workspace featuring token stream buffers, LaTeX/Markdown rendering, GFM checklist parsing, and executive plan cards.
-- **`VoiceConsultationDialog`**: Concentric circular pulsing audio visualizer mimicking human cadence.
-- **Glassmorphic Tokens**: Built on centralized `AppColors`, `AppSpacing`, `AppRadius`, and `AppDurations`.
+### Smart Query Routing (`backend/services/query_router.py`)
+Every chat request sent to `POST /v1/chat/stream` is classified before generation using a fast JSON-structured call on `TITLE_MODEL` (`gemini-3.5-flash-lite`), backed by deterministic regex matching if the LLM classifier is unavailable:
 
-### 2.2 State Management Layer (`StateNotifierProvider`)
-- Unidirectional state flow where every screen subscribes to immutable state records.
-- Explicit lifecycle and timer management (e.g. `enableInactivityTimer: false` in test harnesses) preventing memory leaks.
+| Route | Trigger Examples | Backend Execution Path | Web Search Used? |
+| :--- | :--- | :--- | :--- |
+| **`DOC`** | Attached document context markers | Strictly grounded document prompt path | **Never** |
+| **`MARKET`** | Forex, gold, Nifty, VIX, crypto, yields, central banks | Injects live `/v1/market/snapshot` & calendar context into chat | Optional/Live Snapshot |
+| **`FRESH`** | News, today, latest updates, live scores, recent laws, `'abhi kya chal raha hai'` | Invokes Gemini with `google_search` tool via `SEARCH_MODEL` (or `CHAT_MODEL` if `GROUNDING_PAID=true`) and streams clickable source links as SSE `event: sources` | **Yes** (subject to `GROUNDING_DAILY_LIMIT`) |
+| **`STATIC`** | Coding, explanations, math, writing, Hinglish/Hindi general Q&A | Standard model fallback chain without grounding overhead | **No** |
 
-### 2.3 Domain & Cryptographic Layer
-- **`VaultCryptoService`**:
-  - Uses `cryptography` package on-device.
-  - Generates 12-byte cryptographically secure random nonces for every encryption operation.
-  - Produces packed Base64 blobs: `[12-byte nonce] + [16-byte authentication tag] + [ciphertext]`.
-  - Constant-time string matching for salted PBKDF2 hash verification.
-- **`LocalMemoryService`**:
-  - Evaluates search relevance using term frequency, category matching, and temporal decay.
-  - Automatically injects top relevant memories into AI context prompts as BLUF (Bottom Line Up Front) background.
+- **Daily Grounding Counter**: When `GROUNDING_DAILY_LIMIT` (default `500`) is reached, live web search is disabled and the answer includes an explicit notice: `"live search limit reached, this answer may be outdated"`.
+- **Follow-Ups & Model Metadata**: After each answer finishes streaming, the backend emits `event: meta` (`model`, `route`, `grounded`, `offline`) and `POST /v1/followups` uses `TITLE_MODEL` to generate three follow-up suggestion chips in the user's language.
 
-### 2.4 Persistence Layer
-- **Drift SQLite (`AppDatabase`)**:
-  - Native C++ SQLite via `sqlite3_flutter_libs` on Windows, Linux, macOS, Android, and iOS.
-  - WebAssembly SQLite via `drift_worker.js` and `sqlite3.wasm` on Web.
-  - Strict partition between public conversations (`isVault = false`) and encrypted vault conversations (`isVault = true`).
+### Document & Vault Isolation
+- **Vault (`lib/features/vault/`)**: Encrypted locally with AES-256-GCM and a salted SHA-256 PIN / biometric lock (`local_auth`). Vault entries and PIN verification never hit any cloud API (`ProxyAiProvider` and cloud routing never read Vault data).
+- **Documents (`lib/features/documents/`)**: Shows indexing progress and attaches cited source page numbers (`[Page X]`). The `"Allow cloud AI for documents"` Settings toggle defaults to **OFF**; when disabled, grounded document queries stay on-device via `LocalKnowledgeEngine`.
 
 ---
 
-## 3. Desktop Native Hardware Integration
+## 2. Live Markets & Economic Calendar Architecture
 
-```mermaid
-sequenceDiagram
-    participant User as Executive User
-    participant OS as Windows / macOS / Linux OS
-    participant Hotkey as HotKeyManager (Ctrl+Space)
-    participant Tray as TrayManager
-    participant Window as WindowManager
-    participant App as HiTech Floating Sentinel
-
-    User->>OS: Presses Ctrl + Space
-    OS->>Hotkey: Broadcast Native Key Event
-    Hotkey->>Window: Show & Bring to Front
-    Window->>App: Render Quick Ask Sentinel
-    User->>App: Submits urgent strategic query
-    App-->>User: Streams executive answer
-    User->>App: Clicks Close (X)
-    App->>Window: Hide to Tray (No Termination)
-    Window->>Tray: Maintain Background Residency
-```
+- **Economic Calendar (`backend/services/economic_calendar.py`)**:
+  - Fetches live weekly releases from `https://nfs.faireconomy.media/ff_calendar_thisweek.json` (`8s` timeout, `1` retry, `15m` fresh cache, `6h` stale fallback with `stale=true` and `fetchedAt`).
+  - Zero hardcoded `_CURATED_MAJOR_EVENTS` or invented forecasts — when offline with no valid cache, returns an explicit `CALENDAR_UNAVAILABLE` status so the Flutter UI displays `"Calendar unavailable"` instead of fake rows.
+  - Converts all timestamps into UTC & `Asia/Kolkata` (`istDatetime`), computes `status` (`upcoming` | `live` | `released`) and `minutesToEvent`, and attaches optional `FRED_API_KEY` latest US actuals (CPI, Core CPI, NFP, Unemployment, GDP, Fed Funds).
+  - UI (`lib/features/briefing/presentation/forex_calendar_screen.dart` + modular `widgets/`) renders Next Big Event countdown, 6-card Market Snapshot strip, deterministic Mood badge + Hinglish AI Brief, IST/UTC/Local toggle, impact/currency/day filters, `"What this means"` expansion, optional 15m High-Impact alert, and `"Ask HiTech"` chat handoff.
+- **Market Snapshot & Hinglish Brief (`backend/services/market.py`)**:
+  - Aggregates 16 instruments across **Yahoo Finance** (`USD/INR`, `DXY`, `EUR/USD`, `GBP/USD`, `USD/JPY`, `Gold`, `Silver`, `Brent`, `Nifty 50`, `Sensex`, `S&P 500`, `NASDAQ 100`, `VIX`, `US 10Y`) and **Binance** (`BTC`, `ETH`), surfacing `CLOSED` badges via `marketState` when exchanges are shut.
+  - Computes deterministic sentiment (`risk-on`, `risk-off`, or `mixed`) with reasons from VIX, DXY, equities, and yields.
+  - `GET /v1/market/brief` prompts Gemini using ONLY the live snapshot + next 3 high-impact events (10-min cache) and appends the fixed footer `"AI summary from live data, not financial advice"`.
 
 ---
 
-## 4. Cross-Platform Compilation Strategy
+## 3. Image Studio Pipeline
 
-- **Web Target**: Built with Flutter release engine, CanvasKit renderer, and WebAssembly SQLite worker for 60fps in browser environments.
-- **Windows Target**: CMake-driven Win32 application wrapped in single-file Inno Setup installer.
-- **Linux Target**: GTK-3 application bundled into standard `.deb` Debian package and portable `.tar.gz`.
-- **Android Target**: Gradle Kotlin DSL with R8 minification, resource shrinking, and ProGuard obfuscation.
-- **macOS / iOS Target**: CocoaPods bundle with hardened runtime and privacy usage descriptions.
+1. **Intent & Magic Prompt (`intent_router.py`, `magic_prompt.py`)**: Detects image requests inside AI Chat (e.g., `"image banao"`, `"photo generate"`) and uses a single `TITLE_MODEL` call to translate Hindi/Hinglish prompts into detailed English prompts plus a default negative prompt (`blurry, extra fingers, deformed, watermark, text artifacts`).
+2. **Startup Discovery & Capability Check**: Inspects Gemini's `models.list` at boot to verify availability of `GEMINI_IMAGE_MODEL` (default `gemini-3.1-flash-lite-image`; higher-quality option `gemini-3.1-flash-image`) and skips Gemini automatically without delay if the key lacks image quota.
+3. **Ordered Fallback Chain (`IMAGE_PROVIDER_FALLBACK_ORDER=gemini,cloudflare,pollinations,aihorde`)**:
+   - `gemini`: Native `generateContent` image generation & editing (`1:1`, `16:9`, `9:16`, `4:5`).
+   - `cloudflare`: Workers AI `@cf/black-forest-labs/flux-1-schnell` (`1024x1024`, `6` steps max `8`) with daily `CLOUDFLARE_NEURON_DAILY_LIMIT=10000` protection.
+   - `pollinations`: Zero-key fallback.
+   - `aihorde`: Zero-key final fallback (**always last, never default**).
+4. **Resilience & Quotas**: Each provider enforces a `40s` timeout and `1` retry before moving to the next provider. Content safety blocks raise `CONTENT_BLOCKED` cleanly (never faking success with placeholders). Completed renders are cached by `hash(prompt + style + aspect + seed)` and governed by per-device `IMAGE_DAILY_QUOTA` (default `50`).
+
+---
+
+## 4. Cold-Start Resilience & Security
+
+- **Render Cold-Start Detection (`BackendHealthController`, `OfflineStatusBanner`, `ProxyAiProvider`)**:
+  - When `/health` exceeds the `2s` slow-wake threshold or encounters HTTP `502`/`503`/`504` / non-local timeouts while booting, HiTech displays `"Server is waking up — cold starts can take 30–60s. Please wait or tap Retry."` across the persistent top status banner, Dashboard card, AI Status diagnostics, and chat error states.
+- **Secret Hygiene**: Zero LLM/cloud keys are bundled into Flutter builds or sent in `--dart-define`. Device sessions use HS256 JWTs (`/v1/auth/register`), CORS rejects `*` wildcards via explicit `ALLOWED_ORIGINS`, and structured log filters strip bearer tokens, API keys, and sensitive query parameters.

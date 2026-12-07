@@ -325,7 +325,7 @@ class _AiStatusScreenState extends ConsumerState<AiStatusScreen> {
                         label: 'Backend Connection',
                         value: health.isOnline
                             ? (health.isDegraded ? 'Connected (Key Missing)' : 'Live Online')
-                            : (health.isWaking ? 'Waking Server...' : 'Offline / Local'),
+                            : (health.isWaking ? 'Server is waking up...' : 'Offline / Local'),
                         badgeColor: health.isOnline && !health.isDegraded
                             ? const Color(0xFF10B981)
                             : (health.isOnline ? Colors.amber.shade700 : appTheme.error),

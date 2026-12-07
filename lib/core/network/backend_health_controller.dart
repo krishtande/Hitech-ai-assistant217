@@ -16,7 +16,7 @@ enum BackendHealthStatus {
 
 class BackendHealthState {
   static const String wakingMessage =
-      'Server jag raha hai, 30-60 sec lag sakte hain';
+      'Server is waking up — cold starts can take 30–60s. Please wait or tap Retry.';
   static const String degradedKeyMessage =
       'Live AI key missing, answers will be limited';
 
@@ -160,6 +160,19 @@ class BackendHealthController extends StateNotifier<BackendHealthState> {
           lastCheckedAt: DateTime.now(),
         );
         return true;
+      }
+
+      if (response.statusCode == 502 ||
+          response.statusCode == 503 ||
+          response.statusCode == 504) {
+        state = BackendHealthState(
+          status: BackendHealthStatus.offlineDemo,
+          activeBackendUrl: resolved,
+          message:
+              'Server is waking up (HTTP ${response.statusCode}) — cold starts can take 30–60s. Using Offline/Demo mode, tap Retry shortly.',
+          lastCheckedAt: DateTime.now(),
+        );
+        return false;
       }
 
       state = BackendHealthState(

@@ -294,7 +294,7 @@ void main() {
   });
 
   group('BackendHealthController & Offline/Demo Fallback', () {
-    test('transitions through waking state with Hindi wakeup notice then recovers on 200 ok', () async {
+    test('transitions through waking state with cold-start notice then recovers on 200 ok', () async {
       final responseGate = Completer<http.Response>();
       var calls = 0;
       final client = MockClient((req) async {
@@ -317,7 +317,7 @@ void main() {
       expect(controller.state.status, equals(BackendHealthStatus.waking));
       expect(
         controller.state.message,
-        equals('Server jag raha hai, 30-60 sec lag sakte hain'),
+        equals(BackendHealthState.wakingMessage),
       );
 
       responseGate.complete(http.Response(jsonEncode({'status': 'ok'}), 200));
@@ -411,7 +411,7 @@ void main() {
 
       expect(find.byKey(const Key('backend_waking_banner')), findsOneWidget);
       expect(
-        find.text('Server jag raha hai, 30-60 sec lag sakte hain'),
+        find.text(BackendHealthState.wakingMessage),
         findsOneWidget,
       );
       expect(find.byKey(const Key('backend_health_retry_button')), findsOneWidget);

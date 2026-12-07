@@ -2,30 +2,44 @@
 
 All notable changes to **HiTech** are documented in this file.
 
+## [1.1.0] - 2026-12-07
+
+### Added
+- **Smart Query Router & Live Grounded Search (`backend/services/query_router.py`)**:
+  - Classifies messages into `STATIC`, `FRESH`, `MARKET`, or `DOC` using `TITLE_MODEL` JSON output with a deterministic regex fallback.
+  - Routes `FRESH` queries (news, current events, `'abhi kya chal raha hai'`, recent laws/scores) to `SEARCH_MODEL` (`gemini-2.5-flash-lite`, or `CHAT_MODEL` when `GROUNDING_PAID=true`) with Gemini `google_search` grounding and clickable `Sources` chips via SSE `event: sources`.
+  - Tracks daily grounded-search quota (`GROUNDING_DAILY_LIMIT`) and appends an explicit outdated warning notice when the daily limit is reached.
+- **Document & Vault Privacy Guarantees**:
+  - Added `"Allow cloud AI for documents"` toggle in Settings (**OFF by default**), ensuring attached documents stay local unless explicitly opted in and never trigger web search (`DOC` path).
+  - Document Library now displays step-by-step indexing progress and source page numbers in grounded answers.
+  - Verified zero-knowledge local AES-256-GCM Vault remains strictly isolated from all cloud endpoints.
+- **Real Forex & Macro Intelligence (`backend/services/economic_calendar.py`, `backend/services/market.py`, modular calendar widgets)**:
+  - Removed all hardcoded `_CURATED_MAJOR_EVENTS`; fetches real calendar data from `https://nfs.faireconomy.media/ff_calendar_thisweek.json` with 8s timeout, 1 retry, 15-min fresh cache, 6h stale cache (`stale=true`), and honest unavailable state when offline.
+  - Added optional `FRED_API_KEY` enrichment attaching latest published US macro actuals (CPI, Core CPI, NFP, Unemployment, GDP, Fed Funds).
+  - Extended live market coverage to 16 symbols across Yahoo Finance (`USD/INR`, `DXY`, `EUR/USD`, `GBP/USD`, `USD/JPY`, `Gold`, `Silver`, `Brent`, `Nifty 50`, `Sensex`, `S&P 500`, `NASDAQ 100`, `VIX`, `US 10Y`) and Binance (`BTC`, `ETH`) with `marketState` (`CLOSED` badges when shut).
+  - Added `GET /v1/market/snapshot` with deterministic market mood (`risk-on`, `risk-off`, `mixed`) + reasons, and `GET /v1/market/brief` returning a 5-line Hinglish AI brief (10-min cache) with safety footer.
+  - Rebuilt Forex Calendar UI into modular widgets with Next Big Event countdown, Market Snapshot strip, Mood + AI Brief card, Impact/Currency/Day filters, IST/UTC/Local toggle, expandable `"What this means"` details, optional 15m high-impact alerts, and `"Ask HiTech"` deep-link button.
+- **Multi-Provider Image Studio (`backend/providers/image/*`, `magic_prompt.py`, `intent_router.py`)**:
+  - Updated fallback order to `gemini,cloudflare,pollinations,aihorde` (with AI Horde always last and never default).
+  - Replaced Imagen 3 with native Gemini `generateContent` image generation & editing (`GEMINI_IMAGE_MODEL=gemini-3.1-flash-lite-image`, startup `models.list` capability check).
+  - Added Cloudflare Workers AI `@cf/black-forest-labs/flux-1-schnell` (1024x1024, 6 steps) with daily 10,000-neuron budget tracking.
+  - Added `TITLE_MODEL` Magic Prompt enhancement (Hindi/Hinglish -> expanded English prompt + negative prompt), style presets, aspect ratios (`1:1`, `16:9`, `9:16`, `4:5`), optional seed, hash caching, per-device daily quota, SSE real progress stages, inline chat image generation, Variations/Edit/Download/Copy actions, local searchable gallery, and model provenance badges.
+- **Chat UX, Workflows Templates, AI Status & Cold-Start Polish**:
+  - Added **Stop generating**, **Regenerate**, message/code **Copy** with language labels, rich Markdown tables, collapsible long messages, 3 `TITLE_MODEL` follow-up chips, model/grounding/offline badges, explicit error states, and real Hinglish starter cards.
+  - Added 3 ready Workflows templates (`Morning brief`, `Forex pre-market check`, `Interview prep`), dedicated **AI Status** screen (key status, active model, test connection, fallback chains, free-key links), and 4-slide Onboarding with optional Gemini key setup.
+  - Added explicit `"Server is waking up — cold starts can take 30–60s. Please wait or tap Retry."` cold-start messaging across health checks, status banner, and AI proxy error states.
+  - Added `backend/tests/eval/chat_eval.py` (30 English/Hindi/Hinglish evaluation questions).
+  - Added root `.env.example` and Render deployment environment checklist (`GEMINI_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `FRED_API_KEY`, `ENVIRONMENT=production`, `ALLOWED_ORIGINS`).
+
+### Changed
+- Standardized branding on **HiTech**, replaced `'Sovereign'` / `'Executive'` / `'Command Your Intelligence'` copy, added time-of-day personalized greetings by name, and replaced static dashboard metrics (`99.8%`, `Secured`) with live backend/signals/vault/task status and `"Demo"` fallback labels.
+- Bumped application version to `1.1.0+2`.
+
 ## [1.0.0] - 2026-11-30
 
-**Version:** `1.0.0+1` (First Production Release)
-
-### Features & Capabilities
-
-#### Executive Briefing, Weekly Analytics & Calendar
-- **Executive Briefing Dashboard (`#/briefing`)**: Reorderable and toggleable dashboard modules, notification drawer, priority intelligence signals (search, category filter, pin, and detail sheet), persistent pending tasks, and briefing audio digest playback (Web `SpeechSynthesis` in browser; word-paced timer in the briefing card plus full `flutter_tts` synthesis in Voice Mode).
-- **Weekly Productivity Report (`#/briefing/weekly`)**: Interactive Monday–Sunday task completion trends powered by `fl_chart`, `This Week / Last Week` switcher, and executive PDF report export (`pdf`, `printing`, `share_plus`).
-- **Calendar & Market Sentinel (`#/forex-calendar`)**: Reads device calendars on Android and iOS (`device_calendar`) with runtime permission handling and automatic in-app agenda fallback on Web and Desktop; includes dedicated Forex Market Sentinel and economic calendar views.
-
-#### AI Chat, Grounded Document Q&A & Multilingual Voice
-- **Multi-Provider AI Chat (`#/chat`)**: Supports user-configured Cloud AI providers (via runtime Settings API keys), Local Ollama, optional FastAPI backend proxy, Markdown & syntax-highlighted code rendering, Quick Ask modal, and graceful fallback to the on-device offline assistant engine.
-- **Document Library & Grounded Q&A (`#/documents`)**: Upload text-based PDF, TXT, MD, or DOCX files (up to 25 MB; scanned image-only PDFs are not OCR'd), perform local chunking + Okapi BM25 retrieval (`shared_preferences` index persistence), and generate answers grounded in uploaded material with `Source: Page X` citations.
-- **Voice Mode & Smart Reminders**: Speech-to-text input (`speech_to_text`), spoken replies (`flutter_tts`), live 11-bar waveform + stop action, plus natural-language Hindi/Hinglish/English reminder parsing (`aaj`, `kal`, `parso`, time expressions) with editable confirmation cards and `flutter_local_notifications` OS/in-app scheduling.
-- **Hindi, Hinglish & English Support**: Automatic language detection with `Auto / English / Hindi / Hinglish` override in Settings, localized core strings (`en` / `hi`), `Noto Sans Devanagari` font fallback, and `hi-IN` speech locale support.
-
-#### Privacy, Vault Security & Offline Resilience
-- **Salted PIN & Hardware Biometrics (`#/vault`, `#/settings`)**: Supports 4–6 digit PINs stored as 32-byte random-salted 10,000-round SHA-256 hashes in `flutter_secure_storage`, 5-attempt 30-second cooldown lockout, auto-lock timers (`Immediately / 30 sec / 1 min / 5 min`), background lock, and `local_auth` biometrics on supported Android, iOS, Windows, and macOS hardware with automatic PIN fallback.
-- **On-Device AES-256-GCM Vault**: Encrypts Vault message bodies in Dart using `cryptography` AES-256-GCM before persisting to Drift SQLite, stores the Vault key in `flutter_secure_storage`, and restricts Vault chats to local Ollama or the offline on-device engine.
-- **Offline-First & Accessibility**: Drift SQLite persistence (`sqlite3.wasm` + IndexedDB on Web), cached briefing/tasks/recent conversations, live `connectivity_plus` status banners with auto-refresh on reconnect, 3-slide first-launch onboarding (`#/onboarding`), Light/Dark theme switcher (`material_ui` + `google_fonts`), and `Reduce Motion` mode.
-
-### Release Engineering (`1.0.0+1`)
-- Standardized `"HiTech"` display title and app metadata across Android, Windows, Web, Linux, and iOS.
-- Generated full multi-platform launcher icons and Android Adaptive Icon (`mipmap-anydpi-v26`) from `assets/branding/` monogram assets via `flutter_launcher_icons`.
-- Hardened Android release signing in `android/app/build.gradle.kts` to load `android/key.properties` when present (ignoring secrets/keystores in `.gitignore`) and safely fall back to debug signing when absent.
-- Configured GitHub Actions CI (`flutter pub get`, `flutter analyze --fatal-infos --fatal-warnings`, `flutter test`) and added `docs/RELEASE.md` build instructions.
+### Added
+- **Initial Release**: Cross-platform Flutter AI Assistant supporting Android, iOS, macOS, Windows, Linux, and Web.
+- **AI Engine & Secure Proxy Backend**: FastAPI proxy service (`backend/`) handling SSE streaming (`ProxyAiProvider`), device JWT registration (`/v1/auth/register`), local Whisper audio transcription (`/v1/transcribe`), and server-side API keys (Gemini, Claude, local Ollama).
+- **Zero-Knowledge Encrypted Vault**: AES-256-GCM on-device encryption, SHA-256 salted PIN lock with 5-attempt cooldown, and biometric authentication gate (`local_auth`).
+- **Briefing Dashboard & Tools**: Daily Dashboard with voice digest, Weekly Report charts & PDF export, Forex & Macro Calendar, Smart Document Q&A (PDF/DOCX/MD/TXT), Knowledge Memory Manager, Autonomous Workflows, and Desktop System Tray / Hotkey integration.
+- **16 Aesthetic Themes**: Curated color collections with Light/Dark/System adaptive contrast and Reduce Motion accessibility support.

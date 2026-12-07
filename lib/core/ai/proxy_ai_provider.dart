@@ -102,6 +102,14 @@ class ProxyAiProvider implements AiProvider, FollowUpGenerator {
         _lastBackendOfflineTime = null;
         _lastOfflineBaseUrl = null;
         return token;
+      } else if (response.statusCode == 502 ||
+          response.statusCode == 503 ||
+          response.statusCode == 504) {
+        _lastBackendOfflineTime = DateTime.now();
+        _lastOfflineBaseUrl = _cleanBaseUrl;
+        throw AiProviderException(
+          'Server is waking up (HTTP ${response.statusCode}) — cold starts can take 30–60s. Please wait a moment and retry.',
+        );
       } else {
         _lastBackendOfflineTime = DateTime.now();
         _lastOfflineBaseUrl = _cleanBaseUrl;
@@ -119,7 +127,12 @@ class ProxyAiProvider implements AiProvider, FollowUpGenerator {
     } on TimeoutException catch (e) {
       _lastBackendOfflineTime = DateTime.now();
       _lastOfflineBaseUrl = _cleanBaseUrl;
-      throw AiProviderException('Network timeout reaching backend server. Please retry.', cause: e);
+      throw AiProviderException(
+        isLocal
+            ? 'Network timeout reaching backend server. Please retry.'
+            : 'Server is waking up — cold starts can take 30–60s. Please wait a moment and retry.',
+        cause: e,
+      );
     } catch (e) {
       _lastBackendOfflineTime = DateTime.now();
       _lastOfflineBaseUrl = _cleanBaseUrl;
@@ -291,6 +304,12 @@ class ProxyAiProvider implements AiProvider, FollowUpGenerator {
         } else if (streamedResponse.statusCode == 429) {
           throw const AiProviderException(
             'Rate limit reached (429): HiTech is resting, try again in a minute',
+          );
+        } else if (streamedResponse.statusCode == 502 ||
+            streamedResponse.statusCode == 503 ||
+            streamedResponse.statusCode == 504) {
+          throw AiProviderException(
+            'Server is waking up (HTTP ${streamedResponse.statusCode}) — cold starts can take 30–60s. Please wait a moment and retry.',
           );
         } else if (streamedResponse.statusCode >= 500) {
           final errBody = await streamedResponse.stream.bytesToString();

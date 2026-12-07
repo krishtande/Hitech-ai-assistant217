@@ -1888,7 +1888,7 @@ class SettingsScreen extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                'Version 1.0.0 · HiTech Release',
+                                'Version 1.1.0 · HiTech Release',
                                 style: GoogleFonts.inter(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -1940,7 +1940,7 @@ class SettingsScreen extends ConsumerWidget {
                                 showLicensePage(
                                   context: context,
                                   applicationName: 'HiTech',
-                                  applicationVersion: '1.0.0+1',
+                                  applicationVersion: '1.1.0+2',
                                   applicationIcon: const Padding(
                                     padding: EdgeInsets.all(12.0),
                                     child: HMonogramLogo(size: 54.0, showGlow: false),

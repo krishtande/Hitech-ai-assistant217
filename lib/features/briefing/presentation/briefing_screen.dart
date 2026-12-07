@@ -784,7 +784,7 @@ class BriefingScreen extends ConsumerWidget {
         backendDot = health.isDegraded ? appTheme.warning : appTheme.success;
         break;
       case BackendHealthStatus.waking:
-        backendValue = 'Waking...';
+        backendValue = 'Waking up...';
         backendDot = appTheme.warning;
         break;
       case BackendHealthStatus.checking:
