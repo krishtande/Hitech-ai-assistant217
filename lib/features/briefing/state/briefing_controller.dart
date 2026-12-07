@@ -8,12 +8,14 @@ import 'package:hitech/features/briefing/data/briefing_repository.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
 import 'package:hitech/features/briefing/services/briefing_speech_service.dart';
+import 'package:hitech/features/briefing/services/calendar_notification_scheduler.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
 import 'package:hitech/features/settings/state/settings_controller.dart';
 
 const String _kTasksPrefsKey = 'hitech_executive_tasks_v1';
 const String _kPinnedSignalsPrefsKey = 'hitech_pinned_signals_v1';
 const String _kWidgetConfigsPrefsKey = 'hitech_briefing_widgets_v1';
+const String _kCalendarAlertsPrefsKey = 'hitech_calendar_alerts_enabled_v1';
 
 final briefingRepositoryProvider = Provider<BriefingRepository>((ref) {
   final backendUrl = ref.watch(
@@ -201,6 +203,12 @@ class BriefingController extends StateNotifier<BriefingState> {
           }
         }
       }
+
+      // 4. Load optional 15m High-impact calendar alert preference
+      final alertsEnabled = prefs.getBool(_kCalendarAlertsPrefsKey) ?? false;
+      if (mounted) {
+        state = state.copyWith(highImpactAlertsEnabled: alertsEnabled);
+      }
     } catch (_) {
       // Non-fatal fallback to seeded defaults
     }
@@ -370,20 +378,28 @@ class BriefingController extends StateNotifier<BriefingState> {
       status: BriefingStatus.refreshing,
       isManualRefreshing: userInitiated,
       isSignalsLoading: true,
+      isCalendarLoading: true,
+      isSnapshotLoading: true,
       clearSignalsError: true,
+      clearSnapshotError: true,
+      clearBriefError: true,
     );
     try {
       if (userInitiated) {
         await Future<void>.delayed(const Duration(milliseconds: 350));
       }
-      final results = await Future.wait([
+      final results = await Future.wait<dynamic>([
         _repo.fetchLiveBriefing(forceRefresh: true),
         _repo.resolveSignals(forceRefresh: true, isOffline: false),
+        _repo.fetchMarketSnapshot(forceRefresh: userInitiated),
+        _repo.fetchMarketBrief(forceRefresh: userInitiated),
       ]);
       if (!mounted) return;
 
       final liveBriefing = results[0] as BriefingDigest;
       final signalsResult = results[1] as SignalsFetchResult;
+      final snapshot = results[2] as MarketSnapshotData?;
+      final brief = results[3] as MarketBriefData?;
       final digest = _withSignals(liveBriefing, signalsResult.signals);
 
       _hasLiveDigest = true;
@@ -391,11 +407,29 @@ class BriefingController extends StateNotifier<BriefingState> {
           !signalsResult.isDemoData && !signalsResult.isFromOfflineCache;
       await BriefingLocalCache.saveDigest(digest);
       if (!mounted) return;
+
+      final alertsCount = await CalendarNotificationScheduler.instance
+          .scheduleHighImpactAlerts(
+        digest.economicEvents,
+        enabled: state.highImpactAlertsEnabled,
+      );
+      if (!mounted) return;
+
       state = state.copyWith(
         status: BriefingStatus.ready,
         isManualRefreshing: false,
         isSignalsLoading: false,
+        isCalendarLoading: false,
+        isSnapshotLoading: false,
         digest: digest,
+        marketSnapshot: snapshot ?? state.marketSnapshot,
+        marketBrief: brief ?? state.marketBrief,
+        snapshotError: snapshot == null ? 'Snapshot unavailable' : null,
+        clearSnapshotError: snapshot != null,
+        briefError: (brief == null || (brief.error != null && brief.error!.isNotEmpty))
+            ? (brief?.error ?? 'AI brief unavailable')
+            : null,
+        clearBriefError: brief != null && (brief.error == null || brief.error!.isEmpty),
         selectedCategory: _resolveCategorySelection(
           state.selectedCategory,
           digest.signals,
@@ -408,6 +442,7 @@ class BriefingController extends StateNotifier<BriefingState> {
         clearCalendarError: digest.calendarError == null,
         calendarStale: digest.calendarStale,
         calendarFetchedAt: digest.calendarFetchedAt,
+        scheduledAlertsCount: alertsCount,
       );
     } catch (e) {
       if (!mounted) return;
@@ -422,6 +457,8 @@ class BriefingController extends StateNotifier<BriefingState> {
         status: cached != null ? BriefingStatus.ready : BriefingStatus.error,
         isManualRefreshing: false,
         isSignalsLoading: false,
+        isCalendarLoading: false,
+        isSnapshotLoading: false,
         digest: merged,
         signalsUsingDemoData: !hasCachedLive,
         signalsFromOfflineCache: hasCachedLive,
@@ -430,9 +467,27 @@ class BriefingController extends StateNotifier<BriefingState> {
         clearCalendarError: hasCalendarRows,
         calendarStale: hasCalendarRows,
         calendarFetchedAt: merged.calendarFetchedAt,
+        snapshotError: state.marketSnapshot == null ? 'Snapshot unavailable' : null,
+        briefError: state.marketBrief == null ? 'AI brief unavailable' : null,
         errorMessage: cached != null ? null : 'Unable to refresh briefing: $e',
       );
     }
+  }
+
+  /// Toggle local notifications 15 minutes before High-impact economic events.
+  Future<void> toggleHighImpactAlerts(bool enabled) async {
+    final events = state.digest?.economicEvents ?? const <EconomicEventItem>[];
+    final count = await CalendarNotificationScheduler.instance
+        .scheduleHighImpactAlerts(events, enabled: enabled);
+    if (!mounted) return;
+    state = state.copyWith(
+      highImpactAlertsEnabled: enabled,
+      scheduledAlertsCount: count,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kCalendarAlertsPrefsKey, enabled);
+    } catch (_) {}
   }
 
   void toggleAgendaItem(String id) {

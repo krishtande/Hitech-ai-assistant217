@@ -24,6 +24,14 @@ class BriefingState {
   final String? calendarError;
   final bool calendarStale;
   final String? calendarFetchedAt;
+  final bool isCalendarLoading;
+  final bool isSnapshotLoading;
+  final MarketSnapshotData? marketSnapshot;
+  final MarketBriefData? marketBrief;
+  final String? snapshotError;
+  final String? briefError;
+  final bool highImpactAlertsEnabled;
+  final int scheduledAlertsCount;
 
   const BriefingState({
     this.status = BriefingStatus.loading,
@@ -46,6 +54,14 @@ class BriefingState {
     this.calendarError,
     this.calendarStale = false,
     this.calendarFetchedAt,
+    this.isCalendarLoading = false,
+    this.isSnapshotLoading = false,
+    this.marketSnapshot,
+    this.marketBrief,
+    this.snapshotError,
+    this.briefError,
+    this.highImpactAlertsEnabled = false,
+    this.scheduledAlertsCount = 0,
   });
 
   int get pendingTasksCount => tasks.where((t) => !t.isCompleted).length;
@@ -99,6 +115,16 @@ class BriefingState {
     bool clearCalendarError = false,
     bool? calendarStale,
     String? calendarFetchedAt,
+    bool? isCalendarLoading,
+    bool? isSnapshotLoading,
+    MarketSnapshotData? marketSnapshot,
+    MarketBriefData? marketBrief,
+    String? snapshotError,
+    bool clearSnapshotError = false,
+    String? briefError,
+    bool clearBriefError = false,
+    bool? highImpactAlertsEnabled,
+    int? scheduledAlertsCount,
   }) {
     return BriefingState(
       status: status ?? this.status,
@@ -126,6 +152,17 @@ class BriefingState {
           : (calendarError ?? this.calendarError),
       calendarStale: calendarStale ?? this.calendarStale,
       calendarFetchedAt: calendarFetchedAt ?? this.calendarFetchedAt,
+      isCalendarLoading: isCalendarLoading ?? this.isCalendarLoading,
+      isSnapshotLoading: isSnapshotLoading ?? this.isSnapshotLoading,
+      marketSnapshot: marketSnapshot ?? this.marketSnapshot,
+      marketBrief: marketBrief ?? this.marketBrief,
+      snapshotError: clearSnapshotError
+          ? null
+          : (snapshotError ?? this.snapshotError),
+      briefError: clearBriefError ? null : (briefError ?? this.briefError),
+      highImpactAlertsEnabled:
+          highImpactAlertsEnabled ?? this.highImpactAlertsEnabled,
+      scheduledAlertsCount: scheduledAlertsCount ?? this.scheduledAlertsCount,
     );
   }
 }

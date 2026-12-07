@@ -366,3 +366,134 @@ class BriefingDigest {
     this.calendarFetchedAt,
   });
 }
+
+class EconomicCalendarFetchResult {
+  final List<EconomicEventItem> events;
+  final bool stale;
+  final String? fetchedAt;
+  final String? error;
+
+  const EconomicCalendarFetchResult({
+    this.events = const [],
+    this.stale = false,
+    this.fetchedAt,
+    this.error,
+  });
+
+  bool get hasError => error != null && error!.isNotEmpty;
+}
+
+class MarketSnapshotQuote {
+  final String symbol;
+  final String ticker;
+  final String name;
+  final double price;
+  final String displayPrice;
+  final double change;
+  final double changePercent;
+  final double? dayHigh;
+  final double? dayLow;
+  final String asOf;
+  final String source;
+  final String marketState;
+
+  const MarketSnapshotQuote({
+    required this.symbol,
+    required this.ticker,
+    required this.name,
+    required this.price,
+    required this.displayPrice,
+    required this.change,
+    required this.changePercent,
+    this.dayHigh,
+    this.dayLow,
+    required this.asOf,
+    required this.source,
+    required this.marketState,
+  });
+
+  bool get isPositive => changePercent >= 0;
+  bool get isClosed => marketState.toLowerCase() == 'closed';
+
+  factory MarketSnapshotQuote.fromJson(Map<String, dynamic> map) {
+    return MarketSnapshotQuote(
+      symbol: (map['symbol'] as String? ?? '').trim(),
+      ticker: (map['ticker'] as String? ?? '').trim(),
+      name: (map['name'] as String? ?? '').trim(),
+      price: (map['price'] as num?)?.toDouble() ?? 0.0,
+      displayPrice: (map['displayPrice'] as String? ?? '--').trim(),
+      change: (map['change'] as num?)?.toDouble() ?? 0.0,
+      changePercent: (map['changePercent'] as num?)?.toDouble() ?? 0.0,
+      dayHigh: (map['dayHigh'] as num?)?.toDouble(),
+      dayLow: (map['dayLow'] as num?)?.toDouble(),
+      asOf: (map['asOf'] as String? ?? '').trim(),
+      source: (map['source'] as String? ?? '').trim(),
+      marketState: (map['marketState'] as String? ?? 'open').trim(),
+    );
+  }
+}
+
+class MarketSnapshotData {
+  final String asOf;
+  final List<MarketSnapshotQuote> quotes;
+  final List<String> missingSymbols;
+  final String mood; // 'risk-on' | 'risk-off' | 'mixed'
+  final List<String> reasons;
+
+  const MarketSnapshotData({
+    required this.asOf,
+    this.quotes = const [],
+    this.missingSymbols = const [],
+    required this.mood,
+    this.reasons = const [],
+  });
+
+  factory MarketSnapshotData.fromJson(Map<String, dynamic> map) {
+    final rawQuotes = map['quotes'] as List<dynamic>? ?? const [];
+    return MarketSnapshotData(
+      asOf: (map['asOf'] as String? ?? '').trim(),
+      quotes: rawQuotes
+          .whereType<Map<String, dynamic>>()
+          .map(MarketSnapshotQuote.fromJson)
+          .toList(),
+      missingSymbols: List<String>.from(map['missingSymbols'] as List<dynamic>? ?? const []),
+      mood: (map['mood'] as String? ?? 'mixed').trim().toLowerCase(),
+      reasons: List<String>.from(map['reasons'] as List<dynamic>? ?? const []),
+    );
+  }
+}
+
+class MarketBriefData {
+  final String asOf;
+  final bool cached;
+  final String mood;
+  final List<String> lines;
+  final String footer;
+  final String brief;
+  final List<String> missingData;
+  final String? error;
+
+  const MarketBriefData({
+    required this.asOf,
+    this.cached = false,
+    required this.mood,
+    this.lines = const [],
+    this.footer = 'AI summary from live data, not financial advice',
+    this.brief = '',
+    this.missingData = const [],
+    this.error,
+  });
+
+  factory MarketBriefData.fromJson(Map<String, dynamic> map) {
+    return MarketBriefData(
+      asOf: (map['asOf'] as String? ?? '').trim(),
+      cached: map['cached'] as bool? ?? false,
+      mood: (map['mood'] as String? ?? 'mixed').trim().toLowerCase(),
+      lines: List<String>.from(map['lines'] as List<dynamic>? ?? const []),
+      footer: (map['footer'] as String? ?? 'AI summary from live data, not financial advice').trim(),
+      brief: (map['brief'] as String? ?? '').trim(),
+      missingData: List<String>.from(map['missingData'] as List<dynamic>? ?? const []),
+      error: (map['error'] as String?)?.trim(),
+    );
+  }
+}

@@ -1578,6 +1578,10 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                             InputBar(
                               isBusy: chatState.isBusy,
                               isStreaming: chatState.isStreaming,
+                              initialDraftText: ref.watch(pendingChatDraftProvider),
+                              onDraftConsumed: () {
+                                ref.read(pendingChatDraftProvider.notifier).state = null;
+                              },
                               hintText: AppLocalizations.of(
                                 context,
                                 settingCode: ref.watch(

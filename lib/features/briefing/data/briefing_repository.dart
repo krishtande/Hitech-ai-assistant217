@@ -514,4 +514,98 @@ class BriefingRepository {
     _lastFetchTime = now;
     return _cachedDigest!;
   }
+
+  /// Fetch filtered economic calendar feed from backend `/v1/market/economic-calendar`.
+  Future<EconomicCalendarFetchResult> fetchEconomicCalendar({
+    bool forceRefresh = false,
+    Set<String> impacts = const {'High', 'Medium'},
+    Set<String> currencies = const {},
+    int? days = 7,
+  }) async {
+    final baseBackend = _resolvedBackendBase();
+    if (baseBackend.isEmpty) {
+      return const EconomicCalendarFetchResult(error: 'CALENDAR_UNAVAILABLE');
+    }
+    try {
+      final params = <String, String>{};
+      if (forceRefresh) params['refresh'] = 'true';
+      if (impacts.isNotEmpty) {
+        params['impact'] = impacts.map((i) => i.toLowerCase()).join(',');
+      }
+      if (currencies.isNotEmpty) {
+        params['currency'] = currencies.map((c) => c.toUpperCase()).join(',');
+      }
+      if (days != null && days >= 0) {
+        params['days'] = days.toString();
+      }
+      final uri = Uri.parse('$baseBackend/v1/market/economic-calendar')
+          .replace(queryParameters: params.isEmpty ? null : params);
+      final resp = await _client.get(uri).timeout(const Duration(seconds: 9));
+      if (resp.statusCode != 200) {
+        return const EconomicCalendarFetchResult(error: 'CALENDAR_UNAVAILABLE');
+      }
+      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final calStatus = data['status'] as String? ?? 'ok';
+      final calErr = data['error'] as String?;
+      final stale = data['stale'] == true;
+      final fetchedAt = data['fetchedAt'] as String?;
+      if (calStatus == 'error' || (calErr != null && calErr.isNotEmpty)) {
+        return EconomicCalendarFetchResult(
+          events: const [],
+          stale: stale,
+          fetchedAt: fetchedAt,
+          error: calErr ?? 'CALENDAR_UNAVAILABLE',
+        );
+      }
+      final rawEvents = data['events'] as List<dynamic>? ?? const [];
+      final events = rawEvents
+          .whereType<Map<String, dynamic>>()
+          .map(EconomicEventItem.fromApiJson)
+          .toList();
+      return EconomicCalendarFetchResult(
+        events: events,
+        stale: stale,
+        fetchedAt: fetchedAt,
+        error: null,
+      );
+    } catch (_) {
+      return const EconomicCalendarFetchResult(error: 'CALENDAR_UNAVAILABLE');
+    }
+  }
+
+  /// Fetch multi-asset market snapshot + deterministic mood from `/v1/market/snapshot`.
+  Future<MarketSnapshotData?> fetchMarketSnapshot({bool forceRefresh = false}) async {
+    final baseBackend = _resolvedBackendBase();
+    if (baseBackend.isEmpty) return null;
+    try {
+      final uri = Uri.parse(
+        '$baseBackend/v1/market/snapshot${forceRefresh ? '?refresh=true' : ''}',
+      );
+      final resp = await _client.get(uri).timeout(const Duration(seconds: 9));
+      if (resp.statusCode != 200) return null;
+      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      return MarketSnapshotData.fromJson(data);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Fetch 10-min cached 5-line Hinglish AI brief from `/v1/market/brief`.
+  Future<MarketBriefData?> fetchMarketBrief({bool forceRefresh = false}) async {
+    final baseBackend = _resolvedBackendBase();
+    if (baseBackend.isEmpty) return null;
+    try {
+      final uri = Uri.parse(
+        '$baseBackend/v1/market/brief${forceRefresh ? '?refresh=true' : ''}',
+      );
+      final resp = await _client.get(uri).timeout(const Duration(seconds: 12));
+      if (resp.statusCode == 200 || resp.statusCode == 503) {
+        final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+        return MarketBriefData.fromJson(data);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 }

@@ -55,3 +55,6 @@ class BriefingChatContext {
 
 final activeBriefingContextProvider = StateProvider<BriefingChatContext?>((ref) => null);
 
+/// Optional pre-filled input box text when navigating from an event ("Ask HiTech").
+final pendingChatDraftProvider = StateProvider<String?>((ref) => null);
+

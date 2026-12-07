@@ -201,6 +201,8 @@ class InputBar extends StatefulWidget {
   final VoidCallback? onVoice;
   final VoidCallback? onImageStudio;
   final String? hintText;
+  final String? initialDraftText;
+  final VoidCallback? onDraftConsumed;
 
   const InputBar({
     super.key,
@@ -212,6 +214,8 @@ class InputBar extends StatefulWidget {
     this.onVoice,
     this.onImageStudio,
     this.hintText,
+    this.initialDraftText,
+    this.onDraftConsumed,
   });
 
   @override
@@ -228,6 +232,7 @@ class _InputBarState extends State<InputBar> {
   void initState() {
     super.initState();
     _controller.addListener(_onTextChanged);
+    _applyPendingDraft(widget.initialDraftText);
     _focusNode.onKeyEvent = (node, event) {
       if (event is KeyDownEvent) {
         final isEnter = event.logicalKey == LogicalKeyboardKey.enter ||
@@ -274,6 +279,26 @@ class _InputBarState extends State<InputBar> {
       }
       return KeyEventResult.ignored;
     };
+  }
+
+  @override
+  void didUpdateWidget(covariant InputBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDraftText != oldWidget.initialDraftText) {
+      _applyPendingDraft(widget.initialDraftText);
+    }
+  }
+
+  void _applyPendingDraft(String? draft) {
+    if (draft == null || draft.trim().isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _controller.value = TextEditingValue(
+        text: draft,
+        selection: TextSelection.collapsed(offset: draft.length),
+      );
+      widget.onDraftConsumed?.call();
+    });
   }
 
   @override
