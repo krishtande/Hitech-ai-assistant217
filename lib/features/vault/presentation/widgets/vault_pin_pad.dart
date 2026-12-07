@@ -30,69 +30,87 @@ class VaultPinPad extends StatelessWidget {
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 320.0),
-      child: Opacity(
-        opacity: enabled ? 1.0 : 0.45,
-        child: Column(
-          children: [
-            _buildRow(context, appTheme, ['1', '2', '3']),
-            const SizedBox(height: AppSpacing.md),
-            _buildRow(context, appTheme, ['4', '5', '6']),
-            const SizedBox(height: AppSpacing.md),
-            _buildRow(context, appTheme, ['7', '8', '9']),
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final buttonSize = constraints.maxWidth < 236.0
+              ? ((constraints.maxWidth - 20.0) / 3).clamp(48.0, 68.0)
+              : 72.0;
+
+          return Opacity(
+            opacity: enabled ? 1.0 : 0.45,
+            child: Column(
               children: [
-                // Left action: Biometrics or Submit or blank
-                SizedBox(
-                  width: 72.0,
-                  height: 72.0,
-                  child: showBiometric && onBiometricPressed != null
-                      ? _buildActionButton(
-                          context,
-                          appTheme,
-                          icon: Icons.fingerprint_rounded,
-                          onPressed: enabled ? onBiometricPressed : null,
-                          tooltip: 'Unlock with Biometrics',
-                        )
-                      : (showSubmit && onSubmitPressed != null
+                _buildRow(context, appTheme, ['1', '2', '3'], buttonSize),
+                const SizedBox(height: AppSpacing.md),
+                _buildRow(context, appTheme, ['4', '5', '6'], buttonSize),
+                const SizedBox(height: AppSpacing.md),
+                _buildRow(context, appTheme, ['7', '8', '9'], buttonSize),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    // Left action: Biometrics or Submit or blank
+                    SizedBox(
+                      width: buttonSize,
+                      height: buttonSize,
+                      child: showBiometric && onBiometricPressed != null
                           ? _buildActionButton(
                               context,
                               appTheme,
-                              icon: Icons.check_rounded,
-                              onPressed: enabled ? onSubmitPressed : null,
-                              tooltip: 'Submit PIN',
+                              icon: Icons.fingerprint_rounded,
+                              onPressed: enabled ? onBiometricPressed : null,
+                              tooltip: 'Unlock with Biometrics',
+                              size: buttonSize,
                             )
-                          : const SizedBox.shrink()),
-                ),
+                          : (showSubmit && onSubmitPressed != null
+                              ? _buildActionButton(
+                                  context,
+                                  appTheme,
+                                  icon: Icons.check_rounded,
+                                  onPressed: enabled ? onSubmitPressed : null,
+                                  tooltip: 'Submit PIN',
+                                  size: buttonSize,
+                                )
+                              : const SizedBox.shrink()),
+                    ),
 
-                // Zero
-                _buildDigitButton(context, appTheme, '0'),
+                    // Zero
+                    _buildDigitButton(context, appTheme, '0', buttonSize),
 
-                // Right action: Backspace
-                SizedBox(
-                  width: 72.0,
-                  height: 72.0,
-                  child: _buildActionButton(
-                    context,
-                    appTheme,
-                    icon: Icons.backspace_outlined,
-                    onPressed: enabled ? onBackspacePressed : null,
-                    tooltip: 'Delete Digit',
-                  ),
+                    // Right action: Backspace
+                    SizedBox(
+                      width: buttonSize,
+                      height: buttonSize,
+                      child: _buildActionButton(
+                        context,
+                        appTheme,
+                        icon: Icons.backspace_outlined,
+                        onPressed: enabled ? onBackspacePressed : null,
+                        tooltip: 'Delete Digit',
+                        size: buttonSize,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildRow(BuildContext context, AppThemeExtension appTheme, List<String> digits) {
+  Widget _buildRow(
+    BuildContext context,
+    AppThemeExtension appTheme,
+    List<String> digits,
+    double size,
+  ) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: digits.map((d) => _buildDigitButton(context, appTheme, d)).toList(),
+      children: digits
+          .map((d) => _buildDigitButton(context, appTheme, d, size))
+          .toList(),
     );
   }
 
@@ -100,6 +118,7 @@ class VaultPinPad extends StatelessWidget {
     BuildContext context,
     AppThemeExtension appTheme,
     String digit,
+    double size,
   ) {
     return Material(
       color: Colors.transparent,
@@ -110,10 +129,10 @@ class VaultPinPad extends StatelessWidget {
                 onDigitPressed(digit);
               }
             : null,
-        borderRadius: BorderRadius.circular(36.0),
+        borderRadius: BorderRadius.circular(size / 2),
         child: Container(
-          width: 72.0,
-          height: 72.0,
+          width: size,
+          height: size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: appTheme.surfaceHigh.withValues(alpha: appTheme.isDark ? 0.78 : 0.92),
@@ -149,6 +168,7 @@ class VaultPinPad extends StatelessWidget {
     required IconData icon,
     required VoidCallback? onPressed,
     required String tooltip,
+    double size = 72.0,
   }) {
     final content = Material(
       color: Colors.transparent,
@@ -159,10 +179,10 @@ class VaultPinPad extends StatelessWidget {
                 HapticFeedback.selectionClick();
                 onPressed();
               },
-        borderRadius: BorderRadius.circular(36.0),
+        borderRadius: BorderRadius.circular(size / 2),
         child: Container(
-          width: 72.0,
-          height: 72.0,
+          width: size,
+          height: size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: appTheme.primary.withValues(alpha: appTheme.isDark ? 0.12 : 0.08),

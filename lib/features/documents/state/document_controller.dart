@@ -59,8 +59,17 @@ class DocumentController {
     buffer.writeln();
 
     if (doc.isSmall) {
-      buffer.writeln('--- Full Document Content ---');
-      buffer.writeln(doc.extractedText);
+      buffer.writeln('--- Full Document Content (with Page Numbers) ---');
+      if (doc.chunks.isNotEmpty) {
+        for (final chunk in doc.chunks) {
+          buffer.writeln('[${chunk.sourceLabel}]');
+          buffer.writeln(chunk.text);
+          buffer.writeln();
+        }
+      } else {
+        buffer.writeln('[Page 1]');
+        buffer.writeln(doc.extractedText);
+      }
       buffer.writeln('--- End of Document ---');
     } else {
       // Large document: Retrieve top-K relevant chunks via BM25
@@ -78,7 +87,7 @@ class DocumentController {
     }
 
     buffer.writeln();
-    buffer.writeln('=== STRICT EXECUTIVE OPERATING INSTRUCTIONS ===');
+    buffer.writeln('=== DOCUMENT GROUNDING INSTRUCTIONS ===');
     buffer.writeln('1. Answer the user prompt based PRIMARILY on the attached document context above.');
     buffer.writeln('2. Provide accurate citations referring to page numbers (e.g. "[Page X]").');
     buffer.writeln('3. If the provided document does NOT contain the information needed to answer the question, state:');

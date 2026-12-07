@@ -12,6 +12,7 @@ import 'package:hitech/features/briefing/presentation/weekly_report_screen.dart'
 import 'package:hitech/features/memory/presentation/memory_screen.dart';
 import 'package:hitech/features/vault/presentation/vault_screen.dart';
 import 'package:hitech/features/workflows/presentation/workflows_screen.dart';
+import 'package:hitech/features/settings/presentation/ai_status_screen.dart';
 import 'package:hitech/features/settings/presentation/settings_screen.dart';
 import 'package:hitech/features/aurora/presentation/aurora_screen.dart';
 import 'package:hitech/features/documents/presentation/documents_screen.dart';
@@ -158,6 +159,14 @@ final GoRouter appRouter = GoRouter(
             context: context,
             state: state,
             child: const SettingsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: '/settings/ai-status',
+          pageBuilder: (context, state) => _buildLuxuryTransitionPage(
+            context: context,
+            state: state,
+            child: const AiStatusScreen(),
           ),
         ),
         GoRoute(

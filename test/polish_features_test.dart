@@ -14,6 +14,7 @@ import 'package:hitech/core/network/offline_banner.dart';
 import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_id.dart';
 import 'package:hitech/data/database/app_database.dart';
+import 'package:hitech/data/database/database_provider.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/briefing/data/briefing_local_cache.dart';
 import 'package:hitech/features/briefing/data/briefing_repository.dart';
@@ -78,7 +79,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Slide 1
-      expect(find.text('Meet HiTech — Your Sovereign AI Core'), findsOneWidget);
+      expect(find.text('Meet HiTech — Your Everyday AI Companion'), findsOneWidget);
+      expect(find.byKey(const Key('onboarding_name_input')), findsOneWidget);
       expect(find.byKey(const Key('onboarding_page_indicator')), findsOneWidget);
       expect(find.byKey(const Key('onboarding_skip_button')), findsOneWidget);
 
@@ -90,7 +92,13 @@ void main() {
       // Advance to Slide 3
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
-      expect(find.text('Zero-Knowledge AES-256-GCM Vault'), findsOneWidget);
+      expect(find.text('Private AES-256-GCM Local Vault'), findsOneWidget);
+
+      // Advance to Slide 4 (Optional Gemini Key with 3-step help)
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Connect Free Gemini AI (Optional)'), findsOneWidget);
+      expect(find.byKey(const Key('onboarding_gemini_3step_help')), findsOneWidget);
       expect(find.text('Get Started'), findsOneWidget);
 
       // Complete onboarding & verify flag saved
@@ -228,7 +236,7 @@ void main() {
 
       final st = container.read(imageStudioControllerProvider);
       expect(st.isGenerating, isFalse);
-      expect(st.generationError, contains('Offline Mode'));
+      expect(st.generationError, contains('Connect to the internet'));
 
       container.dispose();
     });
@@ -394,8 +402,14 @@ void main() {
       final connCtrl = ConnectivityController(startMonitoring: false);
       connCtrl.setSimulatedOffline(true);
 
+      final memDb = AppDatabase(NativeDatabase.memory());
+      final memConvRepo = ConversationRepository(memDb);
+      addTearDown(() async => await memDb.close());
+
       final container = ProviderContainer(
         overrides: [
+          appDatabaseProvider.overrideWithValue(memDb),
+          conversationRepositoryProvider.overrideWithValue(memConvRepo),
           connectivityProvider.overrideWith((_) => connCtrl),
           briefingRepositoryProvider.overrideWithValue(spyRepo),
         ],
@@ -420,13 +434,13 @@ void main() {
       await studio.editCurrentImage();
       expect(
         container.read(imageStudioControllerProvider).generationError,
-        contains('Offline Mode'),
+        contains('Connect to the internet'),
       );
 
       await studio.describeActiveImage();
       expect(
         container.read(imageStudioControllerProvider).generationError,
-        contains('Offline Mode'),
+        contains('Connect to the internet'),
       );
 
       container.dispose();
@@ -438,8 +452,11 @@ class _SpyBriefingRepository extends BriefingRepository {
   int liveFetchCount = 0;
 
   @override
-  Future<BriefingDigest> fetchLiveBriefing({bool forceRefresh = false}) async {
+  Future<BriefingDigest> fetchLiveBriefing({
+    bool forceRefresh = false,
+    String? userName,
+  }) async {
     liveFetchCount++;
-    return getExecutiveBriefing();
+    return getExecutiveBriefing(userName: userName);
   }
 }

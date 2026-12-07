@@ -253,7 +253,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
             Icon(Icons.shield_rounded, color: appTheme.primary, size: 22),
             const SizedBox(width: 10),
             Text(
-              'Privacy & Sovereign Policy',
+              'Privacy & Data Policy',
               style: (appTheme.isDark ? GoogleFonts.playfairDisplay : GoogleFonts.inter)(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -263,7 +263,7 @@ class _ImageGeneratorViewState extends ConsumerState<ImageGeneratorView> {
           ],
         ),
         content: Text(
-          '• Image requests route through your local sovereign backend proxy.\n'
+          '• Image requests route through your local HiTech backend proxy.\n'
           '• Zero API keys are stored in the Flutter app bundle.\n'
           '• Hindi and Hinglish prompts are translated and expanded cleanly without transmitting Vault contents.',
           style: TextStyle(color: appTheme.mutedText, fontSize: 13, height: 1.5),

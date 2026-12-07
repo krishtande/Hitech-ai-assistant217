@@ -107,7 +107,7 @@ class BriefingHeroHeader extends StatelessWidget {
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  'Your bespoke executive intelligence feed & strategic agenda',
+                  'Your daily brief, live markets & schedule',
                   style: GoogleFonts.inter(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w400,

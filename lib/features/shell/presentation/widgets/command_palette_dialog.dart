@@ -177,7 +177,7 @@ class _CommandPaletteDialogState extends ConsumerState<CommandPaletteDialog> {
       ),
       _PaletteAction(
         title: 'Cognitive Memory',
-        subtitle: 'Inspect on-device persistent executive memory graph',
+        subtitle: 'Inspect saved on-device HiTech memory items',
         icon: Icons.all_inclusive_rounded,
         category: 'NAVIGATION',
         onTap: () => context.go('/memory'),
@@ -191,19 +191,19 @@ class _CommandPaletteDialogState extends ConsumerState<CommandPaletteDialog> {
       ),
       _PaletteAction(
         title: 'Cycle Persona',
-        subtitle: 'Switch between Executive Advisor, Strategist, Operator (Ctrl+P)',
+        subtitle: 'Switch between Friendly Advisor, Tech Strategist, Concise Helper (Ctrl+P)',
         icon: Icons.psychology_outlined,
         category: 'COMMAND',
         onTap: () {
           final settings = ref.read(settingsControllerProvider);
           final current = settings.selectedPersona;
           String nextPersona;
-          if (current == 'Executive Advisor') {
+          if (current == 'Friendly Advisor' || current == 'Executive Advisor') {
             nextPersona = 'Tech Strategist';
           } else if (current == 'Tech Strategist') {
-            nextPersona = 'Concise Operator';
+            nextPersona = 'Concise Helper';
           } else {
-            nextPersona = 'Executive Advisor';
+            nextPersona = 'Friendly Advisor';
           }
           ref.read(settingsControllerProvider.notifier).setSelectedPersona(nextPersona);
           ScaffoldMessenger.of(context).showSnackBar(
@@ -338,7 +338,7 @@ class _CommandPaletteDialogState extends ConsumerState<CommandPaletteDialog> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, AppSpacing.xs),
                         child: Text(
-                          'EXECUTIVE COMMANDS & DESTINATIONS',
+                          'HITECH COMMANDS & DESTINATIONS',
                           style: GoogleFonts.inter(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,

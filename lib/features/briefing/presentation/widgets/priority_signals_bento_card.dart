@@ -118,22 +118,14 @@ class _PrioritySignalsBentoCardState extends State<PrioritySignalsBentoCard> {
                 runSpacing: 6.0,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.bolt_rounded, color: appTheme.primary, size: 20.0),
-                      const SizedBox(width: 8.0),
-                      Flexible(
-                        child: Text(
-                          'Strategic Intelligence Signals & Priority Feed',
-                          style: GoogleFonts.inter(
-                            fontSize: 16.0,
-                            fontWeight: FontWeight.w700,
-                            color: appTheme.text,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Icon(Icons.bolt_rounded, color: appTheme.primary, size: 20.0),
+                  Text(
+                    'Live Signals Feed',
+                    style: GoogleFonts.inter(
+                      fontSize: 16.0,
+                      fontWeight: FontWeight.w700,
+                      color: appTheme.text,
+                    ),
                   ),
                   if (widget.isDemoData)
                     Container(
@@ -426,8 +418,12 @@ class _PrioritySignalsBentoCardState extends State<PrioritySignalsBentoCard> {
     Color impColor,
     AppThemeExtension appTheme,
   ) {
-    final compactWidth = MediaQuery.of(context).size.width < 680;
-    return Material(
+    return LayoutBuilder(
+      builder: (context, rowConstraints) {
+        final compactWidth = rowConstraints.maxWidth.isFinite
+            ? rowConstraints.maxWidth < 620
+            : MediaQuery.of(context).size.width < 680;
+        return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () => SignalDetailSheet.show(
@@ -575,6 +571,8 @@ class _PrioritySignalsBentoCardState extends State<PrioritySignalsBentoCard> {
           ),
         ),
       ),
+    );
+      },
     );
   }
 }

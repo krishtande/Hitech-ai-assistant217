@@ -14,11 +14,12 @@ import 'package:hitech/features/briefing/state/briefing_state.dart';
 
 void main() {
   group('Executive Daily Briefing (Phase 3)', () {
-    test('BriefingRepository returns non-empty structured executive data', () {
+    test('BriefingRepository returns non-empty structured briefing data', () {
       final repo = BriefingRepository();
       final digest = repo.getExecutiveBriefing();
 
-      expect(digest.greeting, contains('Executive'));
+      expect(digest.greeting, startsWith('Good '));
+      expect(repo.getExecutiveBriefing(userName: 'Krish').greeting, endsWith(', Krish'));
       expect(digest.executiveSummary.isNotEmpty, isTrue);
       expect(digest.keyTakeaways.length, greaterThanOrEqualTo(3));
       expect(digest.markets.length, greaterThanOrEqualTo(4));
@@ -80,10 +81,10 @@ void main() {
       expect(find.byType(QuickActionsCard), findsOneWidget);
 
       // Verify key texts
-      expect(find.text('AI EXECUTIVE SYNTHESIS'), findsOneWidget);
-      expect(find.text('Global Macro & Market Sentinel'), findsOneWidget);
-      expect(find.text("Today's Strategic Engagements"), findsOneWidget);
-      expect(find.text('High-Signal Intelligence Feeds'), findsOneWidget);
+      expect(find.text('HITECH DAILY SUMMARY'), findsOneWidget);
+      expect(find.text('Markets Overview'), findsOneWidget);
+      expect(find.text("Today's Schedule"), findsOneWidget);
+      expect(find.text('Live Signals'), findsOneWidget);
 
       // Test agenda item checkbox toggle
       final checkboxes = find.byType(Checkbox);

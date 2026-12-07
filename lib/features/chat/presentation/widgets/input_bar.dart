@@ -46,26 +46,26 @@ const List<SlashCommandItem> kAvailableSlashCommands = [
   ),
   SlashCommandItem(
     command: '/summarize',
-    label: 'Executive Summary',
-    description: 'Synthesize conversation or document into high-impact brief',
+    label: 'Summary',
+    description: 'Summarize conversation or document clearly',
     icon: Icons.summarize_rounded,
   ),
   SlashCommandItem(
     command: '/plan',
     label: 'Plan My Day',
-    description: 'Synthesize today\'s high-leverage operating agenda',
+    description: 'Generate today\'s structured daily plan',
     icon: Icons.calendar_today_outlined,
   ),
   SlashCommandItem(
     command: '/translate',
     label: 'Translate',
-    description: 'Translate input into target language with executive precision',
+    description: 'Translate input into clear, natural target language',
     icon: Icons.translate_rounded,
   ),
   SlashCommandItem(
     command: '/rewrite',
-    label: 'Executive Rewrite',
-    description: 'Polish drafted prose into authoritative, concise phrasing',
+    label: 'Polish Rewrite',
+    description: 'Rewrite drafted text to be clear and concise',
     icon: Icons.edit_note_rounded,
   ),
   SlashCommandItem(
@@ -77,13 +77,13 @@ const List<SlashCommandItem> kAvailableSlashCommands = [
   SlashCommandItem(
     command: '/brainstorm',
     label: 'Brainstorm Ideas',
-    description: 'Generate high-divergence strategic directions and options',
+    description: 'Generate creative directions and practical options',
     icon: Icons.psychology_alt_rounded,
   ),
   SlashCommandItem(
     command: '/prompts',
     label: 'Prompt Library',
-    description: 'Open reusable executive prompt templates with variables',
+    description: 'Open reusable prompt templates with variables',
     icon: Icons.auto_stories_rounded,
   ),
   SlashCommandItem(

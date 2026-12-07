@@ -89,11 +89,13 @@ class AppPalette {
         personaAccent = const Color(0xFF38BDF8); // Electric sky cyan
         break;
       case 'concise operator':
+      case 'concise helper':
         personaAccent = const Color(0xFF34D399); // Crisp emerald
         break;
       case 'executive advisor':
+      case 'friendly advisor':
       default:
-        personaAccent = const Color(0xFFE2B755); // Imperial amber
+        personaAccent = const Color(0xFFE2B755); // Warm amber
         break;
     }
 

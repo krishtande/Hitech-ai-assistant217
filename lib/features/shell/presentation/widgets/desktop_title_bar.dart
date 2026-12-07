@@ -65,7 +65,7 @@ class DesktopTitleBar extends ConsumerWidget {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Text(
-                  'Executive Workspace',
+                  'Personal AI Workspace',
                   style: GoogleFonts.inter(
                     fontSize: 11.0,
                     fontWeight: FontWeight.w400,

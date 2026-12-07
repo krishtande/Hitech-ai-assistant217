@@ -13,7 +13,7 @@ class ConversationExporter {
 
     buffer.writeln('# ${conversation.title}');
     buffer.writeln();
-    buffer.writeln('> **HiTech Sovereign Intelligence Transcript**');
+    buffer.writeln('> **HiTech Conversation Transcript**');
     buffer.writeln('> ');
     buffer.writeln('> - **Created:** ${_dateFormat.format(conversation.createdAt)}');
     buffer.writeln('> - **Last Updated:** ${_dateFormat.format(conversation.updatedAt)}');
@@ -36,7 +36,7 @@ class ConversationExporter {
     for (int i = 0; i < conversation.messages.length; i++) {
       final msg = conversation.messages[i];
       final isUser = msg.role == MessageRole.user;
-      final roleTitle = isUser ? '👤 Executive User' : '🤖 HiTech Core';
+      final roleTitle = isUser ? '👤 User' : '🤖 HiTech';
       final timestampStr = _dateFormat.format(msg.createdAt);
 
       buffer.writeln('### $roleTitle');
@@ -58,7 +58,7 @@ class ConversationExporter {
   static List<int> exportToPdf(Conversation conversation) {
     final pdf = _PureDartPdfBuilder();
 
-    pdf.addTitle('HiTech Sovereign AI · Executive Transcript');
+    pdf.addTitle('HiTech · Conversation Transcript');
     pdf.addHeaderSubtitle(conversation.title);
     pdf.addMetadataLine('Created: ${_dateFormat.format(conversation.createdAt)} | Messages: ${conversation.messages.length}');
     if (conversation.isVault) {
@@ -68,7 +68,7 @@ class ConversationExporter {
 
     for (final msg in conversation.messages) {
       final isUser = msg.role == MessageRole.user;
-      final sender = isUser ? 'EXECUTIVE USER' : 'HITECH CORE';
+      final sender = isUser ? 'USER' : 'HITECH';
       final time = DateFormat('h:mm a').format(msg.createdAt);
 
       pdf.addMessage(sender: sender, timestamp: time, text: msg.text, isUser: isUser);

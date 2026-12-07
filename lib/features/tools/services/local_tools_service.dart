@@ -98,7 +98,7 @@ class LocalToolsService {
     final answer = (percent / 100.0) * base;
 
     return LocalToolResult(
-      toolName: 'Executive Calculator',
+      toolName: 'HiTech Calculator',
       icon: '🧮',
       query: input,
       formattedAnswer: _numberFormat.format(answer),
@@ -124,7 +124,7 @@ class LocalToolsService {
         final val = double.parse(sqrtMatch.group(1)!);
         final res = sqrt(val);
         return LocalToolResult(
-          toolName: 'Executive Calculator',
+          toolName: 'HiTech Calculator',
           icon: '🧮',
           query: rawExpr,
           formattedAnswer: _numberFormat.format(res),
@@ -138,7 +138,7 @@ class LocalToolsService {
       if (val == null || val.isNaN || val.isInfinite) return null;
 
       return LocalToolResult(
-        toolName: 'Executive Calculator',
+        toolName: 'HiTech Calculator',
         icon: '🧮',
         query: rawExpr,
         formattedAnswer: _numberFormat.format(val),

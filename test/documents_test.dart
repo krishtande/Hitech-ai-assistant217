@@ -216,7 +216,7 @@ User Query: Summarize this document''';
       final chunks = await stream.toList();
       final fullResponse = chunks.join();
 
-      expect(fullResponse, contains('Executive Document Summary'));
+      expect(fullResponse, contains('Document Summary'));
       expect(fullResponse, contains('[Page 1]'));
     });
 
@@ -331,7 +331,7 @@ User Query: What was the revenue from commercial aircraft sales in Brazil?''';
       // Tap Summarize
       await tester.tap(find.textContaining('Summarize'));
       await tester.pumpAndSettle();
-      expect(actionPrompt, contains('executive summary'));
+      expect(actionPrompt, contains('clear summary'));
 
       // Tap Remove button
       await tester.tap(find.byIcon(Icons.close_rounded));

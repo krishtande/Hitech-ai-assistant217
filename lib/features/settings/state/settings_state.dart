@@ -3,7 +3,8 @@ class SettingsState {
   final double accentIntensity; // 0.8 to 1.2
   final String selectedVoice; // 'Aura', 'Orion', 'Vesper'
   final double speechRate; // 0.75, 1.0, 1.25, 1.5
-  final String selectedPersona; // 'Executive Advisor', 'Tech Strategist', 'Concise Operator'
+  final String selectedPersona; // 'Friendly Advisor', 'Tech Strategist', 'Concise Helper'
+  final String userName; // Optional user display name for personalized greetings
   final bool simulateAiError;
   final int autoLockMinutes;
   final int autoLockSeconds; // 0 = Immediately, 30 = 30 sec, 60 = 1 min, 300 = 5 min
@@ -38,7 +39,8 @@ class SettingsState {
     this.accentIntensity = 1.0,
     this.selectedVoice = 'Aura',
     this.speechRate = 1.0,
-    this.selectedPersona = 'Executive Advisor',
+    this.selectedPersona = 'Friendly Advisor',
+    this.userName = '',
     this.simulateAiError = false,
     this.autoLockMinutes = 1,
     this.autoLockSeconds = 60,
@@ -75,6 +77,7 @@ class SettingsState {
     String? selectedVoice,
     double? speechRate,
     String? selectedPersona,
+    String? userName,
     bool? simulateAiError,
     int? autoLockMinutes,
     int? autoLockSeconds,
@@ -110,6 +113,7 @@ class SettingsState {
       selectedVoice: selectedVoice ?? this.selectedVoice,
       speechRate: speechRate ?? this.speechRate,
       selectedPersona: selectedPersona ?? this.selectedPersona,
+      userName: userName ?? this.userName,
       simulateAiError: simulateAiError ?? this.simulateAiError,
       autoLockMinutes: autoLockMinutes ?? this.autoLockMinutes,
       autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,

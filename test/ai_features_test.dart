@@ -177,7 +177,7 @@ void main() {
         now: fixedNow,
       );
       expect(taskCmd.type, VoiceCommandType.listPendingTasks);
-      expect(taskCmd.speechText, contains('Approve Q4'));
+      expect(taskCmd.speechText, contains('Review morning market snapshot'));
 
       // 3. kal 5 baje meeting yaad dilana -> smart reminder draft
       final remCmd = VoiceCommandRouter.route(

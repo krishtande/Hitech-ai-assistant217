@@ -590,7 +590,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'HiTech Sovereign AI',
+              'HiTech',
               style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.w700,
@@ -600,7 +600,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
             SizedBox(height: 4),
             Text(
-              'Executive Intelligence & Autonomous Workflows',
+              'Personal AI & Daily Workflows',
               style: TextStyle(
                 fontSize: 13,
                 color: ObsidianThemeTokens.textSecondary,
@@ -676,7 +676,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               borderRadius: BorderRadius.circular(16),
             ),
             child: const Text(
-              'Next-Gen Sovereign Interface',
+              'HiTech AI Workspace',
               style: TextStyle(
                 fontSize: 12,
                 color: ObsidianThemeTokens.accentAmber,

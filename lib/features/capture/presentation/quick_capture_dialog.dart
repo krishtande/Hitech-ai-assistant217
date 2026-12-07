@@ -140,7 +140,7 @@ class _QuickCaptureDialogState extends ConsumerState<QuickCaptureDialog> {
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
-                'Captured text saved to Sovereign Memory',
+                'Captured text saved to HiTech Memory',
                 style: GoogleFonts.inter(fontWeight: FontWeight.w500),
               ),
             ),
@@ -187,7 +187,7 @@ class _QuickCaptureDialogState extends ConsumerState<QuickCaptureDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Universal Executive Capture',
+                            'Quick Capture',
                             style: GoogleFonts.playfairDisplay(
                               fontSize: 20.0,
                               fontWeight: FontWeight.w700,

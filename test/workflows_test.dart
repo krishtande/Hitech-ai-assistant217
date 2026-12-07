@@ -19,7 +19,7 @@ void main() {
 
       expect(controller.state.workflows.length, equals(3));
       final first = controller.state.workflows.first;
-      expect(first.name, equals('Morning Briefing Routine'));
+      expect(first.name, equals('Morning brief'));
       expect(first.isEnabled, isFalse);
 
       // Toggle first workflow
@@ -62,14 +62,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify header components
-      expect(find.text('EXECUTIVE AUTOMATION ENGINE'), findsOneWidget);
-      expect(find.text('Autonomous Strategic Workflows'), findsOneWidget);
+      expect(find.text('HITECH WORKFLOWS'), findsOneWidget);
+      expect(find.text('Ready Templates & Routines'), findsOneWidget);
       expect(find.text('Create Routine'), findsWidgets);
 
-      // Verify seeded routines are displayed
-      expect(find.text('Morning Briefing Routine'), findsOneWidget);
-      expect(find.text('Board Strategy Assistant'), findsOneWidget);
-      expect(find.text('Executive Summary Triage'), findsOneWidget);
+      // Verify ready templates and seeded routines are displayed
+      expect(find.text('Morning brief'), findsNWidgets(2));
+      expect(find.text('Forex pre-market check'), findsNWidgets(2));
+      expect(find.text('Interview prep'), findsNWidgets(2));
 
       // Verify switches exist and can be toggled
       final switches = find.byType(Switch);

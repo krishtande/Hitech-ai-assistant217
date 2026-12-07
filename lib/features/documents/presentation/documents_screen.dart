@@ -354,7 +354,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                 const SizedBox(height: AppSpacing.md),
               ],
 
-              // Extraction Error Alert
+              // Extraction Error Alert with Retry
               if (docLib.errorMessage != null) ...[
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -373,6 +373,20 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                           style: GoogleFonts.inter(
                             fontSize: 13,
                             color: appTheme.text,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: docLib.isProcessing
+                            ? null
+                            : () => ref
+                                .read(documentLibraryProvider.notifier)
+                                .pickAndUploadDocument(attachToChat: false),
+                        child: Text(
+                          'Retry',
+                          style: GoogleFonts.inter(
+                            fontWeight: FontWeight.w700,
+                            color: appTheme.primary,
                           ),
                         ),
                       ),
@@ -516,22 +530,47 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
                                       children: [
-                                        Flexible(
+                                        Text(
+                                          doc.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: appTheme.text,
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: (doc.chunks.isNotEmpty
+                                                    ? appTheme.primary
+                                                    : appTheme.error)
+                                                .withValues(alpha: 0.14),
+                                            borderRadius: AppRadius.pillBorderRadius,
+                                          ),
                                           child: Text(
-                                            doc.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            doc.chunks.isNotEmpty
+                                                ? 'Indexed · ${doc.pageCount}p'
+                                                : 'Unindexed',
                                             style: GoogleFonts.inter(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                              color: appTheme.text,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: doc.chunks.isNotEmpty
+                                                  ? appTheme.primary
+                                                  : appTheme.error,
                                             ),
                                           ),
                                         ),
-                                        if (isSelectedForChat) ...[
-                                          const SizedBox(width: 8),
+                                        if (isSelectedForChat)
                                           Container(
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 8,
@@ -550,12 +589,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                                               ),
                                             ),
                                           ),
-                                        ],
                                       ],
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      '${doc.formattedSize} · ${doc.pageCount} page(s) · ${doc.chunks.length} section(s)',
+                                      '${doc.formattedSize} · ${doc.pageCount} page(s) · ${doc.chunks.length} indexed section(s)',
                                       style: GoogleFonts.inter(
                                         fontSize: 12,
                                         color: appTheme.mutedText,

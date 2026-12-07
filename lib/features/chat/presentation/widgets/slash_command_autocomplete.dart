@@ -36,13 +36,13 @@ class SlashCommandAutocomplete extends StatelessWidget {
     SlashCommandItem(
       command: '/summarize',
       label: 'Summarize',
-      description: 'Synthesize conversation or document into an executive brief',
+      description: 'Summarize conversation or document into clear bullet points',
       icon: Icons.summarize_rounded,
     ),
     SlashCommandItem(
       command: '/forex',
       label: 'Forex Market Calendar',
-      description: 'Investing.com live economic releases, FOMC, CPI & central bank schedule',
+      description: 'Live economic releases, FOMC, CPI & central bank schedule',
       icon: Icons.candlestick_chart_rounded,
     ),
     SlashCommandItem(
@@ -54,7 +54,7 @@ class SlashCommandAutocomplete extends StatelessWidget {
     SlashCommandItem(
       command: '/plan',
       label: 'Plan My Day',
-      description: 'Generate structured executive daily schedule and tasks',
+      description: 'Generate a clear daily schedule and priority tasks',
       icon: Icons.calendar_today_rounded,
     ),
     SlashCommandItem(
@@ -74,7 +74,7 @@ class SlashCommandAutocomplete extends StatelessWidget {
     SlashCommandItem(
       command: '/prompts',
       label: 'Prompt Library',
-      description: 'Open reusable executive prompt templates with variables',
+      description: 'Open reusable prompt templates with variables',
       icon: Icons.auto_stories_rounded,
       isLocal: true,
     ),
@@ -95,46 +95,46 @@ class SlashCommandAutocomplete extends StatelessWidget {
     SlashCommandItem(
       command: '/remember',
       label: 'Remember to Memory',
-      description: 'Store statement directly into on-device Cognitive Memory',
+      description: 'Store statement directly into on-device Memory',
       icon: Icons.psychology_rounded,
       isLocal: true,
     ),
     SlashCommandItem(
       command: '/forget',
       label: 'Forget / Memory Safe',
-      description: 'Open cognitive memory repository to inspect or wipe context',
+      description: 'Open memory repository to inspect or wipe context',
       icon: Icons.cleaning_services_rounded,
       isLocal: true,
     ),
     SlashCommandItem(
       command: '/persona',
-      label: 'Switch Persona',
-      description: 'Cycle between Executive Advisor, Chief Strategist, and Operations',
+      label: 'Switch Style',
+      description: 'Cycle between Friendly Advisor, Tech Strategist, and Concise Helper',
       icon: Icons.badge_rounded,
       isLocal: true,
     ),
     SlashCommandItem(
       command: '/rewrite',
-      label: 'Executive Rewrite',
-      description: 'Polish drafted prose into authoritative, concise phrasing',
+      label: 'Polish Rewrite',
+      description: 'Rewrite drafted text into clear, concise phrasing',
       icon: Icons.edit_note_rounded,
     ),
     SlashCommandItem(
       command: '/explain',
       label: 'Explain Simply',
-      description: 'Deconstruct complex technical or financial concepts',
+      description: 'Break down complex technical or financial topics',
       icon: Icons.lightbulb_outline_rounded,
     ),
     SlashCommandItem(
       command: '/translate',
       label: 'Translate',
-      description: 'Translate input into target language with executive precision',
+      description: 'Translate input into natural Hindi, Hinglish, or English',
       icon: Icons.translate_rounded,
     ),
     SlashCommandItem(
       command: '/brainstorm',
       label: 'Brainstorm Ideas',
-      description: 'Generate high-divergence strategic directions and options',
+      description: 'Generate creative directions and practical options',
       icon: Icons.psychology_alt_rounded,
     ),
     SlashCommandItem(
@@ -147,14 +147,14 @@ class SlashCommandAutocomplete extends StatelessWidget {
     SlashCommandItem(
       command: '/vault',
       label: 'Private Vault',
-      description: 'Access AES-256-GCM zero-knowledge encrypted safe',
+      description: 'Access AES-256-GCM encrypted safe',
       icon: Icons.lock_outline_rounded,
       isLocal: true,
     ),
     SlashCommandItem(
       command: '/briefing',
-      label: 'Executive Briefing',
-      description: 'Open macro intelligence and real-time market tracker',
+      label: 'Daily Briefing',
+      description: 'Open HiTech dashboard and live market tracker',
       icon: Icons.wb_sunny_outlined,
       isLocal: true,
     ),
@@ -213,7 +213,7 @@ class SlashCommandAutocomplete extends StatelessWidget {
                   Icon(Icons.terminal_rounded, size: 14.0, color: goldColor),
                   const SizedBox(width: AppSpacing.xs),
                   Text(
-                    'EXECUTIVE COMMAND SENTINEL',
+                    'HITECH COMMANDS',
                     style: GoogleFonts.firaCode(
                       fontSize: 10.0,
                       fontWeight: FontWeight.w700,

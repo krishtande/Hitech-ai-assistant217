@@ -106,18 +106,18 @@ class MockAiProvider implements AiProvider, FollowUpGenerator {
     if (userText.toLowerCase().contains('/help') ||
         userText.toLowerCase().contains('command') ||
         userText.toLowerCase().contains('cheat sheet')) {
-      return 'Executive Power Commands';
+      return 'HiTech Commands';
     }
     if (userText.toLowerCase().contains('/briefing') ||
         userText.toLowerCase().contains('morning briefing')) {
-      return 'Executive Briefing';
+      return 'Daily Briefing';
     }
     if (userText.toLowerCase().contains('/vault')) {
       return 'Private Vault Safe';
     }
     if (userText.toLowerCase().contains('/workflows') ||
         userText.toLowerCase().contains('routine')) {
-      return 'Strategic Automations';
+      return 'HiTech Workflows';
     }
     if (userText.toLowerCase().contains('/memory')) {
       return 'Cognitive Memory';
@@ -133,7 +133,7 @@ class MockAiProvider implements AiProvider, FollowUpGenerator {
         userText.toLowerCase().contains('plan day') ||
         userText.toLowerCase().contains('day plan') ||
         userText.toLowerCase().contains('aaj ka plan')) {
-      return 'Executive Daily Plan';
+      return 'Daily Plan';
     }
     if (userText.toLowerCase().contains('plan')) {
       return 'Planning Session';
@@ -378,13 +378,13 @@ class MockAiProvider implements AiProvider, FollowUpGenerator {
         .map((w) => w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : '')
         .join(' ');
 
-    return '''### 🎨 Sovereign Vision AI: Generated Image
+    return '''### 🎨 HiTech Vision AI: Generated Image
 
 ![$cleanSubject]($imageUrl)
 
 **Subject:** **$displayTitle**  
-**Resolution:** Ultra-HD Photorealistic 8K  
-**Engine:** Sovereign Neural Diffusion & Studio Renderer  
+**Resolution:** High Definition  
+**Engine:** HiTech Image Renderer  
 
 ---
 
@@ -574,8 +574,8 @@ class MockAiProvider implements AiProvider, FollowUpGenerator {
             'बताइए, आज हम किस काम, दस्तावेज़ (Document Q&A), रिमाइंडर या कोडिंग प्रश्न पर काम करें?\n\n'
             '💡 *सुझाव: आप वॉइस असिस्टेंट से "आज का ब्रीफिंग सुनाओ" या "कल 5 बजे मीटिंग याद दिलाना" भी बोल सकते हैं।*';
       }
-      return '### 🌟 Namaste! Main bilkul theek aur energetic hoon.\n\n'
-          'HiTech Sovereign AI Assistant aapki sewa me taiyar hai! '
+      return '### 🌟 Namaste! Main bilkul theek aur ready hoon.\n\n'
+          'HiTech AI Assistant aapki madad ke liye taiyar hai! '
           'Aap batayein, aaj kis project, coding task, photo editing ya sawaal par kaam karna hai?\n\n'
           '💡 *Tip: Aap `/image` se Image Studio, `/plan` se din ka plan, aur `/briefing` se live financial market dekh sakte hain.*';
     }
@@ -599,7 +599,7 @@ class MockAiProvider implements AiProvider, FollowUpGenerator {
             'मैं आपका निजी, तेज़ और सुरक्षित AI सहायक हूँ। आप दस्तावेज़ Q&A, वॉइस कमांड, स्मार्ट रिमाइंडर, प्लानिंग या कोडिंग से जुड़ा कोई भी सवाल पूछ सकते हैं!';
       }
       return '### 🌟 Namaste! HiTech AI me aapka swagat hai.\n\n'
-          'Main ek high-speed, sovereign executive assistant hoon. '
+          'Main ek fast, private, helpful AI assistant hoon. '
           'Aapko koi bhi sawaal poochna ho (Coding, Mathematics, Writing, Day Planning, Photo Editing) toh bejhijhak poochiye!';
     }
 
@@ -670,7 +670,7 @@ class MockAiProvider implements AiProvider, FollowUpGenerator {
     }
 
     if (_matches(t, ['mujhe kuch chahiye', 'kuch chahiye', 'madad chahiye', 'help chahiye', 'kuch poochna hai'])) {
-      return '# 🤝 HiTech Sovereign Sahayak\n\n'
+      return '# 🤝 HiTech AI Assistant\n\n'
           'Zaroor! Main aapki poori madad karne ke liye taiyar hoon. Aapko kis vishay me sahayata chahiye?\n\n'
           '### 📌 Main in cheezon me madad kar sakta hoon:\n'
           '1. 💻 **Coding & Programming:** Python, Flutter, JavaScript, HTML/CSS, SQL, APIs.\n'
@@ -735,9 +735,7 @@ class MockAiProvider implements AiProvider, FollowUpGenerator {
         lowerQuery.contains('सारांश')) {
       final heading = effectiveLang == DetectedLanguage.hindi
           ? '### 📄 दस्तावेज़ सारांश — $docName'
-          : effectiveLang == DetectedLanguage.hinglish
-              ? '### 📄 Document Summary — $docName'
-              : '### 📄 Executive Document Summary — $docName';
+          : '### 📄 Document Summary — $docName';
       final lead = effectiveLang == DetectedLanguage.hindi
           ? '**$docName** के मुख्य बिंदु (सीधे दस्तावेज़ से):'
           : effectiveLang == DetectedLanguage.hinglish
@@ -786,7 +784,7 @@ class MockAiProvider implements AiProvider, FollowUpGenerator {
 
     if (lowerQuery.contains('flashcard')) {
       final buf = StringBuffer()
-        ..writeln('### 🃏 Executive Flashcards — $docName')
+        ..writeln('### 🃏 Key Flashcards — $docName')
         ..writeln();
       int idx = 1;
       for (final chunk in chunks.take(3)) {
@@ -940,84 +938,74 @@ Here's what I can help you with right now:
 
 What would you like to explore today?''';
 
-  static const _commandsResponse = '''# ⚡ HiTech Executive Power Commands & Capabilities
+  static const _commandsResponse = '''# ⚡ HiTech Commands & Capabilities
 
-Here are all the operational commands and shortcuts available at your fingertips:
+Here are all the commands and keyboard shortcuts available at your fingertips:
 
 ### 💬 Chat & Planning Slash Commands
-- **`/plan`** or **`/planmyday`** — Generate your personalized Executive Daily Schedule
-- **`/briefing`** — Open or synthesize today's Executive Intelligence & Markets
-- **`/workflows`** — Access autonomous routines & background automations
-- **`/vault`** — Access your encrypted zero-knowledge document & credential safe
-- **`/memory`** — View, manage, or pin on-device cognitive memory
-- **`/voice`** — Launch the neural acoustic voice consultation orb (`Ctrl + M`)
-- **`/quick`** — Open the floating sentinel quick-consultation window (`Ctrl + Space`)
-- **`/persona`** — Cycle between Executive Advisor, Chief Strategist, and Operations Director (`Ctrl + P`)
+- **`/plan`** or **`/planmyday`** — Generate your Daily Schedule
+- **`/briefing`** — Open or view today's Daily Briefing & Markets
+- **`/workflows`** — Access your saved automation workflows
+- **`/vault`** — Access your encrypted private Vault
+- **`/memory`** — View, manage, or pin on-device memory items
+- **`/voice`** — Launch the voice consultation overlay (`Ctrl + M`)
+- **`/quick`** — Open the floating quick-ask window (`Ctrl + Space`)
+- **`/persona`** — Cycle between Friendly Advisor, Tech Strategist, and Concise Helper (`Ctrl + P`)
 - **`/clear`** — Start a fresh new chat session (`Ctrl + N`)
-- **`/help`** — Display this comprehensive commands reference
+- **`/help`** — Display this commands reference
 
-### ⌨️ Executive Keyboard Shortcuts
-- **`Ctrl + N`** (`⌘N`): New Conversation
-- **`Ctrl + Space`** (`⌥Space`): Quick Ask Sentinel
+### ⌨️ Keyboard Shortcuts
+- **`Ctrl + N`** (`⌘N`): New Chat
+- **`Ctrl + Space`** (`⌥Space`): Quick Ask
 - **`Ctrl + M`** (`⌘M`): Voice Consultation
 - **`Ctrl + P`** (`⌘P`): Cycle Assistant Persona
-- **`Ctrl + K`** (`⌘K`): Search Conversations & Commands
+- **`Ctrl + K`** (`⌘K`): Search Chats & Commands
 - **`Ctrl + B`** (`⌘B`): Toggle Sidebar
 - **`Ctrl + L`** (`⌘L`): Lock Vault
 - **`Ctrl + ,`** (`⌘,`): Open Settings
 - **`Ctrl + /`** (`⌘/`): Open Shortcuts Cheat-Sheet
 - **`Esc`**: Stop generation or dismiss active modals''';
 
-  static const _briefingResponse = '''# 🌅 Morning Executive Briefing Summary
+  static const _briefingResponse = '''# 🌅 Morning Briefing Summary (Offline Preview)
 
-**Macro Sentiment**: Risk-On (+1.2% Global Equity Momentum) | **Treasury 10Y**: 4.18% (-3.4 bps)
+Live quotes and breaking market data are unavailable in offline mode. Open **Briefing** (`#/briefing`) when connected to the backend for live Yahoo/Binance prices, market mood, and Forex economic calendar events.
 
-### 📈 Market Pulse
-- **S&P 500 E-mini**: 5,420.25 (+0.64%) — Bullish liquidity bias
-- **10Y Treasury Benchmark**: 4.182% (-3.4 bps) — Yield curve moderating
-- **Bitcoin (BTC/USD)**: \$68,450 (+2.1%) — High net-worth institutional inflows
-
-### 🎯 Key Priorities Today
-1. **Capital Allocation Model**: Review final Q3 portfolio distribution with investment committee.
-2. **Series B Term Sheet**: Sign off on liquidity covenants with lead institutional partners.
-3. **Strategic Buffer**: 30-min window at 14:00 PM reserved for agile triage.
-
-> 💡 *Use the navigation bar or action button below to view the interactive live Briefing dashboard.*''';
+> 💡 *Use the button below to view the interactive Briefing & Forex Calendar dashboard.*''';
 
   static const _offlineMarketUnavailableResponse = '''Live market quotes, forex rates, gold prices, CPI releases, and FOMC schedules are unavailable in offline mode.
 
-- Connect to the HiTech backend or restore internet access, then retry your question so the LLM can answer using live market data.
-- You can also inspect the cached **Executive Briefing** (`#/briefing`) for previously saved macro cards.''';
+- Connect to the HiTech backend or restore internet access, then retry your question so the AI can answer using live market data.
+- You can also inspect the cached **Daily Briefing** (`#/briefing`) for previously saved market cards.''';
 
   static const _vaultResponse = '''# 🔒 HiTech Private Vault Safe
 
-Your vault is fortified with **zero-knowledge AES-256-GCM encryption** running strictly on-device.
+Your vault is fortified with **on-device AES-256-GCM encryption** running locally on your device.
 
 - **Security State**: Fully Encrypted & Protected
-- **Access Authentication**: Biometric Passkey / Master 6-Digit PIN
-- **Zero Cloud Exposure**: Keys and contents never transit external networks.
+- **Access Authentication**: Biometric Passkey / 4–6 Digit PIN
+- **Zero Cloud Exposure**: Vault chats never call cloud models.
 
-> 💡 *Access your private documents, seed phrases, and executive transcripts in the Vault tab or via `Ctrl + L`.*''';
+> 💡 *Access your private chats in the Vault tab or lock instantly with `Ctrl + L`.*''';
 
-  static const _workflowsResponse = '''# ⚡ Autonomous Strategic Workflows
+  static const _workflowsResponse = '''# ⚡ HiTech Automation Workflows
 
-Your Executive Automation Engine is configured with the following active routines:
+Your Workflows hub includes ready-to-run templates and custom routines:
 
-1. **Morning Briefing Routine** (`08:30 AM`): Daily intelligence & agenda synthesis
-2. **Board Strategy Assistant** (Manual Trigger): Pre-configured Q4 governance prompt
-3. **Executive Summary Triage** (On App Launch): Liquidity coverage & action items verification
+1. **Morning brief** (`08:30 AM`): Daily markets, tasks, and calendar summary
+2. **Forex pre-market check** (`08:00 AM`): High-impact USD/INR & global calendar preview
+3. **Interview prep** (Manual): Mock interview practice with feedback
 
-> 💡 *Access your automation rules in the Workflows tab to create custom scheduled or event-driven triggers.*''';
+> 💡 *Open the Workflows tab to run templates or create custom triggers.*''';
 
-  static const _memoryResponse = '''# 🧠 Cognitive Memory & Persistent Context
+  static const _memoryResponse = '''# 🧠 HiTech Memory & Context
 
-HiTech stores your executive preferences, portfolio parameters, and strategic constraints on-device:
+HiTech stores your saved preferences and facts locally on-device:
 
-- **Zero Cloud Tracking**: All memory entities stay in your encrypted local Drift database.
-- **Dynamic Context Injection**: Pertinent memories are automatically retrieved and referenced during consultations.
-- **Top Pinned Context**: Priority governance rules & preferred investment thresholds.
+- **Zero Cloud Tracking**: Stored in your local database on this device.
+- **Helpful Context**: Relevant memories can be recalled across chats when enabled in Settings.
+- **Full Control**: Add, edit, pin, or delete any item anytime.
 
-> 💡 *Manage or pin specific memory items in the Memory tab.*''';
+> 💡 *Manage or pin memory items in the Memory tab.*''';
 
   static const _codeResponse = '''Great question! Here's a clean Flutter example demonstrating a **stateful counter** using **Riverpod**:
 
@@ -1072,42 +1060,37 @@ Would you like me to extend this with persistence or unit tests?''';
       greeting = 'Good evening';
     }
 
-    return '''# 🏛️ Executive Daily Schedule & Strategic Agenda
+    return '''# 🗓️ HiTech Daily Schedule
 
-$greeting, Executive. Here is your structured, high-leverage operating plan calibrated for **$dateFormatted**:
+$greeting! Here is a structured daily plan for **$dateFormatted**:
 
-### 🌅 08:30 – 10:30 | Strategic Deep Work (Peak Focus Window)
-- **Top Priority**: Review and authorize the **Q3 Capital Allocation & Liquidity Model**.
-- **Portfolio Health**: Cross-reference counterparty risk thresholds against overnight macro shifts.
-- *Operating State*: Protected focus block — notifications and interruptions suppressed.
-
----
-
-### ☕ 10:45 – 12:15 | Governance & Executive Alignment
-- **Leadership Sync (11:00 AM)**: 30-min briefing with department leads on milestone delivery.
-- **Legal & Compliance**: Final sign-off on the **Series B Term Sheet** and debt covenants.
-- **Key Indicators**: Yield curve trajectory (+4.2 bps) and reserve coverage ratio (3.8x).
+### 🌅 08:30 – 10:30 | Deep Work (Peak Focus)
+- **Top Priority**: Tackle your most important creative or analytical task first.
+- **Setup**: Minimize notifications for uninterrupted progress.
 
 ---
 
-### 🥗 12:30 – 13:30 | Executive Luncheon / Partner Touchpoint
-- Informal discussion regarding regional co-investment syndicates and credit facilities.
+### ☕ 10:45 – 12:15 | Meetings & Collaboration
+- **Team Sync**: Review blockers and next steps with collaborators.
+- **Follow-ups**: Reply to important messages and confirm deliverables.
 
 ---
 
-### ⚡ 14:00 – 16:30 | Tactical Execution & Operational Velocity
-- **Infrastructure Audit**: Inspect on-device data encryption pipelines and low-latency failovers.
-- **Treasury Operations**: Review and approve capital call distributions for the Global Fund.
-- **Strategic Buffer (30 mins)**: Allocated for unplanned executive decisions and triage.
+### 🥗 12:30 – 13:30 | Lunch & Recharge
+- Step away from screens and recharge for the afternoon.
 
 ---
 
-### 🌇 17:00 – 18:00 | Daily Retrospective & Tomorrow Staging
-- **Deliverables**: Review completed deliverables and delegate non-critical operational items.
-- **Vault Archive**: Archive sensitive executive transcripts directly into your private encrypted vault.
-- **Priority Staging**: Lock in tomorrow's top 3 strategic priorities before logging off.
+### ⚡ 14:00 – 16:30 | Execution & Admin
+- **Tasks**: Clear action items, review notes, and handle paperwork.
+- **Buffer (30 mins)**: Space for unexpected requests.
 
-> 💡 **Executive Insight**: Protecting your 08:30–10:30 AM block delivers 80% of your daily strategic leverage. Use the interactive operating card below to check off tasks, launch a focus timer, or sync directly with your Briefing Agenda.''';
+---
+
+### 🌇 17:00 – 18:00 | Wrap-Up & Tomorrow Plan
+- **Review**: Check off completed tasks and pick tomorrow's top 3 priorities.
+
+> 💡 **Tip**: Protecting your morning deep-work block drives most of your daily momentum.''';
   }
 
   static const _planResponse = '''Absolutely — here's a structured **7-day productivity plan** you can adapt:
@@ -1136,25 +1119,23 @@ $greeting, Executive. Here is your structured, high-leverage operating plan cali
 
 Want me to turn this into a more specific plan tailored to your goals?''';
 
-  static const _writeResponse = '''Of course! Here is a polished executive communication draft:
+  static const _writeResponse = '''Of course! Here is a clean, well-structured communication draft:
 
 ---
 
-**Subject:** [Action Required] — Regarding Project Milestones
+**Subject:** Update on Project Milestones & Next Steps
 
-Dear Team / Stakeholders,
+Hi Team,
 
-I hope this message finds you well. I am writing to provide an executive update regarding our ongoing project milestones and key deliverables.
+I hope you're doing well. Here is a quick update on our current progress and upcoming milestones.
 
 **Key Highlights:**
-- **Execution State:** Core deliverables are moving forward on schedule.
-- **Resource Allocation:** All automated systems and team pipelines are verified.
-- **Next Milestone:** Target completion scheduled for the upcoming operating review.
-
-Please review and feel free to reach out with any questions or specific adjustments.
+- **Progress:** Core deliverables are moving forward on schedule.
+- **Next Steps:** Final review and testing are lined up next.
+- **Questions:** Let me know if anything needs adjustment.
 
 Best regards,  
-[Your Name / Lead]''';
+[Your Name]''';
 
   static const _brainstormResponse = '''Love it — let's generate some ideas! Here are **10 creative directions** to explore:
 

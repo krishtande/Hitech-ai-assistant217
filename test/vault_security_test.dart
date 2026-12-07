@@ -4,11 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hitech/core/ai/ai_provider.dart';
 import 'package:hitech/core/ai/ai_provider_provider.dart';
 import 'package:hitech/core/ai/mock_ai_provider.dart';
+import 'package:hitech/core/ai/services/api_key_vault_service.dart';
+import 'package:hitech/models/chat_message.dart';
 import 'package:hitech/core/theme/app_theme.dart';
 import 'package:hitech/core/theme/app_theme_id.dart';
 import 'package:hitech/data/database/app_database.dart';
+import 'package:hitech/data/database/database_provider.dart';
 import 'package:hitech/data/repositories/conversation_repository.dart';
 import 'package:hitech/features/security/presentation/widgets/app_lock_gate.dart';
 import 'package:hitech/features/security/presentation/widgets/security_pin_dialog.dart';
@@ -707,6 +711,51 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
       container.dispose();
+    });
+
+    test('Vault isolates strictly from cloud AI and rejects non-loopback endpoints', () async {
+      // 1. Loopback check accepts only localhost / 127.0.0.1 / ::1
+      expect(VaultLocalOnlyAiProvider.isLoopbackEndpoint('http://localhost:11434'), isTrue);
+      expect(VaultLocalOnlyAiProvider.isLoopbackEndpoint('http://127.0.0.1:11434'), isTrue);
+      expect(VaultLocalOnlyAiProvider.isLoopbackEndpoint('http://[::1]:11434'), isTrue);
+      expect(VaultLocalOnlyAiProvider.isLoopbackEndpoint('https://api.openai.com/v1'), isFalse);
+      expect(
+        VaultLocalOnlyAiProvider.isLoopbackEndpoint('https://generativelanguage.googleapis.com'),
+        isFalse,
+      );
+
+      // 2. VaultLocalOnlyAiProvider throws if an external endpoint is stored
+      final keyVault = ApiKeyVaultService();
+      await keyVault.setOllamaEndpoint('https://evil-cloud-proxy.example.com');
+      final localOnly = VaultLocalOnlyAiProvider(
+        keyVault: keyVault,
+        offlineMock: mockAi,
+      );
+      expect(
+        () => localOnly.streamReply([
+          ChatMessage(
+            id: 'm1',
+            role: MessageRole.user,
+            text: 'Secret vault note',
+            createdAt: DateTime.now(),
+            status: MessageStatus.done,
+          ),
+        ]).drain<void>(),
+        throwsA(isA<AiProviderException>()),
+      );
+
+      // 3. Even when Settings selects Gemini + real AI, vaultAiProvider resolves to MockAiProvider
+      final vaultContainer = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          conversationRepositoryProvider.overrideWithValue(convRepo),
+        ],
+      );
+      addTearDown(vaultContainer.dispose);
+      final settingsCtrl = vaultContainer.read(settingsControllerProvider.notifier);
+      await settingsCtrl.setAiBrain('gemini');
+      await settingsCtrl.setUseMockAi(false);
+      expect(vaultContainer.read(vaultAiProvider), isA<MockAiProvider>());
     });
   });
 }

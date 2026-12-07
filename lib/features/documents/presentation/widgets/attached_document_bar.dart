@@ -169,7 +169,7 @@ class AttachedDocumentBar extends StatelessWidget {
                   _buildQuickActionChip(
                     context,
                     label: '⚡ Summarize',
-                    prompt: 'Summarize the attached document with an executive summary and top 3 key takeaways.',
+                    prompt: 'Summarize the attached document with a clear summary, top 3 key takeaways, and page citations.',
                     goldColor: goldColor,
                     textColor: textColor,
                   ),
@@ -193,7 +193,7 @@ class AttachedDocumentBar extends StatelessWidget {
                   _buildQuickActionChip(
                     context,
                     label: '🃏 Key Flashcards',
-                    prompt: 'Generate 5 high-yield executive flashcards (Q&A pairs) from this document.',
+                    prompt: 'Generate 5 high-yield flashcards (Q&A pairs) from this document with page references.',
                     goldColor: goldColor,
                     textColor: textColor,
                   ),

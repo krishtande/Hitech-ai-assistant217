@@ -99,7 +99,7 @@ class _ExecutivePlanCardState extends ConsumerState<ExecutivePlanCard> {
     ref.read(briefingControllerProvider.notifier).refreshBriefing();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('🌅 Synced operating schedule into Daily Briefing Agenda'),
+        content: Text('🌅 Synced schedule into Daily Briefing Agenda'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
       ),
@@ -108,13 +108,13 @@ class _ExecutivePlanCardState extends ConsumerState<ExecutivePlanCard> {
 
   void _pinToMemory() {
     ref.read(memoryControllerProvider.notifier).addMemory(
-      text: 'Today\'s Executive Operating Priorities: 08:30 Q3 Capital Allocation, 11:00 Series B Term Sheet, 14:00 Operations & Liquidity',
+      text: 'Today\'s Priorities: 08:30 Deep Work Block, 11:00 Key Sync, 14:00 Execution & Review',
       category: MemoryCategory.fact,
       pinned: true,
     );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('📌 Pinned today\'s strategic priorities into Cognitive Memory'),
+        content: Text('📌 Pinned today\'s priorities into HiTech Memory'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
       ),
@@ -123,7 +123,7 @@ class _ExecutivePlanCardState extends ConsumerState<ExecutivePlanCard> {
 
   void _copySchedule() {
     final nowFormatted = DateFormat('EEEE, MMMM d, y').format(DateTime.now());
-    final buffer = StringBuffer('📋 HiTech Executive Operating Schedule — $nowFormatted\n\n');
+    final buffer = StringBuffer('📋 HiTech Daily Schedule — $nowFormatted\n\n');
     for (final item in _items) {
       final check = item.isCompleted ? '[X]' : '[ ]';
       buffer.writeln('$check ${item.time} | ${item.title} (${item.badge})');
@@ -131,7 +131,7 @@ class _ExecutivePlanCardState extends ConsumerState<ExecutivePlanCard> {
     Clipboard.setData(ClipboardData(text: buffer.toString()));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('📋 Executive schedule copied to clipboard'),
+        content: Text('📋 Schedule copied to clipboard'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
       ),

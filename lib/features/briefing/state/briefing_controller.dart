@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hitech/core/network/connectivity_controller.dart';
+import 'package:hitech/core/utils/greeting_helper.dart';
 import 'package:hitech/features/briefing/data/briefing_local_cache.dart';
 import 'package:hitech/features/briefing/data/briefing_repository.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
@@ -55,45 +56,38 @@ class BriefingController extends StateNotifier<BriefingState> {
     return [
       ExecutiveTask(
         id: 'task-1',
-        title: 'Approve Q4 Sovereign Compute Budget Allocation',
+        title: 'Demo: Review morning market snapshot & calendar',
         priority: 'High',
-        dueTime: '10:00 AM',
+        dueTime: '09:00 AM',
         isCompleted: false,
         createdAt: now,
       ),
       ExecutiveTask(
         id: 'task-2',
-        title: 'Review Private Equity Unit Economics Brief',
-        priority: 'High',
-        dueTime: '11:45 AM',
+        title: 'Demo: Try uploading a PDF in Documents for cited Q&A',
+        priority: 'Medium',
+        dueTime: '11:30 AM',
         isCompleted: false,
         createdAt: now,
       ),
       ExecutiveTask(
         id: 'task-3',
-        title: 'Audit Cyber Resilience Renewal & Key Rotation',
-        priority: 'Medium',
-        dueTime: '02:30 PM',
-        isCompleted: false,
-        createdAt: now,
-      ),
-      ExecutiveTask(
-        id: 'task-4',
-        title: 'Evaluate 2nm Datacenter Vendor Benchmarks',
-        priority: 'Medium',
-        dueTime: '04:45 PM',
-        isCompleted: false,
-        createdAt: now,
-      ),
-      ExecutiveTask(
-        id: 'task-5',
-        title: 'Sign Liquidity Reserve Verification Memo',
+        title: 'Demo: Check AI key status in Settings',
         priority: 'Low',
-        dueTime: '06:00 PM',
-        isCompleted: true,
+        dueTime: '04:00 PM',
+        isCompleted: false,
         createdAt: now,
       ),
     ];
+  }
+
+  String _resolveUserName() {
+    if (_ref == null) return '';
+    try {
+      return _ref.read(settingsControllerProvider).userName;
+    } catch (_) {
+      return '';
+    }
   }
 
   BriefingController(
@@ -126,7 +120,7 @@ class BriefingController extends StateNotifier<BriefingState> {
             cachedSignals.isNotEmpty &&
             !_hasLiveSignals) {
           final merged = BriefingDigest(
-            greeting: effectiveDigest.greeting,
+            greeting: GreetingHelper.greetingFor(userName: _resolveUserName()),
             dateString: effectiveDigest.dateString,
             executiveSummary: effectiveDigest.executiveSummary,
             keyTakeaways: effectiveDigest.keyTakeaways,
@@ -138,6 +132,9 @@ class BriefingController extends StateNotifier<BriefingState> {
             calendarError: effectiveDigest.calendarError,
             calendarStale: effectiveDigest.calendarStale,
             calendarFetchedAt: effectiveDigest.calendarFetchedAt,
+            marketsUsingDemoData: effectiveDigest.marketsUsingDemoData,
+            summaryUsingDemoData: effectiveDigest.summaryUsingDemoData,
+            agendaUsingDemoData: effectiveDigest.agendaUsingDemoData,
           );
           state = state.copyWith(
             status: BriefingStatus.ready,
@@ -190,7 +187,17 @@ class BriefingController extends StateNotifier<BriefingState> {
             final seenIds = <BriefingWidgetId>{};
             for (final w in decoded) {
               if (!seenIds.contains(w.id)) {
-                merged.add(w);
+                final def = defaults.where((d) => d.id == w.id).firstOrNull;
+                merged.add(
+                  def != null
+                      ? BriefingWidgetConfig(
+                          id: w.id,
+                          title: def.title,
+                          subtitle: def.subtitle,
+                          isVisible: w.isVisible,
+                        )
+                      : w,
+                );
                 seenIds.add(w.id);
               }
             }
@@ -244,7 +251,7 @@ class BriefingController extends StateNotifier<BriefingState> {
   void loadBriefing() {
     state = state.copyWith(status: BriefingStatus.loading);
     try {
-      final digest = _repo.getExecutiveBriefing();
+      final digest = _repo.getExecutiveBriefing(userName: _resolveUserName());
       state = state.copyWith(
         status: BriefingStatus.ready,
         digest: digest,
@@ -313,6 +320,9 @@ class BriefingController extends StateNotifier<BriefingState> {
       calendarError: base.calendarError,
       calendarStale: base.calendarStale,
       calendarFetchedAt: base.calendarFetchedAt,
+      marketsUsingDemoData: base.marketsUsingDemoData,
+      summaryUsingDemoData: base.summaryUsingDemoData,
+      agendaUsingDemoData: base.agendaUsingDemoData,
     );
   }
 
@@ -327,7 +337,7 @@ class BriefingController extends StateNotifier<BriefingState> {
     );
     if (!mounted) return;
     _hasLiveSignals = !result.isDemoData && !result.isFromOfflineCache;
-    final currentDigest = state.digest ?? _repo.getExecutiveBriefing();
+    final currentDigest = state.digest ?? _repo.getExecutiveBriefing(userName: _resolveUserName());
     final updatedDigest = _withSignals(currentDigest, result.signals);
     await BriefingLocalCache.saveDigest(updatedDigest);
     if (!mounted) return;
@@ -350,7 +360,7 @@ class BriefingController extends StateNotifier<BriefingState> {
       final cachedDigest = await BriefingLocalCache.loadDigest();
       final cachedSignals = await BriefingLocalCache.loadSignals();
       if (!mounted) return;
-      final base = cachedDigest ?? state.digest ?? _repo.getExecutiveBriefing();
+      final base = cachedDigest ?? state.digest ?? _repo.getExecutiveBriefing(userName: _resolveUserName());
       final hasCachedLive = cachedSignals != null && cachedSignals.isNotEmpty;
       final merged = hasCachedLive ? _withSignals(base, cachedSignals) : base;
       final hasCachedCalendar = merged.economicEvents.isNotEmpty;
@@ -389,7 +399,7 @@ class BriefingController extends StateNotifier<BriefingState> {
         await Future<void>.delayed(const Duration(milliseconds: 350));
       }
       final results = await Future.wait<dynamic>([
-        _repo.fetchLiveBriefing(forceRefresh: true),
+        _repo.fetchLiveBriefing(forceRefresh: true, userName: _resolveUserName()),
         _repo.resolveSignals(forceRefresh: true, isOffline: false),
         _repo.fetchMarketSnapshot(forceRefresh: userInitiated),
         _repo.fetchMarketBrief(forceRefresh: userInitiated),
@@ -449,7 +459,7 @@ class BriefingController extends StateNotifier<BriefingState> {
       final cached = state.digest ?? await BriefingLocalCache.loadDigest();
       final cachedSignals = await BriefingLocalCache.loadSignals();
       if (!mounted) return;
-      final base = cached ?? _repo.getExecutiveBriefing();
+      final base = cached ?? _repo.getExecutiveBriefing(userName: _resolveUserName());
       final hasCachedLive = cachedSignals != null && cachedSignals.isNotEmpty;
       final merged = hasCachedLive ? _withSignals(base, cachedSignals) : base;
       final hasCalendarRows = merged.economicEvents.isNotEmpty;
@@ -514,6 +524,9 @@ class BriefingController extends StateNotifier<BriefingState> {
       calendarError: digest.calendarError,
       calendarStale: digest.calendarStale,
       calendarFetchedAt: digest.calendarFetchedAt,
+      marketsUsingDemoData: digest.marketsUsingDemoData,
+      summaryUsingDemoData: digest.summaryUsingDemoData,
+      agendaUsingDemoData: digest.agendaUsingDemoData,
     );
 
     state = state.copyWith(digest: updatedDigest);
@@ -536,8 +549,8 @@ class BriefingController extends StateNotifier<BriefingState> {
     final calendarLine = (meetingsSummary != null && meetingsSummary.trim().isNotEmpty)
         ? '${meetingsSummary.trim()} '
         : '';
-    return '${digest?.greeting ?? "Good morning, Executive"}. '
-        'Today is ${digest?.dateString ?? "your briefing day"}. '
+    return '${GreetingHelper.greetingFor(userName: _resolveUserName())}. '
+        'Today is ${digest?.dateString ?? "your daily briefing"}. '
         'You have ${state.pendingTasksCount} pending tasks'
         '${topTask != null ? ", led by $topTask" : ""}. '
         '$calendarLine'

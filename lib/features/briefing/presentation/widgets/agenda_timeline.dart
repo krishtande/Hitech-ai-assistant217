@@ -8,11 +8,13 @@ import 'package:hitech/shared/widgets/glass_card.dart';
 
 class AgendaTimeline extends StatelessWidget {
   final List<AgendaItem> agenda;
+  final bool isDemoData;
   final ValueChanged<String> onToggleItem;
 
   const AgendaTimeline({
     super.key,
     required this.agenda,
+    this.isDemoData = true,
     required this.onToggleItem,
   });
 
@@ -27,19 +29,45 @@ class AgendaTimeline extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: 6.0,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(Icons.calendar_today_rounded, color: gold, size: 20.0),
-            const SizedBox(width: AppSpacing.sm),
-            Text(
-              "Today's Strategic Engagements",
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 18.0,
-                fontWeight: FontWeight.w700,
-                color: textColor,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.calendar_today_rounded, color: gold, size: 20.0),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  "Today's Schedule",
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 18.0,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+                if (isDemoData) ...[
+                  const SizedBox(width: 8.0),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 2.0),
+                    decoration: BoxDecoration(
+                      color: appTheme.warning.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6.0),
+                    ),
+                    child: Text(
+                      'Demo',
+                      style: GoogleFonts.inter(
+                        fontSize: 10.0,
+                        fontWeight: FontWeight.w700,
+                        color: appTheme.warning,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-            const Spacer(),
             Text(
               '${agenda.where((a) => a.isCompleted).length}/${agenda.length} Completed',
               style: GoogleFonts.inter(
@@ -52,6 +80,15 @@ class AgendaTimeline extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
 
+        if (agenda.isEmpty)
+          GlassCard(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Text(
+              'No items scheduled for today.',
+              style: GoogleFonts.inter(fontSize: 13.0, color: mutedColor),
+            ),
+          )
+        else
         ListView.separated(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),

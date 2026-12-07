@@ -214,13 +214,13 @@ void main() {
       ];
 
       final title = await ai.generateTitle(messages);
-      expect(title, equals('Executive Daily Plan'));
+      expect(title, equals('Daily Plan'));
 
       final chunks = await ai.streamReply(messages).toList();
       final fullResponse = chunks.join();
-      expect(fullResponse, contains('Executive Daily Schedule'));
-      expect(fullResponse, contains('Strategic Deep Work'));
-      expect(fullResponse, contains('Daily Retrospective'));
+      expect(fullResponse, contains('HiTech Daily Schedule'));
+      expect(fullResponse, contains('Deep Work'));
+      expect(fullResponse, contains('Wrap-Up & Tomorrow Plan'));
     });
 
     test('ChatController end-to-end Plan my day streams successfully without race conditions', () async {
@@ -248,8 +248,8 @@ void main() {
       expect(chatState.messages.first.role, equals(MessageRole.user));
       expect(chatState.messages.first.text, equals('Plan my day'));
       expect(chatState.messages.last.role, equals(MessageRole.assistant));
-      expect(chatState.messages.last.text, contains('Executive Daily Schedule'));
-      expect(chatState.messages.last.text, contains('Strategic Deep Work'));
+      expect(chatState.messages.last.text, contains('HiTech Daily Schedule'));
+      expect(chatState.messages.last.text, contains('Deep Work'));
       expect(chatState.isStreaming, isFalse);
       expect(chatState.isThinking, isFalse);
     });

@@ -27,12 +27,14 @@ class QuickActionsCard extends ConsumerWidget {
           children: [
             Icon(Icons.flash_on_rounded, color: gold, size: 20.0),
             const SizedBox(width: AppSpacing.sm),
-            Text(
-              'Recommended Strategic Actions',
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 18.0,
-                fontWeight: FontWeight.w700,
-                color: textColor,
+            Expanded(
+              child: Text(
+                'Recommended Actions',
+                style: GoogleFonts.playfairDisplay(
+                  fontSize: 18.0,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                ),
               ),
             ),
           ],

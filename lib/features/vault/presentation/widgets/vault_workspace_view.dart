@@ -60,84 +60,186 @@ class _VaultWorkspaceViewState extends ConsumerState<VaultWorkspaceView> {
               ),
             ),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 32.0,
-                height: 32.0,
-                decoration: BoxDecoration(
-                  color: gold.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.shield_rounded, color: gold, size: 18.0),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
+          child: isDesktop
+              ? Row(
+                  children: [
+                    Container(
+                      width: 32.0,
+                      height: 32.0,
+                      decoration: BoxDecoration(
+                        color: gold.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.shield_rounded, color: gold, size: 18.0),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'CONFIDENTIAL VAULT ACTIVE',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11.0,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.1,
+                                    color: gold,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8.0),
+                              Container(
+                                width: 6.0,
+                                height: 6.0,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF10B981),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            'All sessions encrypted at rest via AES-256-GCM on this device · Zero cloud upload.',
+                            style: GoogleFonts.inter(
+                              fontSize: 12.0,
+                              color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        GoldButton(
+                          text: 'New Session',
+                          icon: Icons.add_rounded,
+                          height: 36.0,
+                          onPressed: () => notifier.newVaultChat(),
+                        ),
+                        GhostButton(
+                          text: 'Change PIN',
+                          icon: Icons.password_rounded,
+                          height: 36.0,
+                          onPressed: () => SecurityPinDialog.show(
+                            context,
+                            mode: PinDialogMode.change,
+                          ),
+                        ),
+                        GhostButton(
+                          text: 'Lock Vault',
+                          icon: Icons.lock_rounded,
+                          height: 36.0,
+                          onPressed: () => notifier.lock(),
+                        ),
+                      ],
+                    ),
+                  ],
+                )
+              : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        Text(
-                          'CONFIDENTIAL VAULT ACTIVE',
-                          style: GoogleFonts.inter(
-                            fontSize: 11.0,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.1,
-                            color: gold,
-                          ),
-                        ),
-                        const SizedBox(width: 8.0),
                         Container(
-                          width: 6.0,
-                          height: 6.0,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF10B981),
+                          width: 30.0,
+                          height: 30.0,
+                          decoration: BoxDecoration(
+                            color: gold.withValues(alpha: 0.15),
                             shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.shield_rounded, color: gold, size: 16.0),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      'CONFIDENTIAL VAULT ACTIVE',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1.0,
+                                        color: gold,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6.0),
+                                  Container(
+                                    width: 6.0,
+                                    height: 6.0,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFF10B981),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                'Encrypted on-device via AES-256-GCM · Local only',
+                                style: GoogleFonts.inter(
+                                  fontSize: 11.5,
+                                  color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                    Text(
-                      'All sessions encrypted at rest via AES-256-GCM on this device.',
-                      style: GoogleFonts.inter(
-                        fontSize: 12.0,
-                        color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
-                      ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        GoldButton(
+                          text: 'New Session',
+                          icon: Icons.add_rounded,
+                          height: 34.0,
+                          onPressed: () => notifier.newVaultChat(),
+                        ),
+                        GhostButton(
+                          text: 'Change PIN',
+                          icon: Icons.password_rounded,
+                          height: 34.0,
+                          onPressed: () => SecurityPinDialog.show(
+                            context,
+                            mode: PinDialogMode.change,
+                          ),
+                        ),
+                        GhostButton(
+                          text: 'Lock Vault',
+                          icon: Icons.lock_rounded,
+                          height: 34.0,
+                          onPressed: () => notifier.lock(),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  GoldButton(
-                    text: 'New Session',
-                    icon: Icons.add_rounded,
-                    height: 36.0,
-                    onPressed: () => notifier.newVaultChat(),
-                  ),
-                  GhostButton(
-                    text: 'Change PIN',
-                    icon: Icons.password_rounded,
-                    height: 36.0,
-                    onPressed: () => SecurityPinDialog.show(
-                      context,
-                      mode: PinDialogMode.change,
-                    ),
-                  ),
-                  GhostButton(
-                    text: 'Lock Vault',
-                    icon: Icons.lock_rounded,
-                    height: 36.0,
-                    onPressed: () => notifier.lock(),
-                  ),
-                ],
-              ),
-            ],
-          ),
         ),
+        if (state.errorMessage != null && state.errorMessage!.isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+            color: const Color(0xFFF43F5E).withValues(alpha: 0.12),
+            child: Text(
+              state.errorMessage!,
+              style: GoogleFonts.inter(fontSize: 12.0, color: const Color(0xFFF43F5E)),
+            ),
+          ),
 
         // Main Body (Split View or Single View)
         Expanded(
@@ -363,7 +465,8 @@ class _VaultWorkspaceViewState extends ConsumerState<VaultWorkspaceView> {
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       Text(
-                        'Send an encrypted message to begin a zero-knowledge private consultation.',
+                        'Encrypted locally. Zero cloud transmission.',
+                        textAlign: TextAlign.center,
                         style: GoogleFonts.inter(
                           fontSize: 13.0,
                           color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
@@ -400,7 +503,7 @@ class _VaultWorkspaceViewState extends ConsumerState<VaultWorkspaceView> {
                                   ),
                                   const SizedBox(width: 4.0),
                                   Text(
-                                    isUser ? 'YOU (ENCRYPTED)' : 'HITECH ADVISOR (ENCRYPTED)',
+                                    isUser ? 'YOU (ENCRYPTED)' : 'HITECH LOCAL VAULT (ON-DEVICE)',
                                     style: GoogleFonts.inter(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w700,

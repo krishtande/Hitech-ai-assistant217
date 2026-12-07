@@ -86,8 +86,10 @@ class MemoryHeaderBanner extends StatelessWidget {
               ],
             );
 
-            final actionsWidget = Row(
-              mainAxisSize: MainAxisSize.min,
+            final actionsWidget = Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 // Context Injection Toggle Pill
                 Container(
@@ -123,7 +125,6 @@ class MemoryHeaderBanner extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
 
                 GoldButton(
                   text: 'New Fact',

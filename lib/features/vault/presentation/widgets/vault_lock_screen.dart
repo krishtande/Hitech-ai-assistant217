@@ -25,7 +25,7 @@ class VaultLockScreen extends ConsumerWidget {
             'Re-enter your ${state.pinLength}-digit PIN to finalize vault creation.';
       }
     } else {
-      promptTitle = 'Private Executive Vault';
+      promptTitle = 'HiTech Private Vault';
       promptSubtitle = 'All chats and transcripts are encrypted at rest on this device.';
     }
 

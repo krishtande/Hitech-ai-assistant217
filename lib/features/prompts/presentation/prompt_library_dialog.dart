@@ -111,7 +111,7 @@ class _PromptLibraryDialogState extends ConsumerState<PromptLibraryDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Fill in the variables below to substitute into the executive template:',
+                  'Fill in the variables below to substitute into this template:',
                   style: GoogleFonts.inter(
                     fontSize: 12.5,
                     color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
@@ -375,7 +375,7 @@ class _PromptLibraryDialogState extends ConsumerState<PromptLibraryDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Executive Prompt Library',
+                            'HiTech Prompt Library',
                             style: GoogleFonts.playfairDisplay(
                               fontSize: 20.0,
                               fontWeight: FontWeight.w700,

@@ -350,6 +350,9 @@ class BriefingDigest {
   final String? calendarError;
   final bool calendarStale;
   final String? calendarFetchedAt;
+  final bool marketsUsingDemoData;
+  final bool summaryUsingDemoData;
+  final bool agendaUsingDemoData;
 
   const BriefingDigest({
     required this.greeting,
@@ -364,6 +367,9 @@ class BriefingDigest {
     this.calendarError,
     this.calendarStale = false,
     this.calendarFetchedAt,
+    this.marketsUsingDemoData = false,
+    this.summaryUsingDemoData = true,
+    this.agendaUsingDemoData = true,
   });
 }
 

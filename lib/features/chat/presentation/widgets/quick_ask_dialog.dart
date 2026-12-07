@@ -229,7 +229,7 @@ class _QuickAskDialogState extends ConsumerState<QuickAskDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'QUICK ASK · EXECUTIVE SENTINEL',
+                            'QUICK ASK · HITECH',
                             style: GoogleFonts.inter(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
@@ -361,7 +361,7 @@ class _QuickAskDialogState extends ConsumerState<QuickAskDialog> {
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Text(
-                                    'Synthesizing executive response...',
+                                    'Thinking...',
                                     style: GoogleFonts.inter(
                                       fontSize: 12.5,
                                       fontStyle: FontStyle.italic,

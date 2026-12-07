@@ -59,8 +59,18 @@ class WorkflowsScreen extends ConsumerWidget {
     final gold = isDark ? AppColors.champagneGold : AppColors.champagneGoldDeep;
     final textColor = isDark ? AppColors.ivoryText : AppColors.darkCharcoalText;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
+    return LayoutBuilder(
+      builder: (context, outerConstraints) {
+        final width = outerConstraints.maxWidth.isFinite
+            ? outerConstraints.maxWidth
+            : MediaQuery.of(context).size.width;
+        final isNarrow = width < 640;
+
+        return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(
+        horizontal: isNarrow ? AppSpacing.md : AppSpacing.lg,
+        vertical: AppSpacing.xl,
+      ),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 880.0),
@@ -69,63 +79,221 @@ class WorkflowsScreen extends ConsumerWidget {
             children: [
               // Header
               GlassCard(
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Row(
+                padding: EdgeInsets.all(isNarrow ? AppSpacing.lg : AppSpacing.xl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 48.0,
-                      height: 48.0,
-                      decoration: BoxDecoration(
-                        color: gold.withValues(alpha: 0.15),
-                        borderRadius: AppRadius.mdBorderRadius,
-                        border: Border.all(color: gold.withValues(alpha: 0.3)),
-                      ),
-                      child: Icon(Icons.bolt_rounded, color: gold, size: 26.0),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 44.0,
+                          height: 44.0,
+                          decoration: BoxDecoration(
+                            color: gold.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.mdBorderRadius,
+                            border: Border.all(color: gold.withValues(alpha: 0.3)),
+                          ),
+                          child: Icon(Icons.bolt_rounded, color: gold, size: 24.0),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'HITECH WORKFLOWS',
+                                style: GoogleFonts.inter(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.1,
+                                  color: gold,
+                                ),
+                              ),
+                              Text(
+                                'Ready Templates & Routines',
+                                style: GoogleFonts.playfairDisplay(
+                                  fontSize: isNarrow ? 20.0 : 22.0,
+                                  fontWeight: FontWeight.w700,
+                                  color: textColor,
+                                ),
+                              ),
+                              const SizedBox(height: 2.0),
+                              Text(
+                                'One-tap templates and custom routines for morning briefs, forex checks, and interview prep.',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13.0,
+                                  color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!isNarrow) ...[
+                          const SizedBox(width: AppSpacing.md),
+                          GoldButton(
+                            text: 'Create Routine',
+                            icon: Icons.add_rounded,
+                            onPressed: () => _showCreateDialog(context, ref),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    if (isNarrow) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      GoldButton(
+                        text: 'Create Routine',
+                        icon: Icons.add_rounded,
+                        width: double.infinity,
+                        onPressed: () => _showCreateDialog(context, ref),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+
+              // Ready Templates Gallery
+              Text(
+                'READY TEMPLATES',
+                key: const Key('workflows_ready_templates_heading'),
+                style: GoogleFonts.inter(
+                  fontSize: 11.0,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                  color: gold,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              LayoutBuilder(
+                builder: (ctx, constraints) {
+                  final cardWidth = constraints.maxWidth >= 720
+                      ? (constraints.maxWidth - (AppSpacing.md * 2)) / 3
+                      : constraints.maxWidth;
+                  return Wrap(
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.md,
+                    children: WorkflowsController.readyTemplates.map((tpl) {
+                      return SizedBox(
+                        width: cardWidth,
+                        child: GlassCard(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.auto_awesome_rounded, color: gold, size: 16.0),
+                                  const SizedBox(width: 6.0),
+                                  Expanded(
+                                    child: Text(
+                                      tpl.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 14.0,
+                                        fontWeight: FontWeight.w700,
+                                        color: textColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6.0),
+                              Text(
+                                tpl.description,
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.0,
+                                  height: 1.4,
+                                  color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Wrap(
+                                spacing: 8.0,
+                                runSpacing: 6.0,
+                                children: [
+                                  GhostButton(
+                                    text: 'Use Template',
+                                    icon: Icons.add_circle_outline_rounded,
+                                    height: 32.0,
+                                    onPressed: () async {
+                                      await notifier.addFromTemplate(tpl);
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Added "${tpl.name}" to your workflows'),
+                                            behavior: SnackBarBehavior.floating,
+                                            duration: const Duration(seconds: 2),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  GoldButton(
+                                    text: 'Run',
+                                    icon: Icons.play_arrow_rounded,
+                                    height: 32.0,
+                                    onPressed: () => _runWorkflow(context, ref, tpl),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.xl),
+
+              Text(
+                'SAVED ROUTINES',
+                style: GoogleFonts.inter(
+                  fontSize: 11.0,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                  color: gold,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+
+              // Loading / Error / Empty / Workflows List
+              if (state.isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(AppSpacing.xxl),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (state.errorMessage != null)
+                GlassCard(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Text(
-                            'EXECUTIVE AUTOMATION ENGINE',
-                            style: GoogleFonts.inter(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.1,
-                              color: gold,
-                            ),
-                          ),
-                          Text(
-                            'Autonomous Strategic Workflows',
-                            style: GoogleFonts.playfairDisplay(
-                              fontSize: 22.0,
-                              fontWeight: FontWeight.w700,
-                              color: textColor,
-                            ),
-                          ),
-                          Text(
-                            'Create multi-step triggers for board preparation, briefing routines, and memory alerts.',
-                            style: GoogleFonts.inter(
-                              fontSize: 13.0,
-                              color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                          const Icon(Icons.error_outline_rounded, color: Color(0xFFF43F5E), size: 22.0),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              state.errorMessage!,
+                              style: GoogleFonts.inter(fontSize: 13.0, color: textColor),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    GoldButton(
-                      text: 'Create Routine',
-                      icon: Icons.add_rounded,
-                      onPressed: () => _showCreateDialog(context, ref),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              // Workflows List
-              if (state.workflows.isEmpty)
+                      const SizedBox(height: AppSpacing.md),
+                      GoldButton(
+                        text: 'Retry',
+                        icon: Icons.refresh_rounded,
+                        height: 36.0,
+                        onPressed: () => notifier.retryLoad(),
+                      ),
+                    ],
+                  ),
+                )
+              else if (state.workflows.isEmpty)
                 GlassCard(
                   padding: const EdgeInsets.all(AppSpacing.xxl),
                   child: Center(
@@ -134,14 +302,23 @@ class WorkflowsScreen extends ConsumerWidget {
                         Icon(Icons.auto_mode_outlined, size: 40.0, color: gold),
                         const SizedBox(height: AppSpacing.md),
                         Text(
-                          'No Active Automations',
+                          'No Saved Workflows Yet',
                           style: GoogleFonts.playfairDisplay(
                             fontSize: 18.0,
                             fontWeight: FontWeight.w700,
                             color: textColor,
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Use a ready template above or create your own custom routine.',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
                         GoldButton(
                           text: 'Create Routine',
                           icon: Icons.add_rounded,
@@ -177,120 +354,140 @@ class WorkflowsScreen extends ConsumerWidget {
                         break;
                     }
 
+                    final actionRow = Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        GhostButton(
+                          text: 'Run Now',
+                          icon: Icons.play_arrow_rounded,
+                          height: 34.0,
+                          onPressed: () => _runWorkflow(context, ref, wf),
+                        ),
+                        Switch(
+                          value: wf.isEnabled,
+                          activeThumbColor: gold,
+                          activeTrackColor: gold.withValues(alpha: 0.3),
+                          onChanged: (_) => notifier.toggleWorkflow(wf.id),
+                        ),
+                        IconButton(
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18.0,
+                            color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                          ),
+                          onPressed: () => notifier.deleteWorkflow(wf.id),
+                        ),
+                      ],
+                    );
+
                     return StaggeredEntrance(
                       index: index,
                       child: GlassCard(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: Row(
-                        children: [
-                          Container(
-                            width: 40.0,
-                            height: 40.0,
-                            decoration: BoxDecoration(
-                              color: wf.isEnabled
-                                  ? gold.withValues(alpha: 0.15)
-                                  : (isDark ? Colors.white10 : Colors.black12),
-                              borderRadius: AppRadius.smBorderRadius,
-                              border: Border.all(
-                                color: wf.isEnabled
-                                    ? gold.withValues(alpha: 0.4)
-                                    : Colors.transparent,
-                              ),
-                            ),
-                            child: Icon(
-                              triggerIcon,
-                              color: wf.isEnabled ? gold : (isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText),
-                              size: 20.0,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
+                        padding: EdgeInsets.all(isNarrow ? AppSpacing.md : AppSpacing.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
-                                      decoration: BoxDecoration(
-                                        color: gold.withValues(alpha: 0.1),
-                                        borderRadius: AppRadius.pillBorderRadius,
-                                        border: Border.all(color: gold.withValues(alpha: 0.25)),
+                                Container(
+                                  width: 40.0,
+                                  height: 40.0,
+                                  decoration: BoxDecoration(
+                                    color: wf.isEnabled
+                                        ? gold.withValues(alpha: 0.15)
+                                        : (isDark ? Colors.white10 : Colors.black12),
+                                    borderRadius: AppRadius.smBorderRadius,
+                                    border: Border.all(
+                                      color: wf.isEnabled
+                                          ? gold.withValues(alpha: 0.4)
+                                          : Colors.transparent,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    triggerIcon,
+                                    color: wf.isEnabled ? gold : (isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText),
+                                    size: 20.0,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: AppSpacing.xs,
+                                        runSpacing: 4.0,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+                                            decoration: BoxDecoration(
+                                              color: gold.withValues(alpha: 0.1),
+                                              borderRadius: AppRadius.pillBorderRadius,
+                                              border: Border.all(color: gold.withValues(alpha: 0.25)),
+                                            ),
+                                            child: Text(
+                                              triggerLabel,
+                                              style: GoogleFonts.inter(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: 0.8,
+                                                color: gold,
+                                              ),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+                                            decoration: BoxDecoration(
+                                              color: isDark ? AppColors.onyxSurfaceElevated : AppColors.pearlSurfaceElevated,
+                                              borderRadius: AppRadius.pillBorderRadius,
+                                            ),
+                                            child: Text(
+                                              wf.action.label.toUpperCase(),
+                                              style: GoogleFonts.inter(
+                                                fontSize: 9.0,
+                                                fontWeight: FontWeight.w600,
+                                                color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      child: Text(
-                                        triggerLabel,
+                                      const SizedBox(height: 6.0),
+                                      Text(
+                                        wf.name,
                                         style: GoogleFonts.inter(
-                                          fontSize: 9.5,
+                                          fontSize: 15.0,
                                           fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.8,
-                                          color: gold,
+                                          color: textColor,
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
-                                      decoration: BoxDecoration(
-                                        color: isDark ? AppColors.onyxSurfaceElevated : AppColors.pearlSurfaceElevated,
-                                        borderRadius: AppRadius.pillBorderRadius,
-                                      ),
-                                      child: Text(
-                                        wf.action.label.toUpperCase(),
+                                      const SizedBox(height: 2.0),
+                                      Text(
+                                        wf.description,
                                         style: GoogleFonts.inter(
-                                          fontSize: 9.0,
-                                          fontWeight: FontWeight.w600,
+                                          fontSize: 12.5,
                                           color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6.0),
-                                Text(
-                                  wf.name,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 15.0,
-                                    fontWeight: FontWeight.w700,
-                                    color: textColor,
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 2.0),
-                                Text(
-                                  wf.description,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12.5,
-                                    color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
-                                  ),
-                                ),
+                                if (!isNarrow) ...[
+                                  const SizedBox(width: AppSpacing.md),
+                                  actionRow,
+                                ],
                               ],
                             ),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          // Actions
-                          GhostButton(
-                            text: 'Run Now',
-                            icon: Icons.play_arrow_rounded,
-                            height: 34.0,
-                            onPressed: () => _runWorkflow(context, ref, wf),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Switch(
-                            value: wf.isEnabled,
-                            activeThumbColor: gold,
-                            activeTrackColor: gold.withValues(alpha: 0.3),
-                            onChanged: (_) => notifier.toggleWorkflow(wf.id),
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              Icons.delete_outline_rounded,
-                              size: 18.0,
-                              color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
-                            ),
-                            onPressed: () => notifier.deleteWorkflow(wf.id),
-                          ),
-                        ],
+                            if (isNarrow) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              actionRow,
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
                     );
                   },
                 ),
@@ -298,6 +495,8 @@ class WorkflowsScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+      },
     );
   }
 }

@@ -303,7 +303,7 @@ class SettingsScreen extends ConsumerWidget {
             Icon(Icons.shield_rounded, color: goldColor, size: 24.0),
             const SizedBox(width: AppSpacing.sm),
             Text(
-              'On-Device Data Sovereignty',
+              'On-Device Privacy',
               style: GoogleFonts.playfairDisplay(
                 fontSize: 18.0,
                 fontWeight: FontWeight.w700,
@@ -361,9 +361,15 @@ class SettingsScreen extends ConsumerWidget {
     final subtextColor = appTheme.mutedText;
     final loc = AppLocalizations.of(context, settingCode: settings.language);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
-      child: Center(
+    return LayoutBuilder(
+      builder: (context, outerConstraints) {
+        final availW = outerConstraints.maxWidth.isFinite
+            ? outerConstraints.maxWidth
+            : MediaQuery.of(context).size.width;
+        final outerPad = availW < 520 ? AppSpacing.md : AppSpacing.lg;
+        return SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: outerPad, vertical: AppSpacing.xl),
+          child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 880.0),
           child: Column(
@@ -374,6 +380,75 @@ class SettingsScreen extends ConsumerWidget {
                 subtitle: loc.tr('settings_subtitle'),
               ),
               const SizedBox(height: AppSpacing.lg),
+
+              // 0. Profile Name & AI Status Shortcut Card
+              GlassCard(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.person_outline_rounded, color: goldColor, size: 22.0),
+                            const SizedBox(width: AppSpacing.sm),
+                            Flexible(
+                              child: Text(
+                                'Your HiTech Profile & AI Status',
+                                style: GoogleFonts.playfairDisplay(
+                                  fontSize: 18.0,
+                                  fontWeight: FontWeight.w700,
+                                  color: textColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        GoldButton(
+                          key: const Key('open_ai_status_button'),
+                          text: 'Open AI Status',
+                          icon: Icons.monitor_heart_outlined,
+                          onPressed: () {
+                            final router = GoRouter.maybeOf(context);
+                            router?.go('/settings/ai-status');
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Set your name so HiTech greets you by name on the dashboard, or inspect keys, models, and fallback routing in AI Status.',
+                      style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      key: const Key('settings_user_name_field'),
+                      initialValue: settings.userName,
+                      style: GoogleFonts.inter(fontSize: 13.5, color: textColor),
+                      decoration: InputDecoration(
+                        labelText: 'Your Name (Optional)',
+                        hintText: 'e.g., Krish',
+                        isDense: true,
+                        prefixIcon: const Icon(Icons.badge_outlined, size: 18),
+                        border: OutlineInputBorder(
+                          borderRadius: AppRadius.mdBorderRadius,
+                          borderSide: BorderSide(
+                            color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight,
+                          ),
+                        ),
+                      ),
+                      onChanged: (val) => notifier.setUserName(val),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
 
               // 1. Theme & Aesthetic Atmosphere
               GlassCard(
@@ -392,12 +467,14 @@ class SettingsScreen extends ConsumerWidget {
                           children: [
                             Icon(Icons.palette_outlined, color: goldColor, size: 22.0),
                             const SizedBox(width: AppSpacing.sm),
-                            Text(
-                              'Aesthetic Theme & Atmosphere',
-                              style: GoogleFonts.playfairDisplay(
-                                fontSize: 18.0,
-                                fontWeight: FontWeight.w700,
-                                color: textColor,
+                            Flexible(
+                              child: Text(
+                                'Aesthetic Theme & Atmosphere',
+                                style: GoogleFonts.playfairDisplay(
+                                  fontSize: 18.0,
+                                  fontWeight: FontWeight.w700,
+                                  color: textColor,
+                                ),
                               ),
                             ),
                           ],
@@ -427,13 +504,16 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Select from 16 executive color themes across 4 sovereign aesthetic collections. Each theme dynamically renders across Dark, Light, and System modes with verified WCAG AA contrast.',
+                      'Select from 16 color themes across 4 curated collections. Each theme adapts cleanly across Dark, Light, and System modes with WCAG AA contrast.',
                       style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
                     ),
                     const SizedBox(height: AppSpacing.lg),
 
                     // Mode Selector: Dark / Light / System
-                    Row(
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           'APPEARANCE MODE',
@@ -444,7 +524,6 @@ class SettingsScreen extends ConsumerWidget {
                             color: goldColor,
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.md),
                         Wrap(
                           spacing: AppSpacing.sm,
                           children: [
@@ -480,12 +559,14 @@ class SettingsScreen extends ConsumerWidget {
                                 children: [
                                   Icon(Icons.motion_photos_off_rounded, size: 17.0, color: goldColor),
                                   const SizedBox(width: 6.0),
-                                  Text(
-                                    'Reduce Motion',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: textColor,
+                                  Expanded(
+                                    child: Text(
+                                      'Reduce Motion',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: textColor,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -525,18 +606,14 @@ class SettingsScreen extends ConsumerWidget {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Text(
-                                  'AESTHETIC COLLECTIONS (16 THEMES)',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 11.0,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 1.1,
-                                    color: goldColor,
-                                  ),
-                                ),
-                              ],
+                            Text(
+                              'AESTHETIC COLLECTIONS (16 THEMES)',
+                              style: GoogleFonts.inter(
+                                fontSize: 11.0,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.1,
+                                color: goldColor,
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             Wrap(
@@ -577,7 +654,9 @@ class SettingsScreen extends ConsumerWidget {
                                     : AppThemeId.values.where((t) => t.category == selectedCategory).toList();
 
                                 final isWide = constraints.maxWidth >= 640;
-                                final crossAxisCount = isWide ? 3 : 2;
+                                final crossAxisCount = isWide
+                                    ? 3
+                                    : (constraints.maxWidth >= 290 ? 2 : 1);
                                 final itemWidth = (constraints.maxWidth - ((crossAxisCount - 1) * AppSpacing.md)) / crossAxisCount;
 
                                 return Wrap(
@@ -634,7 +713,10 @@ class SettingsScreen extends ConsumerWidget {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Row(
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
                                           children: [
                                             Text(
                                               'Active Theme: ${themeState.themeId.displayName}',
@@ -644,7 +726,6 @@ class SettingsScreen extends ConsumerWidget {
                                                 color: textColor,
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                               decoration: BoxDecoration(
@@ -769,7 +850,7 @@ class SettingsScreen extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                'When enabled, executive personas (Tech Strategist, Concise Operator) blend their signature hue into the voice orb without clashing.',
+                                'When enabled, assistant styles blend their signature hue into the voice orb.',
                                 style: GoogleFonts.inter(fontSize: 12.0, color: subtextColor),
                               ),
                             ],
@@ -836,12 +917,14 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         Icon(Icons.desktop_windows_outlined, color: goldColor, size: 22.0),
                         const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          'Desktop & System Integration',
-                          style: GoogleFonts.playfairDisplay(
-                            fontSize: 18.0,
-                            fontWeight: FontWeight.w700,
-                            color: textColor,
+                        Expanded(
+                          child: Text(
+                            'Desktop & System Integration',
+                            style: GoogleFonts.playfairDisplay(
+                              fontSize: 18.0,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
                           ),
                         ),
                       ],
@@ -987,13 +1070,15 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         Icon(Icons.translate_rounded, color: goldColor, size: 22.0),
                         const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          loc.tr('settings_language_title'),
-                          style: AppTheme.withDevanagariFallback(
-                            GoogleFonts.playfairDisplay(
-                              fontSize: 18.0,
-                              fontWeight: FontWeight.w700,
-                              color: textColor,
+                        Expanded(
+                          child: Text(
+                            loc.tr('settings_language_title'),
+                            style: AppTheme.withDevanagariFallback(
+                              GoogleFonts.playfairDisplay(
+                                fontSize: 18.0,
+                                fontWeight: FontWeight.w700,
+                                color: textColor,
+                              ),
                             ),
                           ),
                         ),
@@ -1035,7 +1120,7 @@ class SettingsScreen extends ConsumerWidget {
                           onTap: () => notifier.setLanguage('hi'),
                         ),
                         _ChoicePill(
-                          label: 'Hinglish (Urban Executive)',
+                          label: 'Hinglish (Natural Mix)',
                           isSelected: settings.language == 'hinglish',
                           onTap: () => notifier.setLanguage('hinglish'),
                         ),
@@ -1057,13 +1142,15 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         Icon(Icons.record_voice_over_outlined, color: goldColor, size: 22.0),
                         const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          loc.tr('settings_voice_title'),
-                          style: AppTheme.withDevanagariFallback(
-                            GoogleFonts.playfairDisplay(
-                              fontSize: 18.0,
-                              fontWeight: FontWeight.w700,
-                              color: textColor,
+                        Expanded(
+                          child: Text(
+                            loc.tr('settings_voice_title'),
+                            style: AppTheme.withDevanagariFallback(
+                              GoogleFonts.playfairDisplay(
+                                fontSize: 18.0,
+                                fontWeight: FontWeight.w700,
+                                color: textColor,
+                              ),
                             ),
                           ),
                         ),
@@ -1095,7 +1182,7 @@ class SettingsScreen extends ConsumerWidget {
                           onTap: () => notifier.setSelectedVoice('Aura'),
                         ),
                         _ChoicePill(
-                          label: 'Orion (Executive Male)',
+                          label: 'Orion (Clear Male)',
                           isSelected: settings.selectedVoice == 'Orion',
                           onTap: () => notifier.setSelectedVoice('Orion'),
                         ),
@@ -1139,8 +1226,8 @@ class SettingsScreen extends ConsumerWidget {
                         final sampleLine = settings.language == 'hi'
                             ? 'नमस्ते, मैं हाईटेक हूँ। आपकी सहायता के लिए तैयार हूँ।'
                             : settings.language == 'hinglish'
-                                ? 'Namaste! HiTech aapki seva mein ready hai.'
-                                : 'Good morning, Executive. Markets are poised for resilience.';
+                                ? 'Namaste! HiTech aapki madad ke liye ready hai.'
+                                : 'Good morning! HiTech is ready to help.';
                         ref.read(voiceServiceProvider.notifier).speak(
                               sampleLine,
                               localeOverride: locale,
@@ -1172,29 +1259,32 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         Icon(Icons.psychology_outlined, color: goldColor, size: 22.0),
                         const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          'Executive Persona & Tone',
-                          style: GoogleFonts.playfairDisplay(
-                            fontSize: 18.0,
-                            fontWeight: FontWeight.w700,
-                            color: textColor,
+                        Expanded(
+                          child: Text(
+                            'Assistant Style & Tone',
+                            style: GoogleFonts.playfairDisplay(
+                              fontSize: 18.0,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Select the baseline tone and reasoning framework for HiTech’s intelligence core.',
+                      'Choose the baseline tone and response style for HiTech.',
                       style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     _PersonaCard(
-                      title: 'Executive Advisor',
-                      badge: 'STRATEGIC & BOARD-READY',
+                      title: 'Friendly Advisor',
+                      badge: 'BALANCED & HELPFUL',
                       description:
-                          'Prioritizes enterprise ROI, calculated governance, and macroeconomic impact. Formats replies with executive summaries.',
-                      isSelected: settings.selectedPersona == 'Executive Advisor',
-                      onTap: () => notifier.setSelectedPersona('Executive Advisor'),
+                          'Warm, practical guidance with clear summaries and balanced analysis.',
+                      isSelected: settings.selectedPersona == 'Friendly Advisor' ||
+                          settings.selectedPersona == 'Executive Advisor',
+                      onTap: () => notifier.setSelectedPersona('Friendly Advisor'),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     _PersonaCard(
@@ -1207,12 +1297,13 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     _PersonaCard(
-                      title: 'Concise Operator',
+                      title: 'Concise Helper',
                       badge: 'BULLET-DRIVEN & FAST',
                       description:
-                          'Zero conversational preamble. Rapid bullet points, direct actionable checklists, and high-density throughput.',
-                      isSelected: settings.selectedPersona == 'Concise Operator',
-                      onTap: () => notifier.setSelectedPersona('Concise Operator'),
+                          'Short answers with fast bullet points and clear checklists.',
+                      isSelected: settings.selectedPersona == 'Concise Helper' ||
+                          settings.selectedPersona == 'Concise Operator',
+                      onTap: () => notifier.setSelectedPersona('Concise Helper'),
                     ),
                   ],
                 ),
@@ -1220,46 +1311,58 @@ class SettingsScreen extends ConsumerWidget {
 
               const SizedBox(height: AppSpacing.xl),
 
-              // 5. Autonomous Workflows Link
+              // 5. Workflows & Templates Link
               GlassCard(
                 padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Row(
+                child: Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.md,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
-                    Container(
-                      width: 44.0,
-                      height: 44.0,
-                      decoration: BoxDecoration(
-                        color: goldColor.withValues(alpha: 0.15),
-                        borderRadius: AppRadius.mdBorderRadius,
-                        border: Border.all(color: goldColor.withValues(alpha: 0.3)),
-                      ),
-                      child: Icon(Icons.bolt_rounded, color: goldColor, size: 24.0),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
+                    SizedBox(
+                      width: double.infinity,
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'EXECUTIVE AUTOMATION ENGINE',
-                            style: GoogleFonts.inter(
-                              fontSize: 10.0,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.1,
-                              color: goldColor,
+                          Container(
+                            width: 44.0,
+                            height: 44.0,
+                            decoration: BoxDecoration(
+                              color: goldColor.withValues(alpha: 0.15),
+                              borderRadius: AppRadius.mdBorderRadius,
+                              border: Border.all(color: goldColor.withValues(alpha: 0.3)),
                             ),
+                            child: Icon(Icons.bolt_rounded, color: goldColor, size: 24.0),
                           ),
-                          Text(
-                            'Autonomous Workflows & Routines',
-                            style: GoogleFonts.playfairDisplay(
-                              fontSize: 17.0,
-                              fontWeight: FontWeight.w700,
-                              color: textColor,
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'HITECH WORKFLOWS',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 10.0,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.1,
+                                    color: goldColor,
+                                  ),
+                                ),
+                                Text(
+                                  'Workflows & Ready Templates',
+                                  style: GoogleFonts.playfairDisplay(
+                                    fontSize: 17.0,
+                                    fontWeight: FontWeight.w700,
+                                    color: textColor,
+                                  ),
+                                ),
+                                Text(
+                                  'Use ready templates (Morning brief, Forex pre-market check, Interview prep) or custom routines.',
+                                  style: GoogleFonts.inter(fontSize: 12.5, color: subtextColor),
+                                ),
+                              ],
                             ),
-                          ),
-                          Text(
-                            'Configure multi-step trigger routines for morning briefings and memory prompts.',
-                            style: GoogleFonts.inter(fontSize: 12.5, color: subtextColor),
                           ),
                         ],
                       ),
@@ -1275,7 +1378,7 @@ class SettingsScreen extends ConsumerWidget {
 
               const SizedBox(height: AppSpacing.xl),
 
-              // 6. Privacy & Data Sovereignty
+              // 6. Privacy & Data Security
               GlassCard(
                 padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Column(
@@ -1285,12 +1388,14 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         Icon(Icons.shield_outlined, color: goldColor, size: 22.0),
                         const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          'Data Sovereignty & Security',
-                          style: GoogleFonts.playfairDisplay(
-                            fontSize: 18.0,
-                            fontWeight: FontWeight.w700,
-                            color: textColor,
+                        Expanded(
+                          child: Text(
+                            'Privacy & Local Security',
+                            style: GoogleFonts.playfairDisplay(
+                              fontSize: 18.0,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
                           ),
                         ),
                       ],
@@ -1415,12 +1520,14 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         Icon(Icons.terminal_rounded, color: goldColor, size: 22.0),
                         const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          'Developer & System Diagnostics',
-                          style: GoogleFonts.playfairDisplay(
-                            fontSize: 18.0,
-                            fontWeight: FontWeight.w700,
-                            color: textColor,
+                        Expanded(
+                          child: Text(
+                            'Developer & System Diagnostics',
+                            style: GoogleFonts.playfairDisplay(
+                              fontSize: 18.0,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
                           ),
                         ),
                       ],
@@ -1469,7 +1576,10 @@ class SettingsScreen extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                spacing: AppSpacing.xs,
+                                runSpacing: 4.0,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
                                     'Document Q&A ("Ask your files")',
@@ -1479,7 +1589,6 @@ class SettingsScreen extends ConsumerWidget {
                                       color: textColor,
                                     ),
                                   ),
-                                  const SizedBox(width: AppSpacing.xs),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
                                     decoration: BoxDecoration(
@@ -1487,7 +1596,7 @@ class SettingsScreen extends ConsumerWidget {
                                       borderRadius: AppRadius.pillBorderRadius,
                                     ),
                                     child: Text(
-                                      'PHASE 8',
+                                      'LOCAL FIRST',
                                       style: GoogleFonts.inter(
                                         fontSize: 9.0,
                                         fontWeight: FontWeight.w700,
@@ -1566,12 +1675,14 @@ class SettingsScreen extends ConsumerWidget {
                                 children: [
                                   Icon(Icons.bolt_rounded, size: 16.0, color: goldColor),
                                   const SizedBox(width: AppSpacing.xs),
-                                  Text(
-                                    'Smart Tools & Quick Commands (Module B)',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 14.0,
-                                      fontWeight: FontWeight.w600,
-                                      color: textColor,
+                                  Expanded(
+                                    child: Text(
+                                      'Smart Tools & Quick Commands',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 14.0,
+                                        fontWeight: FontWeight.w600,
+                                        color: textColor,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1609,12 +1720,14 @@ class SettingsScreen extends ConsumerWidget {
                                 children: [
                                   Icon(Icons.content_paste_go_rounded, size: 16.0, color: goldColor),
                                   const SizedBox(width: AppSpacing.xs),
-                                  Text(
-                                    'Universal Capture & Smart Widgets (Module C)',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 14.0,
-                                      fontWeight: FontWeight.w600,
-                                      color: textColor,
+                                  Expanded(
+                                    child: Text(
+                                      'Universal Capture & Smart Widgets',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 14.0,
+                                        fontWeight: FontWeight.w600,
+                                        color: textColor,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1652,12 +1765,14 @@ class SettingsScreen extends ConsumerWidget {
                                 children: [
                                   Icon(Icons.screenshot_monitor_rounded, size: 16.0, color: goldColor),
                                   const SizedBox(width: AppSpacing.xs),
-                                  Text(
-                                    'Screen-Aware Help (Desktop Vision)',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 14.0,
-                                      fontWeight: FontWeight.w600,
-                                      color: textColor,
+                                  Expanded(
+                                    child: Text(
+                                      'Screen-Aware Help (Desktop Vision)',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 14.0,
+                                        fontWeight: FontWeight.w600,
+                                        color: textColor,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1684,10 +1799,14 @@ class SettingsScreen extends ConsumerWidget {
                     Divider(color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight, height: 1),
                     const SizedBox(height: AppSpacing.md),
                     // Stress-Test Generator
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Expanded(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520.0),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1731,16 +1850,13 @@ class SettingsScreen extends ConsumerWidget {
                     Divider(color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight, height: 1),
                     const SizedBox(height: AppSpacing.md),
                     // Telemetry pills
-                    const Wrap(
+                    Wrap(
                       spacing: AppSpacing.sm,
                       runSpacing: AppSpacing.sm,
                       children: [
-                        _TelemetryBadge(label: 'PROVIDER: MOCK (PHASE 5 ENGINE)'),
-                        _TelemetryBadge(label: 'STORAGE: DRIFT SQLITE V2'),
-                        _TelemetryBadge(label: 'HOTKEY: SYSTEM GLOBAL SCOPE'),
-                        _TelemetryBadge(label: 'WINDOWING: CUSTOM DRAGGABLE TITLEBAR'),
-                        _TelemetryBadge(label: 'CRYPTO: AES-256-GCM + PBKDF2'),
-                        _TelemetryBadge(label: 'LATENCY: 20-40MS SIMULATED'),
+                        _TelemetryBadge(label: 'BRAIN: ${settings.aiBrain.toUpperCase()}'),
+                        const _TelemetryBadge(label: 'STORAGE: DRIFT SQLITE V2'),
+                        const _TelemetryBadge(label: 'CRYPTO: AES-256-GCM + PBKDF2'),
                       ],
                     ),
                   ],
@@ -1749,7 +1865,7 @@ class SettingsScreen extends ConsumerWidget {
 
               const SizedBox(height: AppSpacing.xl),
 
-              // 8. About & Sovereign Legal Framework
+              // 8. About HiTech
               GlassCard(
                 padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Column(
@@ -1764,7 +1880,7 @@ class SettingsScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'HiTech AI Assistant',
+                                'HiTech',
                                 style: GoogleFonts.playfairDisplay(
                                   fontSize: 18.0,
                                   fontWeight: FontWeight.w700,
@@ -1772,7 +1888,7 @@ class SettingsScreen extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                'Version 1.0.0 (Build 1) · Sovereign Release Edition',
+                                'Version 1.0.0 · HiTech Release',
                                 style: GoogleFonts.inter(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -1786,19 +1902,21 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Text(
-                      'Sovereign on-device intelligence architecture designed for high-performance leadership, strategic synthesis, and zero-compromise confidentiality. No telemetry, no external trackers, and no unencrypted transit.',
+                      'Local-first personal AI workspace designed for fast daily answers, live market calendars, cited document Q&A, image creation, and private encrypted notes.',
                       style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor, height: 1.5),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Divider(color: isDark ? AppColors.goldBorderDark : AppColors.goldBorderLight, height: 1),
                     const SizedBox(height: AppSpacing.md),
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '© 2026 HiTech Intelligence Systems Inc. All rights reserved.',
-                            style: GoogleFonts.inter(fontSize: 11.5, color: subtextColor),
-                          ),
+                        Text(
+                          '© 2026 HiTech. All rights reserved.',
+                          style: GoogleFonts.inter(fontSize: 11.5, color: subtextColor),
                         ),
                         Wrap(
                           spacing: AppSpacing.sm,
@@ -1821,13 +1939,13 @@ class SettingsScreen extends ConsumerWidget {
                               onPressed: () {
                                 showLicensePage(
                                   context: context,
-                                  applicationName: 'HiTech AI Assistant',
+                                  applicationName: 'HiTech',
                                   applicationVersion: '1.0.0+1',
                                   applicationIcon: const Padding(
                                     padding: EdgeInsets.all(12.0),
                                     child: HMonogramLogo(size: 54.0, showGlow: false),
                                   ),
-                                  applicationLegalese: '© 2026 HiTech Intelligence Systems Inc. Sovereign client architecture.',
+                                  applicationLegalese: '© 2026 HiTech.',
                                 );
                               },
                             ),
@@ -1847,6 +1965,8 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+      },
     );
   }
 }
@@ -1958,7 +2078,10 @@ class _PersonaCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: 4.0,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         title,
@@ -1968,7 +2091,6 @@ class _PersonaCard extends StatelessWidget {
                           color: textColor,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.sm),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
                         decoration: BoxDecoration(
@@ -2182,7 +2304,7 @@ class _ThemePreviewCard extends StatelessWidget {
                     children: [
                       Container(
                         height: 14.0,
-                        width: 42.0,
+                        width: 30.0,
                         decoration: BoxDecoration(
                           gradient: palette.brandGradient,
                           borderRadius: AppRadius.pillBorderRadius,
@@ -2195,7 +2317,7 @@ class _ThemePreviewCard extends StatelessWidget {
                         ),
                         child: Center(
                           child: Container(
-                            width: 20.0,
+                            width: 16.0,
                             height: 2.5,
                             decoration: BoxDecoration(
                               color: palette.brightness == Brightness.dark ? Colors.black : Colors.white,
@@ -2204,12 +2326,17 @@ class _ThemePreviewCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Text(
-                        palette.isDark ? 'DARK' : 'LIGHT',
-                        style: GoogleFonts.firaCode(
-                          fontSize: 8.0,
-                          fontWeight: FontWeight.w700,
-                          color: palette.mutedText,
+                      const SizedBox(width: 4.0),
+                      Flexible(
+                        child: Text(
+                          palette.isDark ? 'DARK' : 'LIGHT',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.firaCode(
+                            fontSize: 8.0,
+                            fontWeight: FontWeight.w700,
+                            color: palette.mutedText,
+                          ),
                         ),
                       ),
                     ],
@@ -2280,12 +2407,14 @@ class _SecurityControlsBlock extends ConsumerWidget {
                       children: [
                         Icon(Icons.fingerprint_rounded, size: 17.0, color: goldColor),
                         const SizedBox(width: 6.0),
-                        Text(
-                          'Biometric unlock',
-                          style: GoogleFonts.inter(
-                            fontSize: 14.0,
-                            fontWeight: FontWeight.w600,
-                            color: textColor,
+                        Expanded(
+                          child: Text(
+                            'Biometric unlock',
+                            style: GoogleFonts.inter(
+                              fontSize: 14.0,
+                              fontWeight: FontWeight.w600,
+                              color: textColor,
+                            ),
                           ),
                         ),
                       ],
@@ -2326,12 +2455,14 @@ class _SecurityControlsBlock extends ConsumerWidget {
                       children: [
                         Icon(Icons.phonelink_lock_rounded, size: 17.0, color: goldColor),
                         const SizedBox(width: 6.0),
-                        Text(
-                          'App Security Lock (PIN / Biometrics)',
-                          style: GoogleFonts.inter(
-                            fontSize: 14.0,
-                            fontWeight: FontWeight.w600,
-                            color: textColor,
+                        Expanded(
+                          child: Text(
+                            'App Security Lock (PIN / Biometrics)',
+                            style: GoogleFonts.inter(
+                              fontSize: 14.0,
+                              fontWeight: FontWeight.w600,
+                              color: textColor,
+                            ),
                           ),
                         ),
                       ],

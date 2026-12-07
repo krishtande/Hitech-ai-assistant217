@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:hitech/core/ai/models/ai_provider_config.dart';
@@ -321,7 +322,7 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'HiTech strictly enforces sovereign data boundaries. Here is exactly how your data flows:',
+                  'HiTech strictly enforces local-first privacy boundaries. Here is how your data flows:',
                   style: GoogleFonts.inter(fontSize: 13.0, color: subtextColor),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -333,7 +334,7 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
                   title: 'Transmitted to Backend Proxy (Only during active chat):',
                   items: [
                     'User message prompt & conversation turns',
-                    'Active Persona style hint (e.g. "Executive Advisor")',
+                    'Active style hint (e.g. "Friendly Advisor")',
                     'Selected Memory snippets (ONLY if memory toggle is ON)',
                     'Audio recordings (ONLY when server STT transcription is requested)',
                   ],
@@ -346,7 +347,7 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
                 _buildInfoTile(
                   icon: Icons.lock_outline_rounded,
                   color: AppColors.champagneGold,
-                  title: 'Never Leaves Your Device (100% Local & Sovereign):',
+                  title: 'Never Leaves Your Device (100% Local):',
                   items: [
                     'Private Vault conversations (Zero cloud transmission allowed)',
                     'Vault AES-256 encrypted documents & notes',
@@ -601,6 +602,12 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
                 icon: Icons.wifi_tethering_rounded,
                 onPressed: _isTesting ? null : _runConnectionProbe,
               ),
+              GhostButton(
+                key: const Key('ai_card_open_status_button'),
+                text: 'Full AI Status',
+                icon: Icons.monitor_heart_outlined,
+                onPressed: () => GoRouter.maybeOf(context)?.go('/settings/ai-status'),
+              ),
             ],
           ),
           if (_backendUrlSaveMessage != null) ...[
@@ -833,9 +840,11 @@ class _AiProviderCardState extends ConsumerState<AiProviderCard> {
                   children: [
                     const Icon(Icons.info_outline_rounded, color: Colors.amber, size: 18.0),
                     const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'Free Tier Data Transparency Notice',
-                      style: GoogleFonts.inter(fontSize: 13.0, fontWeight: FontWeight.w700, color: textColor),
+                    Expanded(
+                      child: Text(
+                        'Free Tier Data Transparency Notice',
+                        style: GoogleFonts.inter(fontSize: 13.0, fontWeight: FontWeight.w700, color: textColor),
+                      ),
                     ),
                   ],
                 ),

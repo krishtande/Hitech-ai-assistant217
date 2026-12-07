@@ -9,9 +9,9 @@ enum WorkflowTrigger {
 }
 
 enum WorkflowActionType {
-  openChatWithPrompt('Open Chat with Prompt', 'Opens consultation with a strategic prompt pre-loaded'),
-  showBriefing('Launch Daily Briefing', 'Directly synthesizes and presents morning executive briefing'),
-  addReminder('Create Executive Reminder', 'Injects high-priority reminder fact into Cognitive Memory');
+  openChatWithPrompt('Open Chat with Prompt', 'Opens chat with a helpful prompt pre-loaded'),
+  showBriefing('Launch Daily Briefing', 'Opens and prepares your daily briefing'),
+  addReminder('Create Reminder', 'Saves a reminder into HiTech Memory');
 
   final String label;
   final String description;

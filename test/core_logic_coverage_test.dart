@@ -105,7 +105,7 @@ void main() {
       final digest = briefingRepo.getExecutiveBriefing();
       expect(digest.markets.length, greaterThanOrEqualTo(4));
       expect(digest.signals.length, greaterThanOrEqualTo(3));
-      expect(digest.agenda.length, greaterThanOrEqualTo(4));
+      expect(digest.agenda.length, greaterThanOrEqualTo(3));
 
       final controller = BriefingController(briefingRepo);
       expect(controller.state.digest, isNotNull);

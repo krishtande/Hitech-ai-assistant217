@@ -102,7 +102,7 @@ class _PendingTasksSheetState extends ConsumerState<PendingTasksSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Executive Pending Tasks',
+                            'Pending Tasks',
                             style: GoogleFonts.inter(
                               fontSize: 18.0,
                               fontWeight: FontWeight.w800,
@@ -145,7 +145,7 @@ class _PendingTasksSheetState extends ConsumerState<PendingTasksSheet> {
                               onSubmitted: (_) => _submitNewTask(),
                               style: GoogleFonts.inter(fontSize: 13.5, color: appTheme.text),
                               decoration: InputDecoration(
-                                hintText: 'Add a new executive task...',
+                                hintText: 'Add a new task...',
                                 hintStyle: GoogleFonts.inter(
                                   fontSize: 13.5,
                                   color: appTheme.mutedText,

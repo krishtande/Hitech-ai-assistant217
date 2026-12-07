@@ -168,7 +168,14 @@ class MemoryScreen extends ConsumerWidget {
               const SizedBox(height: AppSpacing.lg),
 
               // Memory Items List
-              if (filteredItems.isEmpty)
+              if (state.isLoading && state.items.isEmpty)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(40.0),
+                    child: CircularProgressIndicator(),
+                  ),
+                )
+              else if (filteredItems.isEmpty)
                 GlassCard(
                   padding: const EdgeInsets.all(AppSpacing.xxl),
                   child: Center(

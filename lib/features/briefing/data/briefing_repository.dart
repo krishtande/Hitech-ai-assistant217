@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:hitech/core/config/app_backend_config.dart';
+import 'package:hitech/core/utils/greeting_helper.dart';
 import 'package:hitech/features/briefing/data/briefing_local_cache.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 
@@ -33,34 +34,20 @@ class BriefingRepository {
     return AppBackendConfig.normalizeAndValidateUrl(raw) ?? '';
   }
 
-  BriefingDigest getExecutiveBriefing() {
+  BriefingDigest getExecutiveBriefing({String? userName}) {
     final now = DateTime.now();
-    final hour = now.hour;
-
-    String greeting;
-    if (hour < 12) {
-      greeting = 'Good morning, Executive';
-    } else if (hour < 17) {
-      greeting = 'Good afternoon, Executive';
-    } else {
-      greeting = 'Good evening, Executive';
-    }
-
+    final greeting = GreetingHelper.greetingFor(userName: userName, now: now);
     final dateFormatted = DateFormat('EEEE, MMMM d, y').format(now);
 
     return BriefingDigest(
       greeting: greeting,
       dateString: dateFormatted,
       executiveSummary:
-          'Global capital markets are leaning risk-on following central bank guidance on rate moderation. '
-          'Enterprise generative AI adoption reached a critical milestone today with new sovereign compute frameworks '
-          'announced across North America and Europe. You have 3 strategic engagements today, starting with the Executive '
-          'Strategy Sync at 10:00 AM.',
+          'Demo overview: Connect a live backend or Gemini key in Settings -> AI Status to replace sample items with real market and news summaries.',
       keyTakeaways: [
-        'Macro risk posture: Modest expansion, 10-Year Treasury yields steady at 4.08%.',
-        'Key milestone: Final board approval on the autonomous infrastructure expansion slated for 2:30 PM.',
-        'Competitive intelligence: Major tier-1 cloud providers announced unified high-density silicon clusters.',
-        'Liquidity reserve audit passed with top-quartile efficiency ratings.',
+        'Demo: Check USD/INR, DXY, Gold, and Nifty 50 in the Forex Calendar tab.',
+        'Demo: Upload a PDF or TXT in Documents to ask questions with page citations.',
+        'Demo: Try a ready template in Workflows (Morning brief, Forex pre-market check, Interview prep).',
       ],
       markets: const [
         MacroMarketItem(
@@ -123,43 +110,33 @@ class BriefingRepository {
       agenda: const [
         AgendaItem(
           id: 'agenda-1',
-          time: '10:00 AM',
-          title: 'Executive Strategy & Capital Allocation Sync',
-          location: 'Executive Boardroom / Encrypted Telepresence',
-          priority: 'Critical',
+          time: '09:00 AM',
+          title: 'Morning Markets & Calendar Check (Demo)',
+          location: 'HiTech Forex Calendar',
+          priority: 'High',
           isCompleted: false,
           preparationNote:
-              'Focus on Q4 compute capital budget reallocation. CFO will present margin sensitivity charts on slide 7.',
+              'Demo item: Open Forex Calendar to review USD/INR, Gold, and high-impact releases.',
         ),
         AgendaItem(
           id: 'agenda-2',
-          time: '11:45 AM',
-          title: 'Private Equity & Venture Syndicate Briefing',
-          location: 'Private Dining Room · Apex Tower',
-          priority: 'Strategic',
+          time: '11:30 AM',
+          title: 'Document Q&A Review (Demo)',
+          location: 'HiTech Documents',
+          priority: 'Medium',
           isCompleted: false,
           preparationNote:
-              'Partners seeking commentary on autonomous infrastructure rollout milestones and unit economics.',
+              'Demo item: Upload notes or PDF files and get answers with exact page citations.',
         ),
         AgendaItem(
           id: 'agenda-3',
-          time: '02:30 PM',
-          title: 'Board Audit, Risk & Cyber Resilience Committee',
-          location: 'Virtual Secure Session',
-          priority: 'Critical',
+          time: '04:00 PM',
+          title: 'Daily Wrap-Up & Reminders (Demo)',
+          location: 'HiTech Workspace',
+          priority: 'Low',
           isCompleted: false,
           preparationNote:
-              'Compliance and redundancy audit cleared 100%. Review proposed cyber insurance renewal terms.',
-        ),
-        AgendaItem(
-          id: 'agenda-4',
-          time: '04:45 PM',
-          title: 'AI Product Architecture & Deep Research Review',
-          location: 'Design Studio Lab',
-          priority: 'Operational',
-          isCompleted: false,
-          preparationNote:
-              'Review latency benchmarks on local on-device small language models and neural quantization.',
+              'Demo item: Mark off completed tasks and pin key notes in Memory.',
         ),
       ],
       signals: const [
@@ -261,12 +238,15 @@ class BriefingRepository {
         ),
       ],
       recommendedActions: const [
-        'Prepare concise talking points for the 10:00 AM Strategy Sync',
-        'Analyze the impact of 2nm packaging breakthroughs on our compute budget',
-        'Draft an executive summary of today\'s macro signals for the board',
-        'Review talking points on unit economics for the 11:45 AM PE syndicate',
+        'Open Chat with today\'s brief & market context',
+        'Review Forex pre-market events & USD/INR levels',
+        'Upload a PDF in Documents for cited Q&A',
+        'Try a ready template in Workflows',
       ],
       economicEvents: const [],
+      marketsUsingDemoData: true,
+      summaryUsingDemoData: true,
+      agendaUsingDemoData: true,
     );
   }
 
@@ -358,7 +338,7 @@ class BriefingRepository {
 
   /// Fetches executive briefing with real live cryptocurrency/macro market quotes
   /// and economic calendar events (FOMC, CPI, NFP, GDP) backed by in-memory cache.
-  Future<BriefingDigest> fetchLiveBriefing({bool forceRefresh = false}) async {
+  Future<BriefingDigest> fetchLiveBriefing({bool forceRefresh = false, String? userName}) async {
     final now = DateTime.now();
     if (!forceRefresh &&
         _cachedDigest != null &&
@@ -367,7 +347,7 @@ class BriefingRepository {
       return _cachedDigest!;
     }
 
-    final baseDigest = getExecutiveBriefing();
+    final baseDigest = getExecutiveBriefing(userName: userName);
     List<MacroMarketItem>? liveMarkets;
     List<EconomicEventItem> liveEvents = const [];
     String? calendarError;
@@ -493,9 +473,8 @@ class BriefingRepository {
       }
     }
 
-    final finalMarkets = (liveMarkets != null && liveMarkets.isNotEmpty)
-        ? liveMarkets
-        : baseDigest.markets;
+    final hasLiveMarkets = liveMarkets != null && liveMarkets.isNotEmpty;
+    final finalMarkets = hasLiveMarkets ? liveMarkets : baseDigest.markets;
 
     _cachedDigest = BriefingDigest(
       greeting: baseDigest.greeting,
@@ -510,6 +489,9 @@ class BriefingRepository {
       calendarError: calendarError,
       calendarStale: calendarStale,
       calendarFetchedAt: calendarFetchedAt,
+      marketsUsingDemoData: !hasLiveMarkets,
+      summaryUsingDemoData: true,
+      agendaUsingDemoData: true,
     );
     _lastFetchTime = now;
     return _cachedDigest!;

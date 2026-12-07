@@ -10,12 +10,14 @@ import 'package:hitech/shared/widgets/gold_button.dart';
 class ExecutiveSummaryCard extends StatelessWidget {
   final String summary;
   final List<String> takeaways;
+  final bool isDemoData;
   final VoidCallback? onConsultChat;
 
   const ExecutiveSummaryCard({
     super.key,
     required this.summary,
     required this.takeaways,
+    this.isDemoData = true,
     this.onConsultChat,
   });
 
@@ -59,17 +61,39 @@ class ExecutiveSummaryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'AI EXECUTIVE SYNTHESIS',
-                      style: GoogleFonts.inter(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        color: gold,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          'HITECH DAILY SUMMARY',
+                          style: GoogleFonts.inter(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.2,
+                            color: gold,
+                          ),
+                        ),
+                        if (isDemoData) ...[
+                          const SizedBox(width: 8.0),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 2.0),
+                            decoration: BoxDecoration(
+                              color: appTheme.warning.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6.0),
+                            ),
+                            child: Text(
+                              'Demo',
+                              style: GoogleFonts.inter(
+                                fontSize: 10.0,
+                                fontWeight: FontWeight.w700,
+                                color: appTheme.warning,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     Text(
-                      'Strategic Digest & Key Takeaways',
+                      'Overview & Key Points',
                       style: GoogleFonts.playfairDisplay(
                         fontSize: 18.0,
                         fontWeight: FontWeight.w700,
@@ -173,7 +197,7 @@ class ExecutiveSummaryCard extends StatelessWidget {
                           Icon(Icons.check_circle_outline, color: gold, size: 18),
                           const SizedBox(width: AppSpacing.sm),
                           Text(
-                            'Executive synthesis copied to clipboard',
+                            'Summary copied to clipboard',
                             style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500),
                           ),
                         ],

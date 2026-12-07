@@ -263,7 +263,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(PendingTasksSheet), findsOneWidget);
-      expect(find.text('Executive Pending Tasks'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(PendingTasksSheet),
+          matching: find.text('Pending Tasks'),
+        ),
+        findsOneWidget,
+      );
 
       await tester.enterText(find.byType(TextField).last, 'Inspect Sovereign Telemetry');
       await tester.tap(find.text('Add'));
@@ -339,7 +345,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 450));
 
       expect(
-        find.textContaining('Chat Route: Executive Daily Briefing Synthesis'),
+        find.textContaining('Chat Route: HiTech Daily Brief'),
         findsOneWidget,
       );
       await tester.binding.setSurfaceSize(null);

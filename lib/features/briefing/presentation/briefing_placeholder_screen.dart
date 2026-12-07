@@ -22,8 +22,8 @@ class BriefingPlaceholderScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SectionHeader(
-                title: 'Executive Daily Briefing',
-                subtitle: 'High-signal distillation of your agenda, intelligence feeds, and critical actions',
+                title: 'HiTech Daily Briefing',
+                subtitle: 'Clear summary of your schedule, market feeds, and priority tasks',
               ),
               const SizedBox(height: AppSpacing.lg),
               // Main GlassCard announcement
@@ -47,7 +47,7 @@ class BriefingPlaceholderScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Daily Executive Digest · Coming Soon',
+                            'HiTech Daily Digest · Coming Soon',
                             style: GoogleFonts.playfairDisplay(
                               fontSize: 20.0,
                               fontWeight: FontWeight.w700,

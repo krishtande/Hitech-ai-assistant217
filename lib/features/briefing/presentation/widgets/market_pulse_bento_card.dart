@@ -10,10 +10,12 @@ import 'package:hitech/shared/widgets/spline_chart_widget.dart';
 /// dynamic Y-axis range from real series bounds, and a clear 2-line legend.
 class MarketPulseBentoCard extends StatefulWidget {
   final List<MacroMarketItem> markets;
+  final bool isDemoData;
 
   const MarketPulseBentoCard({
     super.key,
     required this.markets,
+    this.isDemoData = true,
   });
 
   @override
@@ -113,15 +115,16 @@ class _MarketPulseBentoCardState extends State<MarketPulseBentoCard> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
                         decoration: BoxDecoration(
-                          color: appTheme.success.withValues(alpha: 0.14),
+                          color: (widget.isDemoData ? appTheme.warning : appTheme.success)
+                              .withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(12.0),
                         ),
                         child: Text(
-                          'Live $latestVal',
+                          widget.isDemoData ? 'Demo Trend' : 'Sample $latestVal',
                           style: GoogleFonts.inter(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: appTheme.success,
+                            color: widget.isDemoData ? appTheme.warning : appTheme.success,
                           ),
                         ),
                       ),

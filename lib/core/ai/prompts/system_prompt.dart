@@ -78,7 +78,7 @@ class AiSystemPrompt {
   }) {
     final istNow = formatIstTimestamp(nowUtc);
     final sections = <String>[
-      'You are HiTech, an accurate, honest, executive AI assistant.',
+      'You are HiTech, an accurate, helpful, friendly AI assistant.',
       'Current Date & Time: $istNow.',
       'Core Rules:\n'
           '1. Language & Script: Reply in the user\'s exact language and script — match Hindi (Devanagari script), '
@@ -107,7 +107,7 @@ class AiSystemPrompt {
     final cleanMemories = memories.map((m) => m.trim()).where((m) => m.isNotEmpty).toList();
     if (cleanMemories.isNotEmpty) {
       sections.add(
-        'Executive Memory Context:\n${cleanMemories.map((m) => '- $m').join('\n')}',
+        'Saved Memory Context:\n${cleanMemories.map((m) => '- $m').join('\n')}',
       );
     }
 

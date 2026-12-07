@@ -20,7 +20,7 @@ void main() {
       final res1 = LocalToolsService.tryEvaluate('15 * 24');
       expect(res1, isNotNull);
       expect(res1!.formattedAnswer, equals('360'));
-      expect(res1.toolName, equals('Executive Calculator'));
+      expect(res1.toolName, equals('HiTech Calculator'));
 
       final res2 = LocalToolsService.tryEvaluate('(12 + 8) * 3');
       expect(res2, isNotNull);
@@ -287,10 +287,10 @@ void main() {
       final md = ConversationExporter.exportToMarkdown(sampleConv);
 
       expect(md, contains('# Q3 Treasury Rebalancing Consultation'));
-      expect(md, contains('HiTech Sovereign Intelligence Transcript'));
-      expect(md, contains('### 👤 Executive User'));
+      expect(md, contains('HiTech Conversation Transcript'));
+      expect(md, contains('### 👤 User'));
       expect(md, contains('What is our approved liquidity allocation'));
-      expect(md, contains('### 🤖 HiTech Core'));
+      expect(md, contains('### 🤖 HiTech'));
       expect(md, contains('\$45M in sovereign notes'));
     });
 
@@ -304,7 +304,7 @@ void main() {
       expect(pdfString.startsWith('%PDF-1.4'), isTrue);
       expect(pdfString.contains('%%EOF'), isTrue);
       expect(pdfString.contains('/Font'), isTrue);
-      expect(pdfString.contains('Executive Transcript'), isTrue);
+      expect(pdfString.contains('Conversation Transcript'), isTrue);
     });
 
     test('Guards Private Vault conversations from export without vault unlock', () {

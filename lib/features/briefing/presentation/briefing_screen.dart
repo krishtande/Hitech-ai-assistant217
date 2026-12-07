@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hitech/core/constants/app_tokens.dart';
 import 'package:hitech/core/localization/app_localizations.dart';
+import 'package:hitech/core/network/backend_health_controller.dart';
 import 'package:hitech/core/theme/app_theme_extension.dart';
+import 'package:hitech/core/utils/greeting_helper.dart';
 import 'package:hitech/features/briefing/models/briefing_data.dart';
 import 'package:hitech/features/briefing/models/briefing_interactive_models.dart';
 import 'package:hitech/features/briefing/presentation/widgets/agenda_timeline.dart';
@@ -72,7 +74,7 @@ class BriefingScreen extends ConsumerWidget {
         : 'Macro markets active';
 
     final ctx = BriefingChatContext(
-      headline: focusedSignal?.headline ?? 'Executive Daily Briefing Synthesis',
+      headline: focusedSignal?.headline ?? 'HiTech Daily Brief',
       executiveSummary: digest?.executiveSummary ?? '',
       pendingTasksCount: pendingTasks.length,
       topPendingTasks: pendingTasks.take(5).map((t) => '${t.title} [${t.priority}]').toList(),
@@ -152,10 +154,16 @@ class BriefingScreen extends ConsumerWidget {
 
     final digest = state.digest!;
     final visibleWidgets = state.widgetConfigs.where((w) => w.isVisible).toList();
-    final isCompactScreen = MediaQuery.of(context).size.width < 680;
-    final horizontalPad = isCompactScreen ? 14.0 : 28.0;
 
-    return ScrollConfiguration(
+    return LayoutBuilder(
+      builder: (context, outerConstraints) {
+        final availW = outerConstraints.maxWidth.isFinite
+            ? outerConstraints.maxWidth
+            : MediaQuery.of(context).size.width;
+        final isCompactScreen = availW < 680;
+        final horizontalPad = isCompactScreen ? 14.0 : 28.0;
+
+        return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(
         dragDevices: {
           PointerDeviceKind.touch,
@@ -231,6 +239,8 @@ class BriefingScreen extends ConsumerWidget {
         ),
       ),
     );
+      },
+    );
   }
 
   Widget _buildTopHeader(
@@ -241,16 +251,21 @@ class BriefingScreen extends ConsumerWidget {
     int unreadCount,
     AppThemeExtension appTheme,
   ) {
-    final compact = MediaQuery.of(context).size.width < 860;
-    final badgeFg = appTheme.primary.computeLuminance() > 0.45
-        ? const Color(0xFF0A0A0C)
-        : Colors.white;
+    return LayoutBuilder(
+      builder: (context, headerConstraints) {
+        final availW = headerConstraints.maxWidth.isFinite
+            ? headerConstraints.maxWidth
+            : MediaQuery.of(context).size.width;
+        final compact = availW < 860;
+        final badgeFg = appTheme.primary.computeLuminance() > 0.45
+            ? const Color(0xFF0A0A0C)
+            : Colors.white;
 
     final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Executive Briefing',
+          'HiTech Dashboard',
           style: GoogleFonts.inter(
             fontSize: compact ? 22.0 : 26.0,
             fontWeight: FontWeight.w700,
@@ -260,7 +275,7 @@ class BriefingScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 2.0),
         Text(
-          'Autonomous Intelligence & Macro Synthesis',
+          'Daily brief, live markets, signals & tasks',
           style: GoogleFonts.inter(
             fontSize: 12.5,
             fontWeight: FontWeight.w400,
@@ -373,6 +388,8 @@ class BriefingScreen extends ConsumerWidget {
         Expanded(child: titleBlock),
         actions,
       ],
+    );
+      },
     );
   }
 
@@ -527,16 +544,20 @@ class BriefingScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 4.0),
-              Text(
-                config.title.toUpperCase(),
-                style: GoogleFonts.inter(
-                  fontSize: 10.0,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.9,
-                  color: appTheme.mutedText.withValues(alpha: 0.75),
+              Flexible(
+                child: Text(
+                  config.title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 10.0,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.9,
+                    color: appTheme.mutedText.withValues(alpha: 0.75),
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 6.0),
               Tooltip(
                 message: 'Hide ${config.title}',
                 child: InkWell(
@@ -604,7 +625,10 @@ class BriefingScreen extends ConsumerWidget {
         return const TodaysMeetingsCard();
 
       case BriefingWidgetId.marketPulse:
-        return MarketPulseBentoCard(markets: digest.markets);
+        return MarketPulseBentoCard(
+          markets: digest.markets,
+          isDemoData: digest.marketsUsingDemoData,
+        );
 
       case BriefingWidgetId.sovereignVault:
         return _buildSovereignVaultCard(
@@ -658,12 +682,14 @@ class BriefingScreen extends ConsumerWidget {
         return ExecutiveSummaryCard(
           summary: digest.executiveSummary,
           takeaways: digest.keyTakeaways,
+          isDemoData: digest.summaryUsingDemoData,
           onConsultChat: () => _consultAssistant(context, ref, state),
         );
 
       case BriefingWidgetId.macroMarkets:
         return MacroMarketsStrip(
           markets: digest.markets,
+          isDemoData: digest.marketsUsingDemoData,
           onRefresh: () => notifier.refreshBriefing(userInitiated: true),
           isRefreshing: state.status == BriefingStatus.refreshing,
         );
@@ -671,6 +697,7 @@ class BriefingScreen extends ConsumerWidget {
       case BriefingWidgetId.strategicAgenda:
         return AgendaTimeline(
           agenda: digest.agenda,
+          isDemoData: digest.agendaUsingDemoData,
           onToggleItem: notifier.toggleAgendaItem,
         );
 
@@ -735,11 +762,41 @@ class BriefingScreen extends ConsumerWidget {
     bool vaultUnlocked,
     AppThemeExtension appTheme,
   ) {
-    final compact = MediaQuery.of(context).size.width < 680;
+    return LayoutBuilder(
+      builder: (context, heroConstraints) {
+        final availW = heroConstraints.maxWidth.isFinite
+            ? heroConstraints.maxWidth
+            : MediaQuery.of(context).size.width;
+        final compact = availW < 680;
     final ctaFg = appTheme.primary.computeLuminance() > 0.45
         ? const Color(0xFF0A0A0C)
         : Colors.white;
     final orbPrimary = appTheme.orbColors.isNotEmpty ? appTheme.orbColors.first : appTheme.primary;
+    final userName = ref.watch(settingsControllerProvider.select((s) => s.userName));
+    final health = ref.watch(backendHealthProvider);
+    final greetingText = GreetingHelper.greetingFor(userName: userName);
+
+    String backendValue;
+    Color backendDot;
+    switch (health.status) {
+      case BackendHealthStatus.online:
+        backendValue = health.isDegraded ? 'Limited AI' : 'Online';
+        backendDot = health.isDegraded ? appTheme.warning : appTheme.success;
+        break;
+      case BackendHealthStatus.waking:
+        backendValue = 'Waking...';
+        backendDot = appTheme.warning;
+        break;
+      case BackendHealthStatus.checking:
+      case BackendHealthStatus.idle:
+        backendValue = 'Checking...';
+        backendDot = appTheme.mutedText;
+        break;
+      case BackendHealthStatus.offlineDemo:
+        backendValue = 'Offline';
+        backendDot = appTheme.error;
+        break;
+    }
 
     return GlassCard(
       borderRadius: BorderRadius.circular(appTheme.isDark ? 24.0 : 18.0),
@@ -777,7 +834,7 @@ class BriefingScreen extends ConsumerWidget {
                   border: Border.all(color: appTheme.border, width: 1.0),
                 ),
                 child: Text(
-                  'SOVEREIGN INTELLIGENCE • ${digest.dateString}',
+                  'HITECH • ${digest.dateString}',
                   style: GoogleFonts.inter(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
@@ -789,7 +846,7 @@ class BriefingScreen extends ConsumerWidget {
               const SizedBox(height: 14.0),
 
               Text(
-                'Command Your Intelligence',
+                greetingText,
                 style: GoogleFonts.inter(
                   fontSize: compact ? 24.0 : 30.0,
                   fontWeight: FontWeight.w800,
@@ -803,7 +860,7 @@ class BriefingScreen extends ConsumerWidget {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 540.0),
                 child: Text(
-                  'Real-time autonomous intelligence synthesizing macro markets, private biometric vault, and executive agenda.',
+                  'Welcome back to HiTech. Review live market quotes, real-time news signals, tasks, and your private workspace.',
                   style: GoogleFonts.inter(
                     fontSize: 13.5,
                     height: 1.45,
@@ -842,13 +899,17 @@ class BriefingScreen extends ConsumerWidget {
                           children: [
                             Icon(Icons.auto_awesome_rounded, size: 16.0, color: ctaFg),
                             const SizedBox(width: 8.0),
-                            Text(
-                              'Consult Assistant',
-                              style: GoogleFonts.inter(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.1,
-                                color: ctaFg,
+                            Flexible(
+                              child: Text(
+                                'Consult Assistant',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.1,
+                                  color: ctaFg,
+                                ),
                               ),
                             ),
                           ],
@@ -883,21 +944,27 @@ class BriefingScreen extends ConsumerWidget {
                 child: FloatingStatsCapsule(
                   metrics: [
                     CapsuleMetric(
-                      value: '99.8%',
-                      label: 'System Pulse',
-                      dotColor: appTheme.secondary,
+                      value: backendValue,
+                      label: 'Backend',
+                      dotColor: backendDot,
+                      onTap: () => context.go('/settings/ai-status'),
+                      tooltip: 'View HiTech AI Status & Connection',
                     ),
                     CapsuleMetric(
-                      value: '${digest.signals.length} Live',
+                      value: state.signalsUsingDemoData
+                          ? '${digest.signals.length} Demo'
+                          : '${digest.signals.length} Live',
                       label: 'Signals',
-                      dotColor: appTheme.primary,
+                      dotColor: state.signalsUsingDemoData
+                          ? appTheme.warning
+                          : appTheme.primary,
                       onTap: () => NotificationsPanel.show(context),
-                      tooltip: 'Open Intelligence Alerts',
+                      tooltip: 'Open Signal Alerts',
                     ),
                     CapsuleMetric(
-                      value: vaultUnlocked ? 'Unlocked' : 'Secured',
-                      label: 'Vault Status',
-                      dotColor: appTheme.success,
+                      value: vaultUnlocked ? 'Unlocked' : 'Locked',
+                      label: 'Vault',
+                      dotColor: vaultUnlocked ? appTheme.primary : appTheme.success,
                       onTap: () => context.go('/vault'),
                       tooltip: 'Open Private Vault',
                     ),
@@ -913,7 +980,7 @@ class BriefingScreen extends ConsumerWidget {
                       tooltip: 'Manage Pending Tasks',
                     ),
                   ],
-                  tooltip: 'Consult Assistant with Briefing Context',
+                  tooltip: 'Ask HiTech about today\'s overview',
                   onActionTap: () => _consultAssistant(context, ref, state),
                 ),
               ),
@@ -921,6 +988,8 @@ class BriefingScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+      },
     );
   }
 
@@ -941,7 +1010,7 @@ class BriefingScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Sovereign Vault',
+                  'HiTech Private Vault',
                   style: GoogleFonts.inter(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w600,

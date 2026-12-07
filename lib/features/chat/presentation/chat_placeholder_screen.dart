@@ -26,7 +26,7 @@ class ChatPlaceholderScreen extends StatelessWidget {
             children: [
               const SectionHeader(
                 title: 'Conversational Core',
-                subtitle: 'Next-generation executive intelligence and context-aware synthesis',
+                subtitle: 'Smart everyday assistant with fast local and grounded answers',
               ),
               const SizedBox(height: AppSpacing.lg),
               // Main Showcase GlassCard

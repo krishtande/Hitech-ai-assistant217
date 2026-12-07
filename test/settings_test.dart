@@ -57,7 +57,7 @@ void main() {
       final initialState = container.read(settingsControllerProvider);
       expect(initialState.language, equals('auto'));
       expect(initialState.selectedVoice, equals('Aura'));
-      expect(initialState.selectedPersona, equals('Executive Advisor'));
+      expect(initialState.selectedPersona, equals('Friendly Advisor'));
       expect(initialState.simulateAiError, isFalse);
 
       // Change language
@@ -165,11 +165,11 @@ void main() {
 
       // Verify sections
       expect(find.text('Aesthetic Theme & Atmosphere'), findsOneWidget);
-      expect(find.text('Language & Executive Localization'), findsOneWidget);
+      expect(find.text('Language & Localization'), findsOneWidget);
       expect(find.text('Neural Voice Synthesis'), findsOneWidget);
-      expect(find.text('Executive Persona & Tone'), findsOneWidget);
-      expect(find.text('Autonomous Workflows & Routines'), findsOneWidget);
-      expect(find.text('Data Sovereignty & Security'), findsOneWidget);
+      expect(find.text('Assistant Style & Tone'), findsOneWidget);
+      expect(find.text('Workflows & Ready Templates'), findsOneWidget);
+      expect(find.text('Privacy & Local Security'), findsOneWidget);
       expect(find.text('Developer & System Diagnostics'), findsOneWidget);
 
       // Theme toggle tap
@@ -197,10 +197,10 @@ void main() {
       expect(find.textContaining('Sample speech playing'), findsOneWidget);
 
       // Persona tap
-      expect(find.text('Concise Operator'), findsOneWidget);
-      await tester.tap(find.text('Concise Operator'));
+      expect(find.text('Concise Helper'), findsOneWidget);
+      await tester.tap(find.text('Concise Helper'));
       await tester.pumpAndSettle();
-      expect(container.read(settingsControllerProvider).selectedPersona, equals('Concise Operator'));
+      expect(container.read(settingsControllerProvider).selectedPersona, equals('Concise Helper'));
 
       // Export JSON tap
       final exportBtn = find.text('Export Data (JSON)');

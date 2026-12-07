@@ -7,12 +7,14 @@ import 'package:hitech/shared/widgets/glass_card.dart';
 
 class MacroMarketsStrip extends StatefulWidget {
   final List<MacroMarketItem> markets;
+  final bool isDemoData;
   final VoidCallback? onRefresh;
   final bool isRefreshing;
 
   const MacroMarketsStrip({
     super.key,
     required this.markets,
+    this.isDemoData = false,
     this.onRefresh,
     this.isRefreshing = false,
   });
@@ -86,96 +88,137 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: 6.0,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
           children: [
-            Icon(Icons.trending_up_rounded, color: gold, size: 20.0),
-            const SizedBox(width: AppSpacing.sm),
-            Text(
-              'Global Macro & Market Sentinel',
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 18.0,
-                fontWeight: FontWeight.w700,
-                color: textColor,
-              ),
-            ),
-            const Spacer(),
-
-            // Pulsing Live Indicator
-            AnimatedBuilder(
-              animation: _pulseCtrl,
-              builder: (context, child) {
-                final glow = _pulseCtrl.value;
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                    borderRadius: AppRadius.pillBorderRadius,
-                    border: Border.all(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.3 + glow * 0.4),
-                      width: 1.0,
-                    ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.trending_up_rounded, color: gold, size: 20.0),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  'Markets Overview',
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 18.0,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7.0,
-                        height: 7.0,
+                ),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Explicit Demo vs Live Indicator
+                if (widget.isDemoData)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
+                    decoration: BoxDecoration(
+                      color: appTheme.warning.withValues(alpha: 0.14),
+                      borderRadius: AppRadius.pillBorderRadius,
+                      border: Border.all(
+                        color: appTheme.warning.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Text(
+                      'Demo',
+                      style: GoogleFonts.inter(
+                        fontSize: 10.0,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: appTheme.warning,
+                      ),
+                    ),
+                  )
+                else
+                  AnimatedBuilder(
+                    animation: _pulseCtrl,
+                    builder: (context, child) {
+                      final glow = _pulseCtrl.value;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF10B981),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF10B981).withValues(alpha: 0.4 + glow * 0.5),
-                              blurRadius: 6.0,
-                              spreadRadius: 1.5,
+                          color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                          borderRadius: AppRadius.pillBorderRadius,
+                          border: Border.all(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.3 + glow * 0.4),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7.0,
+                              height: 7.0,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981),
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF10B981).withValues(alpha: 0.4 + glow * 0.5),
+                                    blurRadius: 6.0,
+                                    spreadRadius: 1.5,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6.0),
+                            Text(
+                              'LIVE',
+                              style: GoogleFonts.inter(
+                                fontSize: 10.0,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.0,
+                                color: const Color(0xFF10B981),
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 6.0),
-                      Text(
-                        'LIVE STREAM',
-                        style: GoogleFonts.inter(
-                          fontSize: 10.0,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.0,
-                          color: const Color(0xFF10B981),
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                );
-              },
+                if (widget.onRefresh != null) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  Material(
+                    color: Colors.transparent,
+                    child: IconButton(
+                      onPressed: widget.isRefreshing ? null : widget.onRefresh,
+                      icon: widget.isRefreshing
+                          ? SizedBox(
+                              width: 16.0,
+                              height: 16.0,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.0,
+                                valueColor: AlwaysStoppedAnimation(gold),
+                              ),
+                            )
+                          : Icon(Icons.refresh_rounded, color: gold, size: 18.0),
+                      tooltip: 'Fetch Latest Real-time Quotes',
+                      splashRadius: 18.0,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32.0, minHeight: 32.0),
+                    ),
+                  ),
+                ],
+              ],
             ),
-
-            if (widget.onRefresh != null) ...[
-              const SizedBox(width: AppSpacing.sm),
-              Material(
-                color: Colors.transparent,
-                child: IconButton(
-                  onPressed: widget.isRefreshing ? null : widget.onRefresh,
-                  icon: widget.isRefreshing
-                      ? SizedBox(
-                          width: 16.0,
-                          height: 16.0,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.0,
-                            valueColor: AlwaysStoppedAnimation(gold),
-                          ),
-                        )
-                      : Icon(Icons.refresh_rounded, color: gold, size: 18.0),
-                  tooltip: 'Fetch Latest Real-time Quotes',
-                  splashRadius: 18.0,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32.0, minHeight: 32.0),
-                ),
-              ),
-            ],
           ],
         ),
         const SizedBox(height: AppSpacing.md),
 
+        if (widget.markets.isEmpty)
+          GlassCard(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Text(
+              'No market quotes loaded yet. Tap refresh to fetch live data.',
+              style: GoogleFonts.inter(fontSize: 12.5, color: mutedColor),
+            ),
+          )
+        else
         // Horizontal scrolling on mobile / desktop
         SizedBox(
           height: 128.0,

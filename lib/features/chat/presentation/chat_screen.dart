@@ -129,11 +129,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               children: [
                 Icon(Icons.shield_rounded, color: AppColors.champagneGold, size: 22),
                 SizedBox(width: 8),
-                Text('Sovereign Vault Isolation', style: TextStyle(color: Colors.white, fontSize: 16)),
+                Text('Private Vault Isolation', style: TextStyle(color: Colors.white, fontSize: 16)),
               ],
             ),
             content: const Text(
-              'Private Vault Active: Screen capture is strictly prohibited inside encrypted sessions to guarantee zero-knowledge sovereign security.',
+              'Private Vault Active: Screen capture is blocked inside encrypted sessions to keep local security strict.',
               style: TextStyle(color: Color(0xFFCCCCCC), fontSize: 13),
             ),
             actions: [
@@ -269,7 +269,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Attach Executive Document',
+                                'Attach Document',
                                 style: GoogleFonts.playfairDisplay(
                                   fontSize: 18.0,
                                   fontWeight: FontWeight.w700,
@@ -459,7 +459,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                     const SizedBox(height: AppSpacing.sm),
 
                     Text(
-                      'OR SELECT PRESET EXECUTIVE DOCUMENT:',
+                      'OR SELECT SAMPLE DOCUMENT:',
                       style: GoogleFonts.inter(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -610,7 +610,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                     ),
                                   ),
                                   Text(
-                                    '${listState.conversations.length} executive session${listState.conversations.length == 1 ? "" : "s"} archived on-device',
+                                    '${listState.conversations.length} session${listState.conversations.length == 1 ? "" : "s"} saved on-device',
                                     style: GoogleFonts.inter(
                                       fontSize: 12.0,
                                       color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
@@ -848,9 +848,9 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'HiTech features dual-mode Gemini Intelligence:\n\n'
-              '1. ⚡ Built-in Sovereign Engine: 100% Free & Instant, pre-loaded with deep knowledge for Coding, Python, Flutter, SQL, Forex, Geography & Hindi Q&A.\n\n'
-              '2. 🌐 Google Gemini 2.5 Flash Cloud: Optional. Paste your free Google AI Studio key below to stream live from Google servers directly in your browser!',
+              'HiTech supports two modes:\n\n'
+              '1. ⚡ Built-in Local Mode: 100% Free & Instant for coding, math, Forex basics, and Hindi/Hinglish Q&A.\n\n'
+              '2. 🌐 Google Gemini Cloud: Optional. Paste your free Google AI Studio key below for live real-time answers!',
               style: GoogleFonts.inter(
                 fontSize: 12.5,
                 height: 1.4,
@@ -894,9 +894,9 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(newKey.isNotEmpty
-                        ? 'Google Gemini Key Saved! Real-time online streaming active.'
-                        : 'Sovereign Gemini Engine active.'),
+                      content: Text(newKey.isNotEmpty
+                          ? 'Google Gemini Key Saved! Live answers active.'
+                          : 'HiTech built-in fallback active.'),
                     backgroundColor: const Color(0xFF1B1B26),
                     behavior: SnackBarBehavior.floating,
                   ),
@@ -1039,7 +1039,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                     ? 'Synthesizing response…'
                                     : chatState.isStreaming
                                         ? 'Streaming intelligence…'
-                                        : 'HiTech Executive Core v2.0',
+                                        : 'HiTech Assistant',
                                 style: GoogleFonts.inter(
                                   fontSize: 11.5,
                                   color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
@@ -1338,13 +1338,29 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          docLib.processingMessage ??
-                                              'Extracting document...',
-                                          style: GoogleFonts.inter(
-                                            fontSize: 12,
-                                            color: appTheme.text,
-                                          ),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                docLib.processingMessage ??
+                                                    'Indexing document...',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: appTheme.text,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              '${(docLib.processingProgress * 100).round()}%',
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: appTheme.primary,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                         const SizedBox(height: 6),
                                         LinearProgressIndicator(
@@ -1503,8 +1519,8 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                                 ? null
                                                 : () {
                                                     final question = briefingCtx.focusedSignalHeadline != null
-                                                        ? 'Analyze this signal and recommend strategic actions.'
-                                                        : 'Review my executive briefing, pending tasks, and high-impact signals, and tell me what I should prioritize first.';
+                                                        ? 'Analyze this signal and recommend clear next actions.'
+                                                        : 'Review my daily briefing, pending tasks, and high-impact signals, and tell me what I should prioritize first.';
                                                     final full = briefingCtx.toAugmentedPrompt(question);
                                                     cRef.read(activeBriefingContextProvider.notifier).state = null;
                                                     chatCtrl.sendMessage(full);
@@ -1739,7 +1755,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                     );
                                     chatCtrl.sendLocalToolResult(
                                       userText: clean,
-                                      answerMarkdown: '### 🧠 Sovereign Memory Recorded\n\n*Your executive preference has been committed to encrypted on-device storage:*\n\n> "$fact"\n\n*Future consultations will proactively integrate this preference.*',
+                                      answerMarkdown: '### 🧠 Memory Saved\n\n*Your preference has been saved to on-device storage:*\n\n> "$fact"\n\n*Future chats will keep this in mind.*',
                                     );
                                     setState(() => _stagedFiles.clear());
                                     return;
@@ -1752,7 +1768,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                 if (cmd == '/forget') {
                                   chatCtrl.sendLocalToolResult(
                                     userText: clean,
-                                    answerMarkdown: '### 🧹 Sovereign Memory Vault\n\nTo view, redact, or purge specific encrypted memories, visit the dedicated **Memory** screen from the sidebar or tap below.',
+                                    answerMarkdown: '### 🧹 On-Device Memory\n\nTo view, edit, or delete saved memories, visit the **Memory** screen from the sidebar.',
                                   );
                                   setState(() => _stagedFiles.clear());
                                   return;
@@ -1760,7 +1776,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                 if (cmd == '/summarize') {
                                   final body = clean.replaceFirst(RegExp(r'^/summarize\s*', caseSensitive: false), '').trim();
                                   final prompt = body.isNotEmpty
-                                      ? 'Provide a rigorous executive summary of the following:\n\n$body'
+                                      ? 'Provide a clear, concise summary of the following:\n\n$body'
                                       : 'Please summarize our conversation so far, highlighting core decisions, open risks, and immediate next steps.';
                                   chatCtrl.sendMessage(prompt);
                                   setState(() => _stagedFiles.clear());
@@ -1768,7 +1784,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                 }
                                 const slashPrompts = <String, String>{
                                   '/translate': 'Translate the following into clear Hindi & Hinglish:\n\n',
-                                  '/rewrite': 'Rewrite the following text with executive polish, clarity, and conciseness:\n\n',
+                                  '/rewrite': 'Rewrite the following text with polish, clarity, and conciseness:\n\n',
                                   '/explain': 'Explain the following concept with first-principles clarity and practical examples:\n\n',
                                   '/brainstorm': 'Brainstorm 5 high-impact, strategic approaches for:\n\n',
                                 };
@@ -1797,7 +1813,7 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                   setState(() => _stagedFiles.clear());
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
-                                      content: Text('✨ Session cleared — ready for fresh executive consultation'),
+                                      content: Text('✨ Chat cleared — ready for a fresh conversation'),
                                       behavior: SnackBarBehavior.floating,
                                       duration: Duration(seconds: 2),
                                     ),
@@ -1876,18 +1892,18 @@ Page 2: Findings: Zero critical vulnerabilities detected. 1 informational notice
                                   final arg = clean.replaceFirst(RegExp(r'^/persona\s*', caseSensitive: false), '').trim();
                                   String next;
                                   if (arg.isNotEmpty) {
-                                    final valid = ['Executive Advisor', 'Tech Strategist', 'Concise Operator'];
+                                    final valid = ['Friendly Advisor', 'Tech Strategist', 'Concise Helper'];
                                     next = valid.firstWhere(
                                       (p) => p.toLowerCase().contains(arg.toLowerCase()),
-                                      orElse: () => 'Executive Advisor',
+                                      orElse: () => 'Friendly Advisor',
                                     );
                                   } else {
                                     final current = ref.read(settingsControllerProvider).selectedPersona;
-                                    next = current == 'Executive Advisor'
+                                    next = current == 'Friendly Advisor'
                                         ? 'Tech Strategist'
                                         : current == 'Tech Strategist'
-                                            ? 'Concise Operator'
-                                            : 'Executive Advisor';
+                                            ? 'Concise Helper'
+                                            : 'Friendly Advisor';
                                   }
                                   ref.read(settingsControllerProvider.notifier).setSelectedPersona(next);
                                   ScaffoldMessenger.of(context).showSnackBar(

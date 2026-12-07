@@ -127,17 +127,17 @@ class AppLocalizations {
       'hinglish': 'Abhi koi document saved nahi hai. Start karne ke liye PDF, TXT file ya note upload karein.',
     },
     'settings_title': {
-      'en': 'Executive Preferences & Sovereign Settings',
+      'en': 'HiTech Settings & Preferences',
       'hi': 'सेटिंग्स और प्राथमिकताएँ',
-      'hinglish': 'Executive Preferences & Settings',
+      'hinglish': 'HiTech Settings & Preferences',
     },
     'settings_subtitle': {
-      'en': 'Personalize design atmosphere, neural voices, and zero-knowledge privacy',
+      'en': 'Personalize themes, voice, AI status, and local privacy',
       'hi': 'थीम, भाषा, वॉइस और प्राइवेसी सेटिंग्स कस्टमाइज़ करें',
       'hinglish': 'Theme, language, voice aur privacy settings customize karein',
     },
     'settings_language_title': {
-      'en': 'Language & Executive Localization',
+      'en': 'Language & Localization',
       'hi': 'भाषा और स्थानीयकरण',
       'hinglish': 'Language & Localization',
     },

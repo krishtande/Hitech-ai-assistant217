@@ -82,7 +82,7 @@ class IntelligenceSignalsSection extends StatelessWidget {
                 Icon(Icons.bolt_rounded, color: accent, size: 20.0),
                 const SizedBox(width: AppSpacing.sm),
                 Text(
-                  'High-Signal Intelligence Feeds',
+                  'Live Signals',
                   style: GoogleFonts.playfairDisplay(
                     fontSize: 18.0,
                     fontWeight: FontWeight.w700,

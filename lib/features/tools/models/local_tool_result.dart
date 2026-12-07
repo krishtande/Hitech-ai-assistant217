@@ -27,6 +27,6 @@ class LocalToolResult {
 
 $explanation
 
-*Executed 100% on-device · 0 AI quota consumed · Sovereign local math*''';
+*Executed 100% on-device · 0 AI quota consumed · HiTech local math*''';
   }
 }

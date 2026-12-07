@@ -79,7 +79,7 @@ class ShortcutsCheatSheetDialog extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'EXECUTIVE POWER COMMANDS',
+                                'HITECH KEYBOARD SHORTCUTS',
                                 style: GoogleFonts.inter(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,

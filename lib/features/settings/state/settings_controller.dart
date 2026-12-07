@@ -26,6 +26,7 @@ class SettingsController extends StateNotifier<SettingsState> {
   static const String _kKeyVoice = 'hitech_settings_voice';
   static const String _kKeySpeechRate = 'hitech_settings_speech_rate';
   static const String _kKeyPersona = 'hitech_settings_persona';
+  static const String _kKeyUserName = 'hitech_settings_user_name';
   static const String _kKeySimulateError = 'hitech_settings_simulate_error';
   static const String _kKeyAutoLock = 'hitech_settings_auto_lock';
   static const String _kKeyAutoLockSeconds = 'hitech_settings_auto_lock_seconds';
@@ -72,7 +73,9 @@ class SettingsController extends StateNotifier<SettingsState> {
       final accent = prefs.getDouble(_kKeyAccent) ?? 1.0;
       final voice = prefs.getString(_kKeyVoice) ?? 'Aura';
       final speechRate = prefs.getDouble(_kKeySpeechRate) ?? 1.0;
-      final persona = prefs.getString(_kKeyPersona) ?? 'Executive Advisor';
+      final rawPersona = prefs.getString(_kKeyPersona) ?? 'Friendly Advisor';
+      final persona = _normalizePersona(rawPersona);
+      final userName = (prefs.getString(_kKeyUserName) ?? '').trim();
       final simulateError = prefs.getBool(_kKeySimulateError) ?? false;
       final legacyAutoLockMin = prefs.getInt(_kKeyAutoLock) ?? 1;
       final autoLockSec = prefs.getInt(_kKeyAutoLockSeconds) ?? (legacyAutoLockMin * 60);
@@ -140,6 +143,7 @@ class SettingsController extends StateNotifier<SettingsState> {
         selectedVoice: voice,
         speechRate: speechRate,
         selectedPersona: persona,
+        userName: userName,
         simulateAiError: simulateError,
         autoLockMinutes: autoLockMin,
         autoLockSeconds: autoLockSec,
@@ -228,11 +232,27 @@ class SettingsController extends StateNotifier<SettingsState> {
     } catch (_) {}
   }
 
+  static String _normalizePersona(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed == 'Executive Advisor' || trimmed.isEmpty) return 'Friendly Advisor';
+    if (trimmed == 'Concise Operator') return 'Concise Helper';
+    return trimmed;
+  }
+
   Future<void> setSelectedPersona(String persona) async {
     state = state.copyWith(selectedPersona: persona);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kKeyPersona, persona);
+    } catch (_) {}
+  }
+
+  Future<void> setUserName(String name) async {
+    final cleaned = name.trim();
+    state = state.copyWith(userName: cleaned);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKeyUserName, cleaned);
     } catch (_) {}
   }
 
@@ -549,7 +569,7 @@ class SettingsController extends StateNotifier<SettingsState> {
       await _ref.read(apiKeyVaultServiceProvider).removeApiKey(AiProviderType.gemini);
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
-      state = state.copyWith(geminiApiKey: '');
+      state = state.copyWith(geminiApiKey: '', userName: '');
     } finally {
       state = state.copyWith(isPurging: false);
     }

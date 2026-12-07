@@ -555,6 +555,31 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                     const SizedBox(height: 6.0),
                     _buildSourcesChips(context, isDark, goldColor),
                   ],
+                  if (!widget.isThinking && !widget.message.isUser)
+                    Builder(
+                      builder: (ctx) {
+                        final activeDoc = ref.watch(activeAttachedDocumentProvider);
+                        final libraryDocs = ref.watch(documentLibraryProvider).documents;
+                        final text = widget.message.text;
+                        final hasDocContext = activeDoc != null ||
+                            text.contains('#cite-') ||
+                            RegExp(r'\[(?:Source:\s*)?Page\s+\d+', caseSensitive: false).hasMatch(text);
+                        if (!hasDocContext) return const SizedBox.shrink();
+                        final citedPages = _extractCitedPages(text);
+                        if (citedPages.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6.0),
+                          child: _buildDocumentPageChips(
+                            ctx,
+                            citedPages: citedPages,
+                            activeDoc: activeDoc,
+                            libraryDocs: libraryDocs,
+                            isDark: isDark,
+                            goldColor: goldColor,
+                          ),
+                        );
+                      },
+                    ),
                   if (widget.message.memoryUsed != null && !widget.isThinking) ...[
                     const SizedBox(height: 4.0),
                     if (widget.message.memoryUsed == 'instant_local_tool') ...[
@@ -748,6 +773,113 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
             color: appTheme.error.withValues(alpha: 0.75),
             onTap: widget.onDelete,
           ),
+      ],
+    );
+  }
+
+  List<int> _extractCitedPages(String text) {
+    final matches = RegExp(
+      r'(?:#cite-(\d+)|(?:\bPage|\bpage|\bp\.)\s*(\d+)\b)',
+    ).allMatches(text);
+    final pages = <int>[];
+    for (final m in matches) {
+      final raw = m.group(1) ?? m.group(2);
+      final parsed = int.tryParse(raw ?? '');
+      if (parsed != null && parsed > 0 && parsed <= 10000 && !pages.contains(parsed)) {
+        pages.add(parsed);
+      }
+    }
+    return pages;
+  }
+
+  Widget _buildDocumentPageChips(
+    BuildContext context, {
+    required List<int> citedPages,
+    required dynamic activeDoc,
+    required List<dynamic> libraryDocs,
+    required bool isDark,
+    required Color goldColor,
+  }) {
+    final doc = activeDoc ?? (libraryDocs.isNotEmpty ? libraryDocs.first : null);
+    return Column(
+      key: const Key('message_document_pages_section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.menu_book_rounded, size: 12.0, color: goldColor),
+              const SizedBox(width: 4.0),
+              Text(
+                'Source Pages',
+                style: GoogleFonts.inter(
+                  fontSize: 11.0,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? AppColors.mutedGreyText : AppColors.darkSecondaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Wrap(
+          spacing: 6.0,
+          runSpacing: 6.0,
+          children: citedPages.map((pageNum) {
+            return InkWell(
+              key: Key('doc_page_chip_$pageNum'),
+              onTap: () {
+                String excerpt = 'Referenced Page $pageNum from document.';
+                String docName = doc?.name as String? ?? 'Attached Document';
+                if (doc != null) {
+                  final chunks = (doc.chunks as List)
+                      .where((c) => c.pageNumber == pageNum)
+                      .toList();
+                  if (chunks.isNotEmpty) {
+                    excerpt = chunks
+                        .take(3)
+                        .map((c) => c.text.toString().trim())
+                        .join('\n\n---\n\n');
+                  }
+                }
+                CitationExcerptSheet.show(
+                  context,
+                  documentName: docName,
+                  pageNumber: pageNum,
+                  excerptText: excerpt,
+                );
+              },
+              borderRadius: AppRadius.pillBorderRadius,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                decoration: BoxDecoration(
+                  color: goldColor.withValues(alpha: 0.10),
+                  borderRadius: AppRadius.pillBorderRadius,
+                  border: Border.all(
+                    color: goldColor.withValues(alpha: 0.35),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.article_outlined, size: 12.0, color: goldColor),
+                    const SizedBox(width: 4.0),
+                    Text(
+                      'Page $pageNum',
+                      style: GoogleFonts.inter(
+                        fontSize: 11.0,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? AppColors.ivoryText : AppColors.darkCharcoalText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        ),
       ],
     );
   }
@@ -1064,11 +1196,14 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
       );
     }
 
-    if (text.contains('Executive Daily Schedule') || text.contains('Strategic Agenda')) {
+    if (text.contains('Daily Schedule') ||
+        text.contains('Executive Daily Schedule') ||
+        text.contains('Strategic Agenda')) {
       return const ExecutivePlanCard();
     }
 
-    if (text.contains('Morning Executive Briefing Summary')) {
+    if (text.contains('Morning Briefing Summary') ||
+        text.contains('Morning Executive Briefing Summary')) {
       return Padding(
         padding: const EdgeInsets.only(top: AppSpacing.sm),
         child: _ExecutiveActionChip(
@@ -1120,7 +1255,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
       );
     }
 
-    if (text.contains('HiTech Executive Power Commands')) {
+    if (text.contains('HiTech Power Commands') ||
+        text.contains('HiTech Executive Power Commands')) {
       return Padding(
         padding: const EdgeInsets.only(top: AppSpacing.sm),
         child: Wrap(
