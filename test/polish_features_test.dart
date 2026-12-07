@@ -157,7 +157,8 @@ void main() {
       await BriefingLocalCache.saveDigest(digest);
       final restoredDigest = await BriefingLocalCache.loadDigest();
       expect(restoredDigest, isNotNull);
-      expect(restoredDigest!.markets.first.price, '\$4,010.00');
+      // Cached market prices are intentionally stripped so stale numbers never appear as live
+      expect(restoredDigest!.markets, isEmpty);
       expect(restoredDigest.agenda.first.isCompleted, isTrue);
       expect(restoredDigest.signals.first.headline, 'Cached High-Priority Signal');
 

@@ -46,6 +46,12 @@ const List<NavItemData> kNavItems = [
     activeIcon: Icons.dashboard_rounded,
   ),
   NavItemData(
+    label: 'Markets',
+    route: '/markets',
+    icon: Icons.candlestick_chart_rounded,
+    activeIcon: Icons.candlestick_chart_rounded,
+  ),
+  NavItemData(
     label: 'Forex Calendar',
     route: '/forex-calendar',
     icon: Icons.show_chart_rounded,

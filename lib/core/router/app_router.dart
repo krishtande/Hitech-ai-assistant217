@@ -17,6 +17,7 @@ import 'package:hitech/features/settings/presentation/settings_screen.dart';
 import 'package:hitech/features/aurora/presentation/aurora_screen.dart';
 import 'package:hitech/features/documents/presentation/documents_screen.dart';
 import 'package:hitech/features/image_studio/presentation/image_studio_screen.dart';
+import 'package:hitech/features/markets/presentation/markets_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 final GlobalKey<NavigatorState> _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
@@ -119,6 +120,14 @@ final GoRouter appRouter = GoRouter(
             context: context,
             state: state,
             child: const ForexCalendarScreen(),
+          ),
+        ),
+        GoRoute(
+          path: '/markets',
+          pageBuilder: (context, state) => _buildLuxuryTransitionPage(
+            context: context,
+            state: state,
+            child: const MarketsScreen(),
           ),
         ),
         GoRoute(

@@ -36,6 +36,12 @@ from backend.services.grounding_quota import (
     LIMIT_REACHED_NOTICE,
     check_and_consume_grounding_quota,
 )
+from backend.services.live_data import (
+    MARKET_TOOLS,
+    execute_market_tool,
+    extract_symbols_from_query,
+    fetch_quotes as live_fetch_quotes,
+)
 from backend.services.market_snapshot import (
     build_market_context_block,
     is_market_or_macro_query,
@@ -122,6 +128,56 @@ def _extract_grounding_sources_from_chunk(chunk: Any) -> List[Dict[str, str]]:
     return results
 
 
+def _extract_function_calls(response: Any) -> List[Any]:
+    """Extract declared Gemini function_calls from a response or its candidates."""
+    direct = getattr(response, "function_calls", None)
+    if direct:
+        return list(direct)
+    calls: List[Any] = []
+    candidates = getattr(response, "candidates", None) or []
+    for cand in candidates:
+        content = getattr(cand, "content", None)
+        parts = getattr(content, "parts", None) or []
+        for part in parts:
+            fc = getattr(part, "function_call", None)
+            if fc is not None and getattr(fc, "name", None):
+                calls.append(fc)
+    return calls
+
+
+def _extract_response_text(response: Any) -> str:
+    txt = getattr(response, "text", None)
+    if isinstance(txt, str) and txt.strip():
+        return txt
+    chunks: List[str] = []
+    for cand in getattr(response, "candidates", None) or []:
+        content = getattr(cand, "content", None)
+        for part in getattr(content, "parts", None) or []:
+            pt = getattr(part, "text", None)
+            if isinstance(pt, str) and pt:
+                chunks.append(pt)
+    return "".join(chunks)
+
+
+async def _build_offline_market_tool_context(query: str) -> str:
+    """When GEMINI_API_KEY is missing, pre-run live_data tool once for Pollinations fallback."""
+    specs = extract_symbols_from_query(query)
+    if specs:
+        syms = [s.canonical for s in specs]
+        res = await execute_market_tool("get_live_price", {"symbols": syms})
+    else:
+        res = await execute_market_tool("get_market_snapshot", {})
+    if not res.get("ok"):
+        return (
+            "TOOL RESULT (LIVE DATA UNAVAILABLE): live price abhi nahi mil paya. "
+            "Do NOT guess or invent any numbers; reply clearly saying 'live price abhi nahi mil paya'."
+        )
+    return (
+        f"VERIFIED LIVE TOOL OUTPUT:\n{json.dumps(res, ensure_ascii=False)}\n"
+        "Cite ONLY numbers, 24h changes, IST 'as of' times, and sources from this tool output."
+    )
+
+
 class GeminiProvider(LlmProvider):
     """
     Google Gemini Provider using the unified google-genai SDK.
@@ -130,6 +186,7 @@ class GeminiProvider(LlmProvider):
     - Query router (STATIC / FRESH / MARKET / DOC) using TITLE_MODEL JSON + regex fallback
     - FRESH queries use Gemini Google Search grounding (SEARCH_MODEL or CHAT_MODEL when GROUNDING_PAID=true)
       subject to daily grounding quota; grounding sources flow cleanly to SSE `event: sources`
+    - MARKET queries use real Gemini function calling (never combined with google_search)
     - DOC queries never invoke web search
     - Up to 30 turns of recent history preserved verbatim + summarized older turns
     - Transparent error classification without silent engine switching on live errors
@@ -330,6 +387,190 @@ class GeminiProvider(LlmProvider):
         yield f"{OFFLINE_MODE_BADGE}\n\n"
         yield content
 
+    async def _call_market_generate(
+        self,
+        *,
+        candidate_models: List[str],
+        contents: List[Any],
+        config: types.GenerateContentConfig,
+    ) -> tuple[Any, str]:
+        """Run non-streaming Gemini generate_content with 429 backoff and 404 model fallback."""
+        max_retries = max(3, len(candidate_models))
+        base_delay = 1.5
+        model_idx = 0
+
+        for attempt in range(max_retries):
+            active_model = candidate_models[min(model_idx, len(candidate_models) - 1)]
+            try:
+                def _call(selected_model=active_model):
+                    return self.client.models.generate_content(
+                        model=selected_model,
+                        contents=contents,
+                        config=config,
+                    )
+
+                response = await asyncio.to_thread(_call)
+                return response, active_model
+            except APIError as e:
+                status_code = getattr(e, "code", 500)
+                error_msg = str(e)
+                if status_code == 429 or "RESOURCE_EXHAUSTED" in error_msg:
+                    if attempt < max_retries - 1:
+                        delay = (base_delay * (2 ** attempt)) + random.uniform(0.1, 0.9)
+                        await asyncio.sleep(delay)
+                        continue
+                    raise LlmRateLimitError(
+                        "Rate limit reached (Google Gemini): quota exceeded. Please wait a minute and retry."
+                    )
+                if status_code == 404 or "not found" in error_msg.lower() or "not supported" in error_msg.lower():
+                    if model_idx + 1 < len(candidate_models):
+                        model_idx += 1
+                        continue
+                    raise LlmProviderError(
+                        f"Configured Gemini models unavailable: {redact_secrets(error_msg)}",
+                        code="GEMINI_MODEL_UNAVAILABLE",
+                        status_code=503,
+                    )
+                code, reason, http_status = classify_provider_error(
+                    e,
+                    provider_name="Google Gemini",
+                    status_code=status_code,
+                )
+                raise LlmProviderError(reason, code=code, status_code=http_status) from e
+            except (LlmProviderError, LlmRateLimitError):
+                raise
+            except Exception as e:
+                code, reason, http_status = classify_provider_error(e, provider_name="Google Gemini")
+                if http_status == 429:
+                    raise LlmRateLimitError(reason) from e
+                raise LlmProviderError(reason, code=code, status_code=http_status) from e
+
+        raise LlmProviderError(
+            "Unable to complete Gemini tool call.",
+            code="GEMINI_TOOL_FAILED",
+            status_code=503,
+        )
+
+    async def _run_market_tool_loop(
+        self,
+        recent_history: List[ChatMessageSchema],
+        *,
+        system_instruction: str,
+        temperature: float,
+    ) -> str:
+        """
+        Execute Gemini function calling loop for MARKET queries (max 3 tool rounds).
+        Never enables Google Search grounding on the same request.
+        """
+        candidate_models = resolve_runtime_chat_models(self.settings)
+        if not candidate_models:
+            raise LlmProviderError(
+                "No configured Gemini chat models are available on models.list().",
+                code="GEMINI_MODEL_UNAVAILABLE",
+                status_code=503,
+            )
+
+        convo: List[Any] = self._format_contents(recent_history)
+        tool_config = types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=temperature,
+            max_output_tokens=self.settings.MAX_OUTPUT_TOKENS,
+            tools=[MARKET_TOOLS],
+        )
+
+        saw_tool_success = False
+        saw_tool_failure = False
+        active_model = candidate_models[0]
+
+        for _round in range(3):
+            resp, active_model = await self._call_market_generate(
+                candidate_models=candidate_models,
+                contents=convo,
+                config=tool_config,
+            )
+            fcs = _extract_function_calls(resp)
+            if not fcs:
+                text = _extract_response_text(resp).strip()
+                if saw_tool_failure and not saw_tool_success and "live price abhi nahi mil paya" not in text.lower():
+                    text = "Live price abhi nahi mil paya — upstream market feed se live rate fetch nahi ho saka."
+                record_request_meta(
+                    model=active_model,
+                    provider="gemini",
+                    live_search=False,
+                    offline=False,
+                )
+                return text
+
+            # Append model's function-call turn
+            cand0 = (getattr(resp, "candidates", None) or [None])[0]
+            cand_content = getattr(cand0, "content", None) if cand0 is not None else None
+            if cand_content is not None and getattr(cand_content, "parts", None):
+                convo.append(cand_content)
+            else:
+                convo.append(
+                    types.Content(
+                        role="model",
+                        parts=[
+                            types.Part.from_function_call(
+                                name=str(getattr(fc, "name", "")),
+                                args=dict(getattr(fc, "args", None) or {}),
+                            )
+                            for fc in fcs
+                        ],
+                    )
+                )
+
+            # Execute requested market tools concurrently
+            tool_results = await asyncio.gather(
+                *[
+                    execute_market_tool(
+                        str(getattr(fc, "name", "")),
+                        dict(getattr(fc, "args", None) or {}),
+                    )
+                    for fc in fcs
+                ]
+            )
+            for res in tool_results:
+                if res.get("ok"):
+                    saw_tool_success = True
+                else:
+                    saw_tool_failure = True
+
+            convo.append(
+                types.Content(
+                    role="tool",
+                    parts=[
+                        types.Part.from_function_response(
+                            name=str(getattr(fc, "name", "")),
+                            response=res,
+                        )
+                        for fc, res in zip(fcs, tool_results)
+                    ],
+                )
+            )
+
+        # Max 3 tool rounds completed: force final text synthesis without tools
+        final_config = types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=temperature,
+            max_output_tokens=self.settings.MAX_OUTPUT_TOKENS,
+        )
+        final_resp, active_model = await self._call_market_generate(
+            candidate_models=candidate_models,
+            contents=convo,
+            config=final_config,
+        )
+        final_text = _extract_response_text(final_resp).strip()
+        if not final_text or (saw_tool_failure and not saw_tool_success and "live price abhi nahi mil paya" not in final_text.lower()):
+            final_text = "Live price abhi nahi mil paya — abhi upstream market feed reachable nahi hai."
+        record_request_meta(
+            model=active_model,
+            provider="gemini",
+            live_search=False,
+            offline=False,
+        )
+        return final_text
+
     async def stream_chat(
         self,
         history: List[ChatMessageSchema],
@@ -355,18 +596,26 @@ class GeminiProvider(LlmProvider):
         # 2. Classify message: DOC, MARKET, FRESH, or STATIC
         route = await classify_query(last_user_msg, client=self.client, settings=self.settings)
 
-        # 3. Prepare context & grounding tools according to route
+        # 3. Prepare context & tools according to route (NEVER combine google_search + market tools)
         context_block: Optional[str] = None
         use_search_grounding = False
+        use_market_tools = False
         limit_notice_prefix: Optional[str] = None
 
         if route.category == "DOC":
             # Rule 5: DOC questions use existing grounded document prompt and NEVER use web search
             use_search_grounding = False
+            use_market_tools = False
             context_block = None
-        elif route.category == "MARKET" or (
-            route.category == "STATIC" and is_market_or_macro_query(last_user_msg)
-        ):
+        elif route.category == "MARKET":
+            use_search_grounding = False
+            if self.client is not None:
+                # Live Gemini uses real tool-calling (no old text-dump hijack)
+                use_market_tools = True
+                context_block = None
+            else:
+                context_block = await _build_offline_market_tool_context(last_user_msg)
+        elif route.category == "STATIC" and is_market_or_macro_query(last_user_msg):
             context_block = await build_market_context_block(last_user_msg)
         elif route.category == "FRESH":
             if self.client:
@@ -419,7 +668,18 @@ class GeminiProvider(LlmProvider):
                 yield chunk
             return
 
-        # 6. Stream via live Google Gemini API (with Google Search tool only for FRESH under quota)
+        # 6A. Live MARKET route -> run Gemini function-calling loop (max 3 rounds, no google_search)
+        if use_market_tools:
+            answer = await self._run_market_tool_loop(
+                recent_history,
+                system_instruction=system_instruction,
+                temperature=temperature,
+            )
+            if answer:
+                yield answer
+            return
+
+        # 6B. Stream via live Google Gemini API (with Google Search tool only for FRESH under quota)
         contents = self._format_contents(recent_history)
         config_kwargs: Dict[str, Any] = {
             "system_instruction": system_instruction,

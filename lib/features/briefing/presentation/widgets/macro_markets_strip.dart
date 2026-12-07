@@ -10,6 +10,10 @@ class MacroMarketsStrip extends StatefulWidget {
   final bool isDemoData;
   final VoidCallback? onRefresh;
   final bool isRefreshing;
+  final String? errorMessage;
+  final VoidCallback? onRetry;
+  final VoidCallback? onOpenAll;
+  final ValueChanged<MacroMarketItem>? onTapItem;
 
   const MacroMarketsStrip({
     super.key,
@@ -17,6 +21,10 @@ class MacroMarketsStrip extends StatefulWidget {
     this.isDemoData = false,
     this.onRefresh,
     this.isRefreshing = false,
+    this.errorMessage,
+    this.onRetry,
+    this.onOpenAll,
+    this.onTapItem,
   });
 
   @override
@@ -112,8 +120,28 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Explicit Demo vs Live Indicator
-                if (widget.isDemoData)
+                // Explicit Live vs Unavailable Indicator (never present old/fake numbers as live)
+                if (widget.markets.isEmpty && widget.errorMessage != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.14),
+                      borderRadius: AppRadius.pillBorderRadius,
+                      border: Border.all(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Text(
+                      'Unavailable',
+                      style: GoogleFonts.inter(
+                        fontSize: 10.0,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: const Color(0xFFEF4444),
+                      ),
+                    ),
+                  )
+                else if (widget.isDemoData)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
                     decoration: BoxDecoration(
@@ -133,7 +161,7 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
                       ),
                     ),
                   )
-                else
+                else if (widget.markets.isNotEmpty)
                   AnimatedBuilder(
                     animation: _pulseCtrl,
                     builder: (context, child) {
@@ -181,6 +209,25 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
                       );
                     },
                   ),
+                if (widget.onOpenAll != null) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  TextButton(
+                    onPressed: widget.onOpenAll,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      'All Markets',
+                      style: GoogleFonts.inter(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: gold,
+                      ),
+                    ),
+                  ),
+                ],
                 if (widget.onRefresh != null) ...[
                   const SizedBox(width: AppSpacing.xs),
                   Material(
@@ -213,9 +260,38 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
         if (widget.markets.isEmpty)
           GlassCard(
             padding: const EdgeInsets.all(AppSpacing.md),
-            child: Text(
-              'No market quotes loaded yet. Tap refresh to fetch live data.',
-              style: GoogleFonts.inter(fontSize: 12.5, color: mutedColor),
+            child: Row(
+              children: [
+                Icon(
+                  widget.isRefreshing
+                      ? Icons.sync_rounded
+                      : Icons.cloud_off_rounded,
+                  size: 18.0,
+                  color: widget.isRefreshing ? gold : const Color(0xFFEF4444),
+                ),
+                const SizedBox(width: 10.0),
+                Expanded(
+                  child: Text(
+                    widget.isRefreshing
+                        ? 'Fetching live market prices...'
+                        : 'Live prices unavailable',
+                    style: GoogleFonts.inter(
+                      fontSize: 13.0,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                ),
+                if (widget.onRetry != null || widget.onRefresh != null)
+                  OutlinedButton.icon(
+                    key: const Key('macro_markets_retry_button'),
+                    onPressed: widget.isRefreshing
+                        ? null
+                        : (widget.onRetry ?? widget.onRefresh),
+                    icon: const Icon(Icons.refresh_rounded, size: 15.0),
+                    label: const Text('Retry'),
+                  ),
+              ],
             ),
           )
         else
@@ -237,7 +313,12 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
 
               return SizedBox(
                 width: 236.0,
-                child: GlassCard(
+                child: InkWell(
+                  onTap: widget.onTapItem != null
+                      ? () => widget.onTapItem!(item)
+                      : null,
+                  borderRadius: AppRadius.mdBorderRadius,
+                  child: GlassCard(
                   padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,6 +429,7 @@ class _MacroMarketsStripState extends State<MacroMarketsStrip>
                         ],
                       ),
                     ],
+                  ),
                   ),
                 ),
               );

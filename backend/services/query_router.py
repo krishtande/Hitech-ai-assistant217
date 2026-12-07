@@ -22,6 +22,7 @@ from typing import Any, Literal, Optional
 from google.genai import types
 
 from backend.services.gemini_models import get_gemini_discovery_state
+from backend.services.live_data.symbols import extract_symbols_from_query
 from backend.services.market_snapshot import is_market_or_macro_query
 from backend.services.security import redact_secrets
 
@@ -79,10 +80,12 @@ _LIVE_PRICE_OR_SCHEDULE_REGEX = re.compile(
 _ROUTER_PROMPT_TEMPLATE = (
     "Classify the following user message into EXACTLY ONE category:\n"
     '- "DOC": asks about an attached or uploaded document/file.\n'
-    '- "MARKET": asks about live prices, forex, gold, crypto, stock indices, bond yields, '
-    "interest rates, FOMC/CPI/NFP schedules, or central bank policy moves.\n"
-    '- "FRESH": asks for recent or real-time info: current news, headlines, today\'s events, '
-    "'abhi kya chal raha hai', sports scores, weather, newly passed laws/rules, or current officeholders.\n"
+    '- "MARKET": asks about live/current prices, rates, share/stock quotes (e.g. Reliance, TCS, AAPL, NVDA), '
+    "forex (dollar rupee, EUR/USD), gold/silver ('sona'/'chandi'), crude oil, crypto (Bitcoin, ETH, SOL), "
+    "stock indices (Nifty 50, Sensex, S&P 500), bond yields, % moves, interest rates, FOMC/CPI/NFP schedules, "
+    "or central bank policy moves — EVEN if phrased with 'abhi kya chal raha hai' or 'aaj' or 'today'.\n"
+    '- "FRESH": asks for recent or real-time non-market info: current news, headlines, today\'s events, '
+    "'abhi kya chal raha hai' (general news), sports scores, weather, newly passed laws/rules, or current officeholders.\n"
     '- "STATIC": timeless explanations/definitions (e.g. \'CPI ka matlab kya hota hai\'), coding help, '
     "grammar, math, translations, or general concepts.\n\n"
     'Respond ONLY with JSON matching: {"category": "STATIC|FRESH|MARKET|DOC", "reason": "short phrase"}\n\n'
@@ -116,7 +119,12 @@ def classify_query_regex(query: str) -> RouteCategory:
         if not _FRESH_REGEX.search(raw):
             return "STATIC"
 
-    if is_market_or_macro_query(raw):
+    matched_symbols = extract_symbols_from_query(raw)
+    if is_market_or_macro_query(raw) or matched_symbols or re.search(
+        r"\b(stock\s+price|share\s+price|ka\s+(?:bhav|rate|price)|ki\s+price|ticker|quote)\b",
+        raw,
+        re.IGNORECASE,
+    ):
         if _CONCEPTUAL_DEFINITION_REGEX.search(raw) and not _LIVE_PRICE_OR_SCHEDULE_REGEX.search(raw):
             return "STATIC"
         return "MARKET"

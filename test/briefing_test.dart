@@ -22,7 +22,7 @@ void main() {
       expect(repo.getExecutiveBriefing(userName: 'Krish').greeting, endsWith(', Krish'));
       expect(digest.executiveSummary.isNotEmpty, isTrue);
       expect(digest.keyTakeaways.length, greaterThanOrEqualTo(3));
-      expect(digest.markets.length, greaterThanOrEqualTo(4));
+      expect(digest.markets, isEmpty);
       expect(digest.agenda.length, greaterThanOrEqualTo(3));
       expect(digest.signals.length, greaterThanOrEqualTo(3));
       expect(digest.recommendedActions.length, greaterThanOrEqualTo(3));

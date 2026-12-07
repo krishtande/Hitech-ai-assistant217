@@ -153,6 +153,15 @@ class Settings(BaseSettings):
     ECONOMIC_CALENDAR_STALE_TTL_SECONDS: int = 21600    # 6 hours
     ECONOMIC_CALENDAR_TIMEOUT_SECONDS: float = 8.0
 
+    # Live Market Data Provider Keys & Controls
+    COINGECKO_DEMO_KEY: Optional[str] = None
+    TWELVEDATA_KEY: Optional[str] = None
+    FINNHUB_KEY: Optional[str] = None
+    LIVE_DATA_CRYPTO_TTL_SECONDS: float = 5.0
+    LIVE_DATA_MARKET_TTL_SECONDS: float = 15.0
+    LIVE_DATA_STALE_AGE_SECONDS: float = 60.0
+    LIVE_DATA_POLLER_INTERVAL_SECONDS: float = 12.0
+
     model_config = SettingsConfigDict(
         env_file=str(_ENV_FILE_CANDIDATE) if _ENV_FILE_CANDIDATE.exists() else ".env",
         env_file_encoding="utf-8",
@@ -274,6 +283,18 @@ class Settings(BaseSettings):
     def get_sanitized_fred_key(self) -> Optional[str]:
         """Returns valid FRED_API_KEY or None if placeholder or empty."""
         return _sanitize_secret(self.FRED_API_KEY)
+
+    def get_sanitized_coingecko_key(self) -> Optional[str]:
+        """Returns valid COINGECKO_DEMO_KEY or None if placeholder or empty."""
+        return _sanitize_secret(self.COINGECKO_DEMO_KEY)
+
+    def get_sanitized_twelvedata_key(self) -> Optional[str]:
+        """Returns valid TWELVEDATA_KEY or None if placeholder or empty."""
+        return _sanitize_secret(self.TWELVEDATA_KEY)
+
+    def get_sanitized_finnhub_key(self) -> Optional[str]:
+        """Returns valid FINNHUB_KEY or None if placeholder or empty."""
+        return _sanitize_secret(self.FINNHUB_KEY)
 
 
 @lru_cache()

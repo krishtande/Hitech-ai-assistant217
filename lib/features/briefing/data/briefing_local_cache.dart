@@ -88,16 +88,7 @@ class BriefingLocalCache {
         'executiveSummary': d.executiveSummary,
         'keyTakeaways': d.keyTakeaways,
         'recommendedActions': d.recommendedActions,
-        'markets': d.markets
-            .map((m) => {
-                  'symbol': m.symbol,
-                  'name': m.name,
-                  'price': m.price,
-                  'changePercent': m.changePercent,
-                  'isPositive': m.isPositive,
-                  'note': m.note,
-                })
-            .toList(),
+        'markets': const [],
         'agenda': d.agenda
             .map((a) => {
                   'id': a.id,
@@ -148,29 +139,18 @@ class BriefingLocalCache {
       };
 
   static BriefingDigest digestFromJson(Map<String, dynamic> map) {
-    final marketsRaw = map['markets'] as List<dynamic>? ?? const [];
     final agendaRaw = map['agenda'] as List<dynamic>? ?? const [];
     final signalsRaw = map['signals'] as List<dynamic>? ?? const [];
     final eventsRaw = map['economicEvents'] as List<dynamic>? ?? const [];
 
     return BriefingDigest(
-      greeting: map['greeting'] as String? ?? 'Good morning, Executive',
+      greeting: map['greeting'] as String? ?? 'Good morning',
       dateString: map['dateString'] as String? ?? '',
       executiveSummary: map['executiveSummary'] as String? ?? '',
       keyTakeaways: List<String>.from(map['keyTakeaways'] as List<dynamic>? ?? const []),
       recommendedActions:
           List<String>.from(map['recommendedActions'] as List<dynamic>? ?? const []),
-      markets: marketsRaw.map((item) {
-        final m = item as Map<String, dynamic>;
-        return MacroMarketItem(
-          symbol: m['symbol'] as String? ?? '',
-          name: m['name'] as String? ?? '',
-          price: m['price'] as String? ?? '',
-          changePercent: m['changePercent'] as String? ?? '',
-          isPositive: m['isPositive'] as bool? ?? true,
-          note: m['note'] as String? ?? '',
-        );
-      }).toList(),
+      markets: const [],
       agenda: agendaRaw.map((item) {
         final a = item as Map<String, dynamic>;
         return AgendaItem(

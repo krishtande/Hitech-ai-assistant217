@@ -108,9 +108,16 @@ class _CommandPaletteDialogState extends ConsumerState<CommandPaletteDialog> {
         onTap: () => context.go('/briefing'),
       ),
       _PaletteAction(
+        title: 'Live Markets',
+        subtitle: 'Live SSE Crypto, Forex, Commodities, Indices, India & US Stocks',
+        icon: Icons.candlestick_chart_rounded,
+        category: 'NAVIGATION',
+        onTap: () => context.go('/markets'),
+      ),
+      _PaletteAction(
         title: 'Forex Market Calendar',
         subtitle: 'Investing.com live economic releases, FOMC, CPI, NFP & central banks',
-        icon: Icons.candlestick_chart_rounded,
+        icon: Icons.show_chart_rounded,
         category: 'NAVIGATION',
         onTap: () => context.go('/forex-calendar'),
       ),

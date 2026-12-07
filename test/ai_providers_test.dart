@@ -308,7 +308,7 @@ void main() {
       final repo = BriefingRepository();
       final digest = await repo.fetchLiveBriefing();
 
-      expect(digest.markets.length, greaterThanOrEqualTo(4));
+      expect(digest.markets, isEmpty);
       expect(digest.agenda.length, greaterThanOrEqualTo(3));
       expect(digest.signals.length, greaterThanOrEqualTo(3));
     });

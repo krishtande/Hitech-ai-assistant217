@@ -51,6 +51,11 @@ class AppLocalizations {
       'hi': 'फॉरेक्स कैलेंडर',
       'hinglish': 'Forex Calendar',
     },
+    'nav_markets': {
+      'en': 'Markets',
+      'hi': 'बाज़ार',
+      'hinglish': 'Markets',
+    },
     'nav_chat': {
       'en': 'AI Chat',
       'hi': 'एआई चैट',

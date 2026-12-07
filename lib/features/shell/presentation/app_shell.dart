@@ -67,6 +67,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     (key: 'nav_briefing', label: 'Dashboard', route: '/briefing', icon: Icons.grid_view_rounded),
     (key: 'nav_chat', label: 'AI Chat', route: '/chat', icon: Icons.chat_bubble_outline_rounded),
     (key: 'nav_documents', label: 'Documents', route: '/documents', icon: Icons.folder_copy_outlined),
+    (key: 'nav_markets', label: 'Markets', route: '/markets', icon: Icons.candlestick_chart_rounded),
     (key: 'nav_forex', label: 'Forex Calendar', route: '/forex-calendar', icon: Icons.show_chart_rounded),
     (key: 'nav_vault', label: 'Vault', route: '/vault', icon: Icons.account_balance_wallet_outlined),
     (key: 'nav_image_studio', label: 'Image Studio', route: '/image-studio', icon: Icons.auto_awesome_rounded),

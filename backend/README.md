@@ -113,7 +113,11 @@ docker run -d -p 8000:8000 --env-file backend/.env --name hitech-backend hitech-
 * `POST /v1/title`: Conversation title generation using `TITLE_MODEL` (`AI` rate limit).
 * `POST /v1/followups`: Three context-aware follow-up chips generated in the user's language (`AI` rate limit).
 * `POST /v1/transcribe`: Audio transcription via `faster-whisper` (`AI` rate limit, `10 MB` limit).
-* `GET /v1/market/quotes` & `GET /v1/market/snapshot`: Live 16-symbol Yahoo Finance & Binance snapshot plus deterministic market mood (`risk-on` | `risk-off` | `mixed`) and reasons.
+* `GET /v1/market/quotes` & `GET /v1/market/snapshot`: Live 16-symbol Yahoo Finance & Binance snapshot built on `live_data` plus deterministic market mood (`risk-on` | `risk-off` | `mixed`) and reasons.
+* `GET /v1/market/quote?symbols=BTC,USDINR,NIFTY50`: Unified multi-provider live quote endpoint (up to 20 symbols, English/Hindi/Hinglish aliases & Yahoo search fallback, Binance WS/REST/data host -> CoinGecko -> Yahoo / Twelve Data / Finnhub).
+* `GET /v1/market/search?q=reliance`: Search canonical symbols, aliases, and Yahoo Finance tickers.
+* `GET /v1/market/history?symbol=BTC&range=1d`: Intraday / multi-day OHLCV points (`1d`, `5d`, `1mo`, `3mo`, `6mo`, `1y`).
+* `GET /v1/market/stream?symbols=BTC,USDINR`: SSE endpoint pushing initial quotes and only changed prices.
 * `GET /v1/market/brief`: 5-line Hinglish AI brief grounded in live quotes & top 3 high-impact events (10-min cache + safety footer).
 * `GET /v1/market/economic-calendar`: FairEconomy live calendar (`15m` fresh cache / `6h` stale fallback) + optional FRED US macro actuals (`?impact=`, `?currency=`, `?days=`).
 * `GET /signals`: Multi-feed RSS intelligence signals (`12m` TTL).

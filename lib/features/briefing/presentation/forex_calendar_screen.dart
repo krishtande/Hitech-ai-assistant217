@@ -12,6 +12,8 @@ import 'package:hitech/features/briefing/presentation/widgets/market_snapshot_st
 import 'package:hitech/features/briefing/presentation/widgets/next_big_event_card.dart';
 import 'package:hitech/features/briefing/state/briefing_controller.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
+import 'package:hitech/features/markets/presentation/widgets/market_detail_sheet.dart';
+import 'package:hitech/features/markets/state/markets_controller.dart';
 
 /// Forex & Macro Economic Calendar screen composed from focused live widgets:
 /// Next Big Event countdown, Market Snapshot strip, Mood + AI Brief,
@@ -40,6 +42,8 @@ class _ForexCalendarScreenState extends ConsumerState<ForexCalendarScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(briefingControllerProvider);
     final notifier = ref.read(briefingControllerProvider.notifier);
+    final marketsState = ref.watch(marketsControllerProvider);
+    final marketsNotifier = ref.read(marketsControllerProvider.notifier);
     final appTheme = context.appTheme;
     final isDark = appTheme.isDark;
     final digest = state.digest;
@@ -90,8 +94,18 @@ class _ForexCalendarScreenState extends ConsumerState<ForexCalendarScreen> {
                   // 2. Market snapshot strip (USDINR, DXY, EURUSD, Gold, Nifty, VIX)
                   MarketSnapshotStrip(
                     snapshot: state.marketSnapshot,
-                    isLoading: state.isSnapshotLoading && state.marketSnapshot == null,
-                    error: state.snapshotError,
+                    liveQuotesBySymbol: marketsState.quotesBySymbol,
+                    isLoading:
+                        (state.isSnapshotLoading || marketsState.isLoading) &&
+                            state.marketSnapshot == null &&
+                            marketsState.quotesBySymbol.isEmpty,
+                    error: marketsState.error ?? state.snapshotError,
+                    onRetry: () {
+                      marketsNotifier.retry();
+                      notifier.refreshBriefing(userInitiated: true);
+                    },
+                    onTapQuote: (quote) =>
+                        showMarketDetailSheet(context: context, quote: quote),
                   ),
                   const SizedBox(height: 16.0),
 

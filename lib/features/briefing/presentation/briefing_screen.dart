@@ -28,6 +28,9 @@ import 'package:hitech/features/briefing/state/briefing_controller.dart';
 import 'package:hitech/features/briefing/state/briefing_state.dart';
 import 'package:hitech/features/briefing/state/calendar_meetings_controller.dart';
 import 'package:hitech/features/briefing/state/notifications_controller.dart';
+import 'package:hitech/features/markets/models/market_quote.dart';
+import 'package:hitech/features/markets/presentation/widgets/market_detail_sheet.dart';
+import 'package:hitech/features/markets/state/markets_controller.dart';
 import 'package:hitech/features/chat/presentation/widgets/quick_ask_dialog.dart';
 import 'package:hitech/features/chat/state/briefing_chat_context.dart';
 import 'package:hitech/features/chat/state/chat_controller.dart';
@@ -57,6 +60,57 @@ class BriefingScreen extends ConsumerWidget {
     }
   }
 
+  List<MacroMarketItem> _buildUnifiedMacroItems(
+    MarketsState marketsState,
+    List<MacroMarketItem> fallback,
+  ) {
+    const preferredOrder = [
+      'BTC',
+      'ETH',
+      'SP500',
+      'NASDAQ100',
+      'XAUUSD',
+      'WTI',
+      'USDINR',
+      'NIFTY50',
+      'US10Y',
+    ];
+    final bySymbol = marketsState.quotesBySymbol;
+    if (bySymbol.isNotEmpty) {
+      final items = <MacroMarketItem>[];
+      for (final sym in preferredOrder) {
+        final q = bySymbol[sym];
+        if (q != null) {
+          items.add(
+            MacroMarketItem(
+              symbol: q.symbol,
+              name: q.name,
+              price: q.displayPrice,
+              changePercent: q.formattedChangePercent,
+              isPositive: q.changePercent >= 0,
+              note: '${q.source} · ${q.effectiveState().badgeText(q.delayedMinutes)}',
+            ),
+          );
+        }
+      }
+      if (items.isNotEmpty) return items;
+      return bySymbol.values
+          .take(8)
+          .map(
+            (q) => MacroMarketItem(
+              symbol: q.symbol,
+              name: q.name,
+              price: q.displayPrice,
+              changePercent: q.formattedChangePercent,
+              isPositive: q.changePercent >= 0,
+              note: '${q.source} · ${q.effectiveState().badgeText(q.delayedMinutes)}',
+            ),
+          )
+          .toList();
+    }
+    return fallback;
+  }
+
   void _consultAssistant(
     BuildContext context,
     WidgetRef ref,
@@ -66,12 +120,17 @@ class BriefingScreen extends ConsumerWidget {
     final digest = state.digest;
     final vault = _safeVaultSnapshot(ref, watch: false);
     final pendingTasks = state.tasks.where((t) => !t.isCompleted).toList();
-    final marketHighlight = digest != null && digest.markets.isNotEmpty
-        ? digest.markets
+    final marketsState = ref.read(marketsControllerProvider);
+    final unifiedMarkets = _buildUnifiedMacroItems(
+      marketsState,
+      digest?.markets ?? const <MacroMarketItem>[],
+    );
+    final marketHighlight = unifiedMarkets.isNotEmpty
+        ? unifiedMarkets
             .take(4)
             .map((m) => '${m.symbol}: ${m.price} (${m.changePercent})')
             .join(', ')
-        : 'Macro markets active';
+        : 'Live prices unavailable';
 
     final ctx = BriefingChatContext(
       headline: focusedSignal?.headline ?? 'HiTech Daily Brief',
@@ -625,9 +684,22 @@ class BriefingScreen extends ConsumerWidget {
         return const TodaysMeetingsCard();
 
       case BriefingWidgetId.marketPulse:
+        final marketsState = ref.watch(marketsControllerProvider);
+        final marketsNotifier = ref.read(marketsControllerProvider.notifier);
+        final unifiedMarkets = _buildUnifiedMacroItems(
+          marketsState,
+          digest.markets,
+        );
         return MarketPulseBentoCard(
-          markets: digest.markets,
-          isDemoData: digest.marketsUsingDemoData,
+          markets: unifiedMarkets,
+          isDemoData: marketsState.quotesBySymbol.isEmpty && digest.marketsUsingDemoData,
+          errorMessage: unifiedMarkets.isEmpty
+              ? (marketsState.error ?? 'Live prices unavailable')
+              : null,
+          onRetry: () {
+            marketsNotifier.retry();
+            notifier.refreshBriefing(userInitiated: true);
+          },
         );
 
       case BriefingWidgetId.sovereignVault:
@@ -687,11 +759,36 @@ class BriefingScreen extends ConsumerWidget {
         );
 
       case BriefingWidgetId.macroMarkets:
+        final marketsState = ref.watch(marketsControllerProvider);
+        final marketsNotifier = ref.read(marketsControllerProvider.notifier);
+        final unifiedMarkets = _buildUnifiedMacroItems(
+          marketsState,
+          digest.markets,
+        );
         return MacroMarketsStrip(
-          markets: digest.markets,
-          isDemoData: digest.marketsUsingDemoData,
-          onRefresh: () => notifier.refreshBriefing(userInitiated: true),
-          isRefreshing: state.status == BriefingStatus.refreshing,
+          markets: unifiedMarkets,
+          isDemoData: marketsState.quotesBySymbol.isEmpty && digest.marketsUsingDemoData,
+          errorMessage: unifiedMarkets.isEmpty
+              ? (marketsState.error ?? 'Live prices unavailable')
+              : null,
+          onRetry: () {
+            marketsNotifier.retry();
+            notifier.refreshBriefing(userInitiated: true);
+          },
+          onOpenAll: () => context.go('/markets'),
+          onTapItem: (item) {
+            final liveQuote = marketsState.quotesBySymbol[item.symbol.toUpperCase()];
+            if (liveQuote != null) {
+              showMarketDetailSheet(context: context, quote: liveQuote);
+            } else {
+              context.go('/markets');
+            }
+          },
+          onRefresh: () {
+            marketsNotifier.retry();
+            notifier.refreshBriefing(userInitiated: true);
+          },
+          isRefreshing: state.status == BriefingStatus.refreshing || marketsState.isLoading,
         );
 
       case BriefingWidgetId.strategicAgenda:

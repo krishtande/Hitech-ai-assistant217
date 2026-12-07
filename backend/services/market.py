@@ -14,6 +14,11 @@ import httpx
 from backend.config import get_settings
 from backend.services.economic_calendar import get_economic_calendar
 from backend.services.gemini_models import get_gemini_discovery_state
+from backend.services.live_data import (
+    SYMBOL_REGISTRY,
+    clear_live_data_caches,
+    fetch_quotes as live_fetch_quotes,
+)
 from backend.services.security import redact_secrets
 
 logger = logging.getLogger("hitech.market")
@@ -72,6 +77,7 @@ def clear_market_caches() -> None:
     _quotes_cache["as_of"] = None
     _brief_cache["payload"] = None
     _brief_cache["timestamp"] = 0.0
+    clear_live_data_caches()
 
 
 def _to_float(val: Any) -> Optional[float]:
@@ -332,53 +338,96 @@ def compute_market_mood(
     return mood, reasons
 
 
-async def _fetch_all_quotes_uncached(now_epoch: float) -> Tuple[List[Dict[str, Any]], List[str]]:
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        ),
-        "Accept": "application/json, text/plain, */*",
+_SNAPSHOT_CANONICAL_ORDER: List[str] = [
+    "BTC",
+    "ETH",
+    "USDINR",
+    "DXY",
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "XAUUSD",
+    "XAGUSD",
+    "BRENT",
+    "NIFTY50",
+    "SENSEX",
+    "SP500",
+    "NASDAQ100",
+    "VIX",
+    "US10Y",
+]
+
+_SNAPSHOT_DISPLAY_BY_CANONICAL: Dict[str, str] = {
+    "BTC": "BTC",
+    "ETH": "ETH",
+    "USDINR": "USD/INR",
+    "DXY": "DXY",
+    "EURUSD": "EUR/USD",
+    "GBPUSD": "GBP/USD",
+    "USDJPY": "USD/JPY",
+    "XAUUSD": "Gold",
+    "XAGUSD": "Silver",
+    "BRENT": "Brent",
+    "NIFTY50": "Nifty 50",
+    "SENSEX": "Sensex",
+    "SP500": "S&P 500",
+    "NASDAQ100": "NASDAQ 100",
+    "VIX": "VIX",
+    "US10Y": "US 10Y",
+}
+
+
+def _to_snapshot_quote(q: Dict[str, Any]) -> Dict[str, Any]:
+    canonical = str(q.get("symbol") or "").upper()
+    spec = SYMBOL_REGISTRY.get(canonical)
+    display_sym = _SNAPSHOT_DISPLAY_BY_CANONICAL.get(canonical, canonical)
+    src = str(q.get("source") or "")
+    if src.startswith("Binance"):
+        src = "Binance"
+    raw_state = str(q.get("marketState") or "LIVE").upper()
+    market_state = "closed" if raw_state == "CLOSED" else "open"
+    as_of_utc = q.get("asOfUtc") or (q.get("asOf") or {}).get("utc") or ""
+    role = "crypto" if (spec and spec.category == "crypto") else (
+        "yield" if (spec and spec.is_yield) else (
+            "fx" if (spec and spec.category == "forex") else (
+                "equity" if (spec and spec.category == "index") else (
+                    spec.category if spec else "other"
+                )
+            )
+        )
+    )
+    if canonical == "DXY":
+        role = "dxy"
+    elif canonical == "VIX":
+        role = "vix"
+
+    return {
+        "symbol": display_sym,
+        "ticker": q.get("ticker") or canonical,
+        "name": q.get("name") or display_sym,
+        "note": (spec.note if spec else "") or "",
+        "role": role,
+        "price": q["price"],
+        "displayPrice": q.get("displayPrice") or str(q["price"]),
+        "change": q["change"],
+        "changePercent": q["changePercent"],
+        "dayHigh": q.get("dayHigh"),
+        "dayLow": q.get("dayLow"),
+        "asOf": as_of_utc,
+        "source": src,
+        "marketState": market_state,
     }
 
-    quotes: List[Dict[str, Any]] = []
-    binance_param = json.dumps([spec[1] for spec in BINANCE_SPECS], separators=(",", ":"))
 
-    async with httpx.AsyncClient(timeout=8.0, headers=headers, follow_redirects=True) as client:
-        binance_task = client.get(
-            "https://api.binance.com/api/v3/ticker/24hr",
-            params={"symbols": binance_param},
-        )
-        yahoo_tasks = [
-            client.get(
-                f"https://query2.finance.yahoo.com/v8/finance/chart/"
-                f"{urllib.parse.quote(spec[1], safe='=-.')}?interval=1d"
-            )
-            for spec in YAHOO_SPECS
-        ]
-
-        responses = await asyncio.gather(binance_task, *yahoo_tasks, return_exceptions=True)
-
-    binance_resp = responses[0]
-    if not isinstance(binance_resp, Exception) and getattr(binance_resp, "status_code", 0) == 200:
-        try:
-            quotes.extend(_parse_binance_payload(binance_resp.json(), now_epoch))
-        except Exception as exc:
-            logger.warning("Binance payload parse failed: %s", exc)
-    else:
-        logger.warning("Binance fetch failed: %s", binance_resp)
-
-    for spec, resp in zip(YAHOO_SPECS, responses[1:]):
-        if isinstance(resp, Exception) or getattr(resp, "status_code", 0) != 200:
-            logger.warning("Yahoo quote fetch failed for %s (%s): %s", spec[0], spec[1], resp)
-            continue
-        try:
-            parsed = _parse_yahoo_chart_payload(spec, resp.json(), now_epoch)
-            if parsed is not None:
-                quotes.append(parsed)
-        except Exception as exc:
-            logger.warning("Yahoo parse failed for %s (%s): %s", spec[0], spec[1], exc)
-
+async def _fetch_all_quotes_uncached(now_epoch: float) -> Tuple[List[Dict[str, Any]], List[str]]:
+    res = await live_fetch_quotes(
+        _SNAPSHOT_CANONICAL_ORDER,
+        force_refresh=True,
+        resolve_unknown=False,
+        allow_stale_fallback=False,
+        now_epoch_override=now_epoch,
+    )
+    quotes = [_to_snapshot_quote(q) for q in (res.get("quotes") or [])]
     present = {q["symbol"] for q in quotes}
     missing = [sym for sym in ALL_EXPECTED_SYMBOLS if sym not in present]
     return quotes, missing

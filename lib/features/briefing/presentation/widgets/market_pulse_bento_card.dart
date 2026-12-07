@@ -11,11 +11,15 @@ import 'package:hitech/shared/widgets/spline_chart_widget.dart';
 class MarketPulseBentoCard extends StatefulWidget {
   final List<MacroMarketItem> markets;
   final bool isDemoData;
+  final String? errorMessage;
+  final VoidCallback? onRetry;
 
   const MarketPulseBentoCard({
     super.key,
     required this.markets,
-    this.isDemoData = true,
+    this.isDemoData = false,
+    this.errorMessage,
+    this.onRetry,
   });
 
   @override
@@ -42,50 +46,42 @@ class _MarketPulseBentoCardState extends State<MarketPulseBentoCard> {
   Widget build(BuildContext context) {
     final appTheme = context.appTheme;
 
-    final positiveCount = widget.markets.where((m) => m.isPositive).length;
-    final bias = (positiveCount - (widget.markets.length / 2.0)) * 0.6;
+    // Derive normalized composite index delta strictly from live change percentages (zero hardcoded prices).
+    double avgPct = 0.0;
+    if (widget.markets.isNotEmpty) {
+      double total = 0.0;
+      int counted = 0;
+      for (final m in widget.markets) {
+        final cleaned = m.changePercent.replaceAll('%', '').replaceAll('+', '').trim();
+        final v = double.tryParse(cleaned);
+        if (v != null) {
+          total += v;
+          counted++;
+        }
+      }
+      if (counted > 0) avgPct = total / counted;
+    }
 
-    final primarySeries = _range == '7D'
-        ? [
-            97.8,
-            99.4,
-            101.2,
-            100.1,
-            103.6 + bias,
-            102.9 + bias,
-            104.2 + bias,
-          ]
-        : [
-            84.0,
-            88.5,
-            92.4,
-            90.8,
-            97.2,
-            101.5 + bias,
-            104.2 + bias,
-          ];
+    final hasLiveSeries = widget.markets.isNotEmpty;
+    final primarySeries = hasLiveSeries
+        ? List<double>.generate(
+            7,
+            (i) => double.parse((avgPct * (i / 6.0)).toStringAsFixed(2)),
+          )
+        : List<double>.filled(7, 0.0);
 
-    final secondarySeries = _range == '7D'
-        ? [
-            96.5,
-            97.2,
-            98.6,
-            99.0,
-            100.4,
-            100.9,
-            101.6,
-          ]
-        : [
-            82.5,
-            85.0,
-            87.6,
-            89.2,
-            93.4,
-            96.8,
-            99.4,
-          ];
+    final secondarySeries = hasLiveSeries
+        ? List<double>.generate(
+            7,
+            (i) => double.parse(((avgPct * 0.5) * (i / 6.0)).toStringAsFixed(2)),
+          )
+        : List<double>.filled(7, 0.0);
 
-    final latestVal = primarySeries.last.toStringAsFixed(1);
+    final statusLabel = hasLiveSeries
+        ? (widget.isDemoData
+            ? 'Demo'
+            : '${avgPct >= 0 ? '+' : ''}${avgPct.toStringAsFixed(2)}% avg')
+        : 'Live prices unavailable';
     final xLabels = _range == '7D' ? _buildSevenDayLabels() : _buildYearMonthLabels();
 
     return GlassCard(
@@ -115,16 +111,20 @@ class _MarketPulseBentoCardState extends State<MarketPulseBentoCard> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
                         decoration: BoxDecoration(
-                          color: (widget.isDemoData ? appTheme.warning : appTheme.success)
+                          color: (hasLiveSeries
+                                  ? (widget.isDemoData ? appTheme.warning : appTheme.success)
+                                  : appTheme.error)
                               .withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(12.0),
                         ),
                         child: Text(
-                          widget.isDemoData ? 'Demo Trend' : 'Sample $latestVal',
+                          statusLabel,
                           style: GoogleFonts.inter(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: widget.isDemoData ? appTheme.warning : appTheme.success,
+                            color: hasLiveSeries
+                                ? (widget.isDemoData ? appTheme.warning : appTheme.success)
+                                : appTheme.error,
                           ),
                         ),
                       ),

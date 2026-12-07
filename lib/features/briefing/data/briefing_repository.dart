@@ -45,68 +45,11 @@ class BriefingRepository {
       executiveSummary:
           'Demo overview: Connect a live backend or Gemini key in Settings -> AI Status to replace sample items with real market and news summaries.',
       keyTakeaways: [
-        'Demo: Check USD/INR, DXY, Gold, and Nifty 50 in the Forex Calendar tab.',
+        'Demo: Check USD/INR, DXY, Gold, and Nifty 50 in the Markets or Forex Calendar tab.',
         'Demo: Upload a PDF or TXT in Documents to ask questions with page citations.',
         'Demo: Try a ready template in Workflows (Morning brief, Forex pre-market check, Interview prep).',
       ],
-      markets: const [
-        MacroMarketItem(
-          symbol: 'BITCOIN',
-          name: 'Digital Reserve Asset',
-          price: '\$80,290.00',
-          changePercent: '-1.61%',
-          isPositive: false,
-          note: 'Binance Live Institutional Feed',
-        ),
-        MacroMarketItem(
-          symbol: 'ETHEREUM',
-          name: 'Smart Contracts & DeFi',
-          price: '\$2,323.80',
-          changePercent: '-3.47%',
-          isPositive: false,
-          note: 'Ethereum Global Spot',
-        ),
-        MacroMarketItem(
-          symbol: 'S&P 500',
-          name: 'US Large Cap Benchmark',
-          price: '7,623.68',
-          changePercent: '-0.52%',
-          isPositive: false,
-          note: 'S&P 500 Official Index',
-        ),
-        MacroMarketItem(
-          symbol: 'NASDAQ 100',
-          name: 'Technology Leader Index',
-          price: '704.40',
-          changePercent: '-0.01%',
-          isPositive: false,
-          note: 'Invesco Nasdaq 100 ETF',
-        ),
-        MacroMarketItem(
-          symbol: 'GOLD (XAU)',
-          name: 'Precious Metals Benchmark',
-          price: '\$4,007.90',
-          changePercent: '-1.29%',
-          isPositive: false,
-          note: 'COMEX Gold Spot/Futures',
-        ),
-        MacroMarketItem(
-          symbol: 'CRUDE OIL',
-          name: 'Energy Benchmark (WTI)',
-          price: '\$103.27',
-          changePercent: '+3.82%',
-          isPositive: true,
-          note: 'NYMEX Light Sweet Crude',
-        ),
-        MacroMarketItem(
-          symbol: 'US 10Y YIELD',
-          name: 'Treasury Benchmark Yield',
-          price: '4.99%',
-          changePercent: '+0.71%',
-          isPositive: false,
-          note: 'Cboe 10-Year Treasury Yield',
-        ),
-      ],
+      markets: const [],
       agenda: const [
         AgendaItem(
           id: 'agenda-1',
@@ -414,67 +357,8 @@ class BriefingRepository {
       }
     }
 
-    // 2. Secondary fallback: Direct Binance Public Ticker (CORS-friendly for Web)
-    if (liveMarkets == null || liveMarkets.isEmpty) {
-      try {
-        final binanceUrl = Uri.parse(
-          'https://api.binance.com/api/v3/ticker/24hr?symbols=["BTCUSDT","ETHUSDT","PAXGUSDT"]',
-        );
-        final response = await _client.get(binanceUrl).timeout(const Duration(seconds: 4));
-        if (response.statusCode == 200) {
-          final list = jsonDecode(response.body) as List<dynamic>;
-          final map = {for (var item in list) item['symbol']: item};
-
-          liveMarkets = baseDigest.markets.map((m) {
-            if (m.symbol == 'BITCOIN' && map.containsKey('BTCUSDT')) {
-              final btc = map['BTCUSDT'];
-              final p = double.tryParse(btc['lastPrice']?.toString() ?? '') ?? 0.0;
-              final c = double.tryParse(btc['priceChangePercent']?.toString() ?? '') ?? 0.0;
-              return MacroMarketItem(
-                symbol: 'BITCOIN',
-                name: 'Digital Reserve (Binance Live)',
-                price: '\$${NumberFormat("#,##0.00", "en_US").format(p)}',
-                changePercent: '${c >= 0 ? "+" : ""}${c.toStringAsFixed(2)}%',
-                isPositive: c >= 0,
-                note: 'Live spot ticker feed',
-              );
-            }
-            if (m.symbol == 'ETHEREUM' && map.containsKey('ETHUSDT')) {
-              final eth = map['ETHUSDT'];
-              final p = double.tryParse(eth['lastPrice']?.toString() ?? '') ?? 0.0;
-              final c = double.tryParse(eth['priceChangePercent']?.toString() ?? '') ?? 0.0;
-              return MacroMarketItem(
-                symbol: 'ETHEREUM',
-                name: 'Smart Contracts (Binance Live)',
-                price: '\$${NumberFormat("#,##0.00", "en_US").format(p)}',
-                changePercent: '${c >= 0 ? "+" : ""}${c.toStringAsFixed(2)}%',
-                isPositive: c >= 0,
-                note: 'Live spot ticker feed',
-              );
-            }
-            if (m.symbol.contains('GOLD') && map.containsKey('PAXGUSDT')) {
-              final paxg = map['PAXGUSDT'];
-              final p = double.tryParse(paxg['lastPrice']?.toString() ?? '') ?? 0.0;
-              final c = double.tryParse(paxg['priceChangePercent']?.toString() ?? '') ?? 0.0;
-              return MacroMarketItem(
-                symbol: 'GOLD (XAU)',
-                name: 'Physical Gold Spot (Live)',
-                price: '\$${NumberFormat("#,##0.00", "en_US").format(p)}',
-                changePercent: '${c >= 0 ? "+" : ""}${c.toStringAsFixed(2)}%',
-                isPositive: c >= 0,
-                note: 'Pax Gold 1:1 Spot Ounce',
-              );
-            }
-            return m;
-          }).toList();
-        }
-      } catch (_) {
-        // Fallback gracefully
-      }
-    }
-
     final hasLiveMarkets = liveMarkets != null && liveMarkets.isNotEmpty;
-    final finalMarkets = hasLiveMarkets ? liveMarkets : baseDigest.markets;
+    final finalMarkets = hasLiveMarkets ? liveMarkets : const <MacroMarketItem>[];
 
     _cachedDigest = BriefingDigest(
       greeting: baseDigest.greeting,
@@ -489,7 +373,7 @@ class BriefingRepository {
       calendarError: calendarError,
       calendarStale: calendarStale,
       calendarFetchedAt: calendarFetchedAt,
-      marketsUsingDemoData: !hasLiveMarkets,
+      marketsUsingDemoData: false,
       summaryUsingDemoData: true,
       agendaUsingDemoData: true,
     );

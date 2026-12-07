@@ -538,7 +538,7 @@ Forex trading me **XAU/USD** ka matlab hai **1 Ounce Gold ki US Dollar (\$) me k
 
 ### ⚡ 2. Volatility & Pip Calculation in Gold:
 - Gold me har \$0.10 ka movement = **1 Pip** (kuch brokers par \$0.01 = 1 point).
-  - Agar Gold \$2,650.00 se badhkar \$2,655.00 ho jata hai, toh yeh **50 Pips** ka movement hai!
+  - Agar Gold ek session me \$5.00 upar move karta hai, toh yeh **50 Pips** ka movement hota hai!
 - 1 Standard Lot par yeh 50 pips ka profit/loss = **\$500** hota hai.
 
 ---

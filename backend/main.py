@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import mimetypes
+import os
 from pathlib import Path
 import time
 from typing import Any, AsyncIterator, Awaitable, Callable, Dict, Optional
@@ -78,6 +79,16 @@ from backend.services.gemini_models import (
     get_gemini_discovery_state,
     verify_gemini_models,
 )
+from backend.services.live_data import (
+    MAX_QUOTE_BATCH,
+    fetch_price_history as live_fetch_price_history,
+    fetch_quotes as live_fetch_quotes,
+    search_symbols as live_search_symbols,
+    start_live_data_background_services,
+    startup_probe as live_data_startup_probe,
+    stop_live_data_background_services,
+    stream_price_deltas as live_stream_price_deltas,
+)
 from backend.services.market import (
     fetch_live_market_quotes,
     get_market_brief,
@@ -123,9 +134,23 @@ class _PayloadTooLargeError(Exception):
 
 @asynccontextmanager
 async def app_lifespan(_app: FastAPI):
-    """Runs one-time startup checks including live Gemini model verification."""
-    await verify_gemini_models(get_settings())
-    yield
+    """Runs startup model verification, live_data provider probe, and manages background streams."""
+    in_pytest = bool(os.environ.get("PYTEST_CURRENT_TEST"))
+    if in_pytest:
+        await verify_gemini_models(get_settings())
+        yield
+        return
+
+    await asyncio.gather(
+        verify_gemini_models(get_settings()),
+        live_data_startup_probe(),
+        return_exceptions=True,
+    )
+    await start_live_data_background_services()
+    try:
+        yield
+    finally:
+        await stop_live_data_background_services()
 
 
 app = FastAPI(
@@ -483,6 +508,84 @@ async def get_market_quotes(request: Request, refresh: bool = False):
     """Returns real-time global financial market benchmarks and sentiment."""
     quotes = await fetch_live_market_quotes(force_refresh=refresh)
     return {"status": "ok", "timestamp": time.time(), "markets": quotes}
+
+
+@app.get("/v1/market/quote")
+@limiter.limit(ai_rate_limit)
+async def get_market_quote_route(
+    request: Request,
+    symbols: str = Query(
+        ...,
+        min_length=1,
+        max_length=512,
+        description="Comma-separated canonical IDs, Hindi/Hinglish/English aliases, or company names (up to 20).",
+    ),
+    refresh: bool = False,
+):
+    """Unified live quote endpoint for up to 20 symbols with automatic multi-provider fallbacks."""
+    requested = [s.strip() for s in symbols.split(",") if s.strip()]
+    if not requested:
+        raise HTTPException(status_code=400, detail="At least one symbol is required.")
+    if len(requested) > MAX_QUOTE_BATCH:
+        raise HTTPException(status_code=400, detail=f"Maximum {MAX_QUOTE_BATCH} symbols allowed per request.")
+    return await live_fetch_quotes(requested, force_refresh=refresh)
+
+
+@app.get("/v1/market/search")
+@limiter.limit(ai_rate_limit)
+async def search_market_symbols_route(
+    request: Request,
+    q: str = Query(..., min_length=1, max_length=128, description="Symbol, company name, or Hindi/Hinglish alias"),
+    limit: int = Query(default=12, ge=1, le=25),
+):
+    """Search known symbols/aliases and Yahoo tickers."""
+    results = await live_search_symbols(q, limit=limit)
+    return {"status": "ok", "query": q.strip(), "results": results}
+
+
+@app.get("/v1/market/history")
+@limiter.limit(ai_rate_limit)
+async def get_market_history_route(
+    request: Request,
+    symbol: str = Query(..., min_length=1, max_length=64),
+    range: str = Query(default="1d", description="1d | 5d | 1mo | 3mo | 6mo | 1y"),
+):
+    """Returns intraday or multi-day OHLCV points for sparklines and charts."""
+    payload = await live_fetch_price_history(symbol, range)
+    if payload.get("error") == "SYMBOL_NOT_FOUND":
+        return JSONResponse(status_code=404, content=payload)
+    if payload.get("status") == "error":
+        return JSONResponse(status_code=503, content=payload)
+    return payload
+
+
+@app.get("/v1/market/stream")
+async def stream_market_quotes_route(
+    request: Request,
+    symbols: str = Query(..., min_length=1, max_length=512, description="Up to 20 comma-separated symbols"),
+):
+    """SSE endpoint streaming initial quotes followed ONLY by changed prices."""
+    requested = [s.strip() for s in symbols.split(",") if s.strip()]
+    if not requested:
+        raise HTTPException(status_code=400, detail="At least one symbol is required.")
+    if len(requested) > MAX_QUOTE_BATCH:
+        raise HTTPException(status_code=400, detail=f"Maximum {MAX_QUOTE_BATCH} symbols allowed per stream.")
+
+    async def event_gen() -> AsyncIterator[str]:
+        async for ev in live_stream_price_deltas(requested):
+            if await request.is_disconnected():
+                break
+            yield ev
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.get("/v1/market/snapshot", response_model=MarketSnapshotResponse)
